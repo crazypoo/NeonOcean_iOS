@@ -3,12 +3,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 project=NeonOcean_iOS.xcodeproj
 scheme=NeonOcean_iOS
+python3 Scripts/validate_target_membership.py
 command -v xcodebuild >/dev/null || { echo "Xcode is required; full preflight NOT verified." >&2; exit 1; }
 xcodebuild -version
 python3 - <<'PY'
 import json, pathlib, plistlib, xml.etree.ElementTree as ET
 root = pathlib.Path(".")
-project = json.loads((root / "NeonOcean_iOS.xcodeproj/project.xcproj").read_text())
+import sys
+sys.path.insert(0, "Scripts")
+from validate_target_membership import load_project
+project = load_project(root / "NeonOcean_iOS.xcodeproj/project.xcproj")
 app, test = project["targets"]
 assert app["name"] == "NeonOcean_iOS"
 assert test["name"] == "NeonOceanTests" and test["test-host-target"] == app["name"]
@@ -47,7 +51,10 @@ xcodebuild -project "$project" -scheme "$scheme" ${args[@]+"${args[@]}"} -resolv
 python3 - <<'PY'
 import json, pathlib
 root = pathlib.Path("NeonOcean_iOS.xcodeproj")
-p = json.loads((root / "project.xcproj").read_text())
+import sys
+sys.path.insert(0, "Scripts")
+from validate_target_membership import load_project
+p = load_project(root / "project.xcproj")
 expected = p["packages"][0]["version"]["revision"]
 lock = json.loads((root / "project.xcworkspace/xcshareddata/swiftpm/Package.resolved").read_text())
 pins = [x for x in lock["pins"] if x["identity"] == "ptools"]
