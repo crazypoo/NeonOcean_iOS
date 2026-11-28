@@ -418,13 +418,13 @@ final class NODeviceSession {
     func feedingParticleExited(x: Int) -> Bool { feedingRun?.particleExited(x: x) ?? false }
     func stopFeeding() { feedingRun?.stop() }
 
-    /// Closed Device query surface for Phase 05. The generation fence prevents a
+    /// Closed Device query surface for marine life and ecology. The generation fence prevents a
     /// result from a previous aquarium from entering the current screen.
     func queryLife(_ command: NODeviceCommand, generation: UUID) async throws -> Data {
         guard snapshot.active, snapshot.phase == .ready, linkID == generation,
               let lane = transactionLane else { throw NOLifeFailure.disconnected }
         switch command {
-        case .creatures, .individual, .lineage: break
+        case .creatures, .individual, .lineage, .status, .events, .territories, .relations: break
         default: throw NOLifeFailure.unsupported
         }
         if let info = snapshot.dashboard.info, !info.capabilities.contains(command.rawValue) {

@@ -1,0 +1,111 @@
+import Foundation
+import XCTest
+@testable import NeonOcean_iOS
+
+nonisolated final class NOEcologyTests: XCTestCase {
+    let a = "12345678-1234-4567-89ab-123456789abc"
+    let b = "12345678-1234-4567-89ab-123456789abd"
+
+    private func event(_ id: Int) -> String {
+        #"{"type":"creature.life.birth","id":\#(id),"uuid":"\#(a)","position":{"$vec2":[1.5,2]},"text":"Hatch!","life_time":12,"parents":["\#(b)"]}"#
+    }
+    private func page<Row: NOEcologyRow>(_ type: Row.Type, _ items: [String], total: Int, offset: Int, snapshot: Int = 1) throws -> NOEcologyPage<Row> {
+        let json = #"{"available":true,"snapshotId":\#(snapshot),"savedAt":1000,"recovered":false,"total":\#(total),"offset":\#(offset),"items":[\#(items.joined(separator:","))]}"#
+        return try JSONDecoder().decode(NOEcologyPage<Row>.self,from:Data(json.utf8))
+    }
+    private func relation(_ x: String, _ y: String, affinity: Int = -25) -> String {
+        #"{"a":"\#(x)","b":"\#(y)","familiarity":40,"affinity":\#(affinity),"rivalry":65,"dominant":"\#(x)","last_seen":30.5,"interactions":2,"kind":"rival"}"#
+    }
+    private func territory(_ id: String, owner: String = "") -> String {
+        #"{"id":"\#(id)","kind":"cave","pos":{"$vec2":[350,642]},"radius":80,"owner":"\#(owner)","source":"","away_since":-1}"#
+    }
+
+    func testQueryBounds() throws {
+        for (command,op,offset) in [(NODeviceCommand.events(offset:512,limit:20),"events",512),(.territories(offset:64,limit:1),"territories",64),(.relations(offset:768,limit:10),"relations",768)] {
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with:command.encoded()) as? [String:Any])
+            XCTAssertEqual(json["op"] as? String,op)
+            XCTAssertEqual(json["offset"] as? Int,offset)
+        }
+        XCTAssertThrowsError(try NODeviceCommand.events(offset:513,limit:1).encoded())
+        XCTAssertThrowsError(try NODeviceCommand.territories(offset:-1,limit:1).encoded())
+        XCTAssertThrowsError(try NODeviceCommand.relations(offset:0,limit:21).encoded())
+    }
+    func testEventTailAndOlderPartialPage() throws {
+        var pages = NOEcologyPages<NOLifeEvent>()
+        try pages.seedEventTail(page(NOLifeEvent.self,[event(0)],total:12,offset:0))
+        XCTAssertEqual(pages.request.offset,2)
+        XCTAssertEqual(pages.request.limit,10)
+        try pages.prependEventPage(page(NOLifeEvent.self,(2..<12).map(event),total:12,offset:2),offset:2,limit:10)
+        XCTAssertEqual(pages.request.offset,0)
+        XCTAssertEqual(pages.request.limit,2)
+        try pages.prependEventPage(page(NOLifeEvent.self,[event(0),event(1)],total:12,offset:0),offset:0,limit:2)
+        XCTAssertEqual(pages.rows.map(\.id),Array(0..<12))
+        XCTAssertFalse(pages.hasMore)
+    }
+    func testEventTailRejectsDriftAndRetainsDuplicateEvents() throws {
+        var pages = NOEcologyPages<NOLifeEvent>()
+        try pages.seedEventTail(page(NOLifeEvent.self,[event(1)],total:2,offset:0))
+        XCTAssertThrowsError(try pages.prependEventPage(page(NOLifeEvent.self,[event(1),event(1)],total:2,offset:0,snapshot:2),offset:0,limit:2)) {
+            XCTAssertEqual($0 as? NOLifeFailure,.snapshotChanged)
+        }
+        XCTAssertTrue(pages.rows.isEmpty)
+        try pages.prependEventPage(page(NOLifeEvent.self,[event(1),event(1)],total:2,offset:0),offset:0,limit:2)
+        XCTAssertEqual(pages.rows.count,2)
+    }
+    func testEventSchemaAndInvalidPosition() throws {
+        let value = try JSONDecoder().decode(NOLifeEvent.self,from:Data(event(1).utf8))
+        try value.validate()
+        XCTAssertEqual(value.category,"life")
+        XCTAssertEqual(value.lifeTime,12)
+        XCTAssertEqual(value.parents,[b])
+        let bad = try JSONDecoder().decode(NOLifeEvent.self,from:Data(event(1).replacingOccurrences(of:"[1.5,2]",with:"[1.5]").utf8))
+        XCTAssertThrowsError(try bad.validate())
+    }
+    func testTerritoryPagingAndDuplicateSite() throws {
+        var pages = NOEcologyPages<NOTerritoryRecord>()
+        try pages.append(page(NOTerritoryRecord.self,[territory("cave_1",owner:a)],total:2,offset:0),offset:0,limit:1)
+        XCTAssertEqual(pages.rows.first?.owner,a)
+        XCTAssertThrowsError(try pages.append(page(NOTerritoryRecord.self,[territory("cave_1")],total:2,offset:1),offset:1,limit:1))
+        try pages.append(page(NOTerritoryRecord.self,[territory("cave_2")],total:2,offset:1),offset:1,limit:1)
+        XCTAssertFalse(pages.hasMore)
+        XCTAssertEqual(pages.rows.last?.owner,"")
+    }
+    func testSignedAffinityAndUnorderedPairIdentity() throws {
+        var pages = NOEcologyPages<NOSocialRecord>()
+        try pages.append(page(NOSocialRecord.self,[relation(a,b)],total:2,offset:0),offset:0,limit:1)
+        XCTAssertEqual(pages.rows.first?.affinity,-25)
+        XCTAssertThrowsError(try pages.append(page(NOSocialRecord.self,[relation(b,a)],total:2,offset:1),offset:1,limit:1))
+        let bad = try JSONDecoder().decode(NOSocialRecord.self,from:Data(relation(a,b,affinity:101).utf8))
+        XCTAssertThrowsError(try bad.validate())
+    }
+    func testUnavailableEmptyAndCollectionBounds() throws {
+        var pages = NOEcologyPages<NOTerritoryRecord>()
+        let unavailable = try JSONDecoder().decode(NOEcologyPage<NOTerritoryRecord>.self,from:Data(#"{"available":false}"#.utf8))
+        try pages.append(unavailable,offset:0,limit:10)
+        XCTAssertTrue(pages.unavailable)
+        XCTAssertNil(pages.total)
+        try pages.append(page(NOTerritoryRecord.self,[],total:0,offset:0),offset:0,limit:10)
+        XCTAssertEqual(pages.total,0)
+        XCTAssertFalse(pages.unavailable)
+        var overflow = NOEcologyPages<NOTerritoryRecord>()
+        XCTAssertThrowsError(try overflow.append(page(NOTerritoryRecord.self,[territory("a")],total:65,offset:0),offset:0,limit:1))
+    }
+    func testForwardSnapshotAndOffsetFences() throws {
+        var pages = NOEcologyPages<NOTerritoryRecord>()
+        try pages.append(page(NOTerritoryRecord.self,[territory("a")],total:2,offset:0),offset:0,limit:1)
+        XCTAssertThrowsError(try pages.append(page(NOTerritoryRecord.self,[territory("b")],total:2,offset:1,snapshot:2),offset:1,limit:1))
+        XCTAssertThrowsError(try pages.append(page(NOTerritoryRecord.self,[territory("b")],total:2,offset:0),offset:1,limit:1))
+        XCTAssertEqual(pages.rows.count,1)
+        XCTAssertEqual(pages.stamp?.id,1)
+    }
+
+    func testBroodCarrierCanBeParentButNewbornCannot() throws {
+        let json = #"{"type":"creature.life.brood","id":1,"uuid":"\#(a)","position":{"$vec2":[350,642]},"text":"Eggs!","life_time":40,"parents":["\#(a)","\#(b)"],"count":2,"kind":"egg"}"#
+        let brood = try JSONDecoder().decode(NOLifeEvent.self,from:Data(json.utf8))
+        try brood.validate()
+        XCTAssertEqual(brood.parents,[a,b])
+        XCTAssertEqual(brood.count,2)
+        let birth = try JSONDecoder().decode(NOLifeEvent.self,from:Data(json.replacingOccurrences(of:"creature.life.brood",with:"creature.life.birth").utf8))
+        XCTAssertThrowsError(try birth.validate())
+    }
+}

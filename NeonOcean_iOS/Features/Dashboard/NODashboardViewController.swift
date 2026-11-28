@@ -21,6 +21,10 @@ final class NODashboardViewController: NODeviceAwareViewController {
         setTitle(NOL10n.text("tab.dashboard"))
         heading("NeonOcean", detail: NOL10n.text("dashboard.subtitle"))
         addDeviceStatus()
+        add(NOComponents.button(NOL10n.text("eco.title"),symbol:"waveform.path") { [weak self] in
+            guard let self else { return }
+            self.navigationController?.pushViewController(NOEcologyViewController(deviceSession:self.deviceSession),animated:true)
+        })
         progress.color = NOTheme.color(.accent)
         add(refreshButton)
         add(progress)

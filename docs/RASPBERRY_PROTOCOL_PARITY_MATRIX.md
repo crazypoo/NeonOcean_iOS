@@ -49,3 +49,7 @@ See [PHASE_04.md](PHASE_04.md): real motion feeding and physical exit ledger, ne
 ## Phase 05 update
 
 See [PHASE_05.md](PHASE_05.md) for real Device creatures/individual/lineage, snapshot-safe pagination, simulated life data, navigable lineage and mutual exclusion. Pi Phase 05 reference 9a74756b585e711b37eece34a65edc0a66ed5260. Apple and physical acceptance pending.
+
+## Phase 06 update
+
+See [PHASE_06.md](PHASE_06.md): read-only ecosystem monitor, latest event history, territory sites and social pairs, bounded snapshot-safe pagination and lineage navigation. Pi reference 9a74756b585e711b37eece34a65edc0a66ed5260. Apple and real BLE acceptance pending.

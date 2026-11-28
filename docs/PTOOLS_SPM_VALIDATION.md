@@ -48,3 +48,9 @@ Phase 04 isolated Swift 6.2.1 regression: 7/7 passing, exact blob hashes in PHAS
 See [PHASE_05.md](PHASE_05.md) for real Device creatures/individual/lineage, snapshot-safe pagination, simulated life data, navigable lineage and mutual exclusion. Pi Phase 05 reference 9a74756b585e711b37eece34a65edc0a66ed5260. Apple and physical acceptance pending.
 
 Phase 05 isolated Swift 6.2.1 tests: 8/8 passed, exact four blob hashes in PHASE_05.md. PToolsModelCore and full host/physical tests remain pending.
+
+## Phase 06 update
+
+See [PHASE_06.md](PHASE_06.md): read-only ecosystem monitor, latest event history, territory sites and social pairs, bounded snapshot-safe pagination and lineage navigation. Pi reference 9a74756b585e711b37eece34a65edc0a66ed5260. Apple and real BLE acceptance pending.
+
+Phase 06 isolated Swift 6.2.1 XCTest 9/9 passing; exact blobs and scope in PHASE_06.md. Locale key parity and shared query guard static checks pass. PToolsModelCore, Apple SDK and real BLE remain pending.

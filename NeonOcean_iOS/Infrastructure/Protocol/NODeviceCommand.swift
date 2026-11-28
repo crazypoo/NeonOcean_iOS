@@ -4,6 +4,9 @@ import Foundation
 nonisolated enum NODeviceCommand: Sendable {
     case info, status, diagnostics
     case creatures(offset: Int, limit: Int)
+    case events(offset: Int, limit: Int)
+    case territories(offset: Int, limit: Int)
+    case relations(offset: Int, limit: Int)
     case individual(uuid: String)
     case lineage(uuid: String)
     var rawValue: String {
@@ -12,6 +15,9 @@ nonisolated enum NODeviceCommand: Sendable {
         case .status: "status"
         case .diagnostics: "diagnostics"
         case .creatures: "creatures"
+        case .events: "events"
+        case .territories: "territories"
+        case .relations: "relations"
         case .individual: "individual"
         case .lineage: "lineage"
         }
@@ -25,8 +31,17 @@ nonisolated enum NODeviceCommand: Sendable {
         }
         var request = Request(op: rawValue)
         switch self {
-        case .creatures(let offset, let limit):
-            guard (0...100).contains(offset), (1...20).contains(limit) else { throw NOLifeFailure.invalid }
+        case .creatures(let offset, let limit), .events(let offset, let limit),
+             .territories(let offset, let limit), .relations(let offset, let limit):
+            let maximum: Int
+            switch self {
+            case .creatures: maximum = 100
+            case .events: maximum = 512
+            case .territories: maximum = 64
+            case .relations: maximum = 768
+            default: throw NOLifeFailure.invalid
+            }
+            guard (0...maximum).contains(offset), (1...20).contains(limit) else { throw NOLifeFailure.invalid }
             request.offset = offset; request.limit = limit
         case .individual(let uuid), .lineage(let uuid):
             guard NOLifeValidation.validID(uuid) else { throw NOLifeFailure.invalid }

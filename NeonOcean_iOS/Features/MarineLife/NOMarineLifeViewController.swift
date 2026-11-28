@@ -24,6 +24,10 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
         setTitle(NOL10n.text("tab.life"))
         heading(NOL10n.text("life.heading"), detail: NOL10n.text("life.savedHint"))
         addDeviceStatus()
+        add(NOComponents.button(NOL10n.text("eco.title"),symbol:"waveform.path") { [weak self] in
+            guard let self else { return }
+            self.navigationController?.pushViewController(NOEcologyViewController(deviceSession:self.deviceSession),animated:true)
+        })
         search.placeholder = NOL10n.text("life.search")
         search.autocapitalizationType = .none
         search.delegate = self
