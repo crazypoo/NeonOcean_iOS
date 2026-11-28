@@ -6,7 +6,8 @@ NeonOcean is an independent UIKit application consumer of PTools, not its Exampl
 
 - Package: https://github.com/crazypoo/PTools.git
 - Exact released version: 5.65.7 (verified tag and manifest).
-- Product and Swift import: `ptools` (Core).
+- Xcode JSON package reference name: `PTools` (case-sensitive repository basename, without `.git`). Product and Swift import: `ptools` (Core).
+- A normal library is linked once in `package-product-members` in the frameworks phase; no duplicate explicit target dependency or manually assigned product ID.
 - Direct use: `PTBaseViewController` and `PTBaseButton.performAsync` in the existing root scene.
 - Do not add `PooToolsAll` or duplicate direct dependencies on Core's implementation dependencies.
 - The 5.69.0 development baseline can be tested separately using an immutable revision when needed.
@@ -29,3 +30,7 @@ Run on simulator and device: launch the app, tap Test PTools loading, verify the
 - Xcode JSON schema: https://github.com/apple/xcode-project-format
 - Product/import guide: https://github.com/crazypoo/PTools/blob/5.65.7/docs/guides/SPM_PRODUCT_MODULE_IMPORT_MATRIX.md
 - Next add direct products when consumed by actual features: model, network, realtime, storage, theme, form, and others. Compile Debug and Release per feature and fix any package-boundary, resource or dependency issues in PTools itself rather than working around them in the host.
+
+## Project-open regression
+
+If Xcode reports that package name `ptools` does not uniquely refer to a package, the JSON project reference is using the manifest/product name rather than the repository basename. The target now refers to `PTools` and links `ptools` once. See the case-preserving package name extraction in https://github.com/tuist/XcodeProj/blob/main/Sources/XcodeProj/Objects/SwiftPackage/XCRemoteSwiftPackageReference.swift and normal library link decoding in https://github.com/tuist/XcodeProj/blob/main/Sources/XcodeProj/XCProj/XCProjDecoder.swift. Verify project opening with Xcode before resolving packages or building; the fix has been checked statically, not in Xcode.

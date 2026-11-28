@@ -46,11 +46,8 @@
       "id": "55C390C330BB06C9004E73F4",
       "product": "Products/NeonOcean_iOS.app",
       "product-type": "application",
-      "dependencies": [
-        { "kind": "package", "package": "ptools", "product-name": "ptools", "id": "A132B345C678D901E234F567" },
-      ],
       "package-product-members": [
-        { "package": "ptools", "product-name": "ptools", "id": "A132B345C678D901E234F567", "build-phase": { "build-phase": "frameworks" } },
+        { "package": "PTools", "product-name": "ptools", "build-phase": { "build-phase": "frameworks" } },
       ],
       "build-phases": [
         "compile-sources",
