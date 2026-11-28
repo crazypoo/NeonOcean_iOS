@@ -115,7 +115,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        setTitle(NOL10n.text("ble.manage"))
+        titleSet(NOL10n.text("ble.manage"))
         heading(NOL10n.text("ble.manage"), detail: NOL10n.text("ble.pairHint"))
         add(NOComponents.card([status, radio, descriptionLabel]))
         for stack in [actions, results] { stack.axis = .vertical; stack.spacing = 8; add(stack) }

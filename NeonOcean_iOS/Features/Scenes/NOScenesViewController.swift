@@ -11,7 +11,7 @@ final class NOScenesViewController: NOScenePage {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        setTitle(NOL10n.text("tab.scenes"))
+        titleSet(NOL10n.text("tab.scenes"))
         heading(NOL10n.text("scenes.heading"),detail:NOL10n.text("scene.hint"))
         addDeviceStatus(); addProgress(); add(reload)
         body.axis = .vertical; body.spacing = 12; add(body)
