@@ -4,7 +4,8 @@ import ptools
 
 @MainActor
 final class NOTabBarController: PTBaseTabBarViewController {
-    private var diagnostics: NOPreflightViewController?
+    private weak var diagnostics: NOPreflightViewController?
+    private weak var feeding: NOFeedingEntryViewController?
     let deviceSession = NODeviceSession()
 
     override func viewDidLoad() {
@@ -36,6 +37,7 @@ final class NOTabBarController: PTBaseTabBarViewController {
     private func openFeeding() {
         guard presentedViewController == nil else { return }
         let feeding = NOFeedingEntryViewController(deviceSession: deviceSession)
+        self.feeding = feeding
         let nav = NONavigationController(rootViewController: feeding)
         nav.modalPresentationStyle = .fullScreen
         present(nav, animated: true)
@@ -52,10 +54,12 @@ final class NOTabBarController: PTBaseTabBarViewController {
 
     func stopMotion() {
         diagnostics?.stopMotion()
+        feeding?.stopForLifecycle()
         deviceSession.stopFeeding()
     }
     func stopHardware() {
         diagnostics?.stopHardware()
+        feeding?.stopForLifecycle()
         deviceSession.suspend()
     }
 

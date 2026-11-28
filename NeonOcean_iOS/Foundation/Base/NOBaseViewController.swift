@@ -17,6 +17,7 @@ class NOBaseViewController: PTBaseViewController {
         view.addSubview(scroll)
         scroll.addSubview(contentStack)
         scroll.alwaysBounceVertical = true
+        scroll.keyboardDismissMode = .interactive
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.ptLayout.makeConstraints { make in
             make.edges.equalTo(view.safeAreaLayoutGuide)
@@ -42,7 +43,9 @@ class NOBaseViewController: PTBaseViewController {
 
     func add(_ view: UIView) { contentStack.addArrangedSubview(view) }
     func heading(_ title: String, detail: String? = nil) {
-        add(NOComponents.label(title, style: .largeTitle))
+        let label = NOComponents.label(title, style: .largeTitle)
+        label.accessibilityTraits.insert(.header)
+        add(label)
         if let detail { add(NOComponents.label(detail, secondary: true)) }
     }
 }

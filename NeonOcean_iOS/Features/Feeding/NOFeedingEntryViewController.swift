@@ -56,11 +56,13 @@ final class NOFeedingEntryViewController: NODeviceAwareViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         visible = true
+        canvas.isPaused = !arming && !deviceSession.snapshot.feedingReserved
         super.viewWillAppear(animated)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         visible = false
+        canvas.isPaused = true
         stop()
         super.viewWillDisappear(animated)
     }
@@ -171,6 +173,8 @@ final class NOFeedingEntryViewController: NODeviceAwareViewController {
         if isViewLoaded { renderDevice(deviceSession.snapshot) }
     }
 
+    func stopForLifecycle() { stop(); canvas.isPaused = true }
+
     private func close() {
         if arming || deviceSession.snapshot.feedingReserved { stop(); return }
         stopSensor()
@@ -182,10 +186,12 @@ final class NOFeedingEntryViewController: NODeviceAwareViewController {
         guard isViewLoaded else { return }
         let value = snapshot.feeding
         if value.phase == .active, visible, sampleID != nil {
+            canvas.isPaused = false
             tank.enable()
             if let latestInput { tank.apply(latestInput) }
         } else if !arming && value.phase != .starting {
             stopSensor()
+            canvas.isPaused = true
         }
         if lastRenderedPhase == .ending, value.phase == .completed {
             UINotificationFeedbackGenerator().notificationOccurred(.success)

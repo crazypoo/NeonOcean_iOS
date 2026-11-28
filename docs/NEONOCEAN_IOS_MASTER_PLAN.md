@@ -38,7 +38,7 @@ UIKit programmatic UI; iOS 17+; Swift 6 host mode with MainActor default isolati
 | 06 | IOS-145–168 | Ecosystem metrics, births/deaths/mutations, events, territories, relations, water indicators and snapshot freshness; no unsupported live sensors or write commands |
 | 07 | IOS-169–200 | Seven scene presets, clone/edit/import/export, environment/rule controls, visual preview, revision conflicts, activate/delete/schedule, read-only built-in and OTA; compare durable ACK and actual display |
 | 08 | IOS-201–228 | Signed data-only resource archives, archive bounds, retained transfer ID/bytes, offset resume, verify/install/select/catalog, progress, rollback, feeding-priority arbitration, ambiguous receipt handling; physical interruption/resume and wrong signature tests |
-| 09 | IOS-229–260 | Security, accessibility, localization, performance, long-running BLE and motion, Pi soak, app archive, distribution privacy, release evidence; actual Debug/Release/device tests and documented limitations |
+| 09 | IOS-229–260 | Security, accessibility, localization, performance, long-running BLE and motion, Pi soak, local Debug/Release/device builds and hosted XCTest; distribution and publishing explicitly excluded by owner |
 
 Task ranges reserve numbering for per-phase detailed checklists; do not mark unused numbers complete. PRE-FLIGHT and Phase 00 overlap intentionally; reuse evidence rather than duplicate work.
 
@@ -85,3 +85,7 @@ See [PHASE_07.md](PHASE_07.md): Scene V1 catalog, full-schema draft, visual prev
 ## Phase 08 update
 
 See [PHASE_08.md](PHASE_08.md): separate resource OTA upload and Software OTA V1 Pi-owned HTTPS CHECK/INSTALL, same-device recovery and Build verification. Pi reference 2ebe93e007e571d451c5e294a37a038399047e0f. Apple and physical acceptance pending.
+
+## Phase 09 scope
+
+See [PHASE_09.md](PHASE_09.md). No distribution, archive/export, upload, release tag, or App Store Connect actions. Source hardening, local build/test gates and real device acceptance only; source implementation is not hardware sign-off.

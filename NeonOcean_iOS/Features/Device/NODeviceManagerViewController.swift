@@ -98,6 +98,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
     private let descriptionLabel = NOComponents.label("", secondary: true)
     private let actions = UIStackView()
     private let results = UIStackView()
+    private var rendered: NODeviceSnapshot?
     private var observation: Task<Void, Never>?
 
     init(deviceSession: NODeviceSession) {
@@ -147,6 +148,17 @@ final class NODeviceManagerViewController: NOBaseViewController {
     }
 
     private func render(_ snapshot: NODeviceSnapshot) {
+        if let last = rendered,
+           last.phase == snapshot.phase,last.radio == snapshot.radio,last.details == snapshot.details,
+           last.remembered == snapshot.remembered,last.devices == snapshot.devices,last.errorKey == snapshot.errorKey,
+           last.storageWarning == snapshot.storageWarning,last.active == snapshot.active,
+           last.autoReconnect == snapshot.autoReconnect,last.reconnectAttempt == snapshot.reconnectAttempt,
+           last.scanCompleted == snapshot.scanCompleted,last.bindingInfo == snapshot.bindingInfo,
+           last.members == snapshot.members,last.authorizationError == snapshot.authorizationError,
+           last.authorizationBusy == snapshot.authorizationBusy,last.dashboard.loading == snapshot.dashboard.loading,
+           last.feedingReserved == snapshot.feedingReserved,last.lifeBusy == snapshot.lifeBusy,
+           last.softwarePending == snapshot.softwarePending,last.softwareIntentFault == snapshot.softwareIntentFault { return }
+        rendered = snapshot
         status.text = NODevicePresentation.status(snapshot)
         status.textColor = NOTheme.color(snapshot.phase == .ready ? .success : .textPrimary)
         radio.text = NODevicePresentation.radio(snapshot.radio)
@@ -155,7 +167,8 @@ final class NODeviceManagerViewController: NOBaseViewController {
         clear(results)
 
         if snapshot.reconnectAttempt > 0 {
-            actions.addArrangedSubview(NOComponents.label(NOL10n.text("binding.reconnectAttempt") + " \(snapshot.reconnectAttempt)/3", secondary: true))
+            let limit = snapshot.softwarePending == nil ? "/3" : ""
+            actions.addArrangedSubview(NOComponents.label(NOL10n.text("binding.reconnectAttempt") + " \(snapshot.reconnectAttempt)" + limit, secondary: true))
         }
         if snapshot.remembered?.stableID != nil, snapshot.phase == .ready || snapshot.canStart {
             actions.addArrangedSubview(NOComponents.button(NOL10n.text(snapshot.autoReconnect ? "binding.autoOn" : "binding.autoOff")) { [weak self] in
@@ -193,7 +206,9 @@ final class NODeviceManagerViewController: NOBaseViewController {
             if let record = snapshot.remembered {
                 actions.addArrangedSubview(NOComponents.label(NOL10n.text("ble.remembered") + ": " + record.name, secondary: true))
                 actions.addArrangedSubview(NOComponents.button(NOL10n.text("ble.reconnect")) { [weak self] in self?.deviceSession.reconnect() })
-                actions.addArrangedSubview(NOComponents.button(NOL10n.text("ble.forget")) { [weak self] in self?.deviceSession.forget() })
+                let forget = NOComponents.button(NOL10n.text("ble.forget")) { [weak self] in self?.deviceSession.forget() }
+                forget.isEnabled = snapshot.softwarePending == nil && !snapshot.softwareIntentFault
+                actions.addArrangedSubview(forget)
             }
         }
         if let binding = snapshot.bindingInfo, snapshot.phase != .ready {
@@ -235,7 +250,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
             NOComponents.label(window + "\n" + NOL10n.text("binding.window.note"), secondary: true)
         ]))
         if let error = snapshot.authorizationError { actions.addArrangedSubview(NOComponents.label(NOL10n.text(error), secondary: true)) }
-        let enabled = !snapshot.authorizationBusy && !snapshot.dashboard.loading && !snapshot.feedingReserved && !snapshot.lifeBusy && snapshot.active
+        let enabled = snapshot.softwarePending == nil && !snapshot.softwareIntentFault && !snapshot.authorizationBusy && !snapshot.dashboard.loading && !snapshot.feedingReserved && !snapshot.lifeBusy && snapshot.active
         let refresh = NOComponents.button(NOL10n.text("binding.refresh")) { [weak self] in self?.deviceSession.refreshAuthorization() }
         refresh.isEnabled = enabled
         actions.addArrangedSubview(refresh)

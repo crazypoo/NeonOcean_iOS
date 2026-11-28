@@ -13,6 +13,10 @@ final class NODashboardViewController: NODeviceAwareViewController {
     private let progress = UIActivityIndicatorView(style: .medium)
     private var freshnessTask: Task<Void, Never>?
     private var lastSnapshot: NODeviceSnapshot?
+    private var renderedDashboard: NODashboardSnapshot?
+    private var renderedSupported: Bool?
+    private var renderedReady: Bool?
+    private var built = false
 
     deinit { freshnessTask?.cancel() }
 
@@ -38,6 +42,7 @@ final class NODashboardViewController: NODeviceAwareViewController {
             stack.spacing = 8
             add(NOComponents.card([NOComponents.label(NOL10n.text(title), style: .headline), stack]))
         }
+        built = true
         renderDevice(deviceSession.snapshot)
     }
 
@@ -63,11 +68,14 @@ final class NODashboardViewController: NODeviceAwareViewController {
     override func renderDevice(_ snapshot: NODeviceSnapshot) {
         super.renderDevice(snapshot)
         lastSnapshot = snapshot
-        guard isViewLoaded else { return }
+        guard built else { return }
         let supported = snapshot.phase == .ready && snapshot.details?.capabilities.contains(.device) == true
-        refreshButton.isEnabled = supported && snapshot.active && !snapshot.dashboard.loading && !snapshot.authorizationBusy && !snapshot.feedingReserved && !snapshot.lifeBusy
+        refreshButton.isEnabled = supported && snapshot.canQueryLife
         if snapshot.dashboard.loading { progress.startAnimating() } else { progress.stopAnimating() }
         progress.isHidden = !snapshot.dashboard.loading
+        let ready = snapshot.phase == .ready
+        guard renderedDashboard != snapshot.dashboard || renderedSupported != supported || renderedReady != ready else { return }
+        renderedDashboard = snapshot.dashboard; renderedSupported = supported; renderedReady = ready
         renderFreshness(snapshot.dashboard)
         for stack in [deviceStack, ecologyStack, diagnosticStack] { clear(stack) }
         guard supported else {

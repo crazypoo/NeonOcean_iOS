@@ -32,6 +32,7 @@ enum NOComponents {
         config.contentInsets = .init(top: 12, leading: 16, bottom: 12, trailing: 16)
         if let symbol { config.image = UIImage(systemName: symbol); config.imagePadding = 8 }
         button.configuration = config
+        button.accessibilityLabel = title
         button.titleLabel?.numberOfLines = 0
         button.titleLabel?.adjustsFontForContentSizeCategory = true
         button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
@@ -63,6 +64,8 @@ enum NOComponents {
         config.baseForegroundColor = NOTheme.color(.textPrimary)
         config.contentInsets = .init(top: 14, leading: 14, bottom: 14, trailing: 14)
         button.configuration = config
+        button.accessibilityLabel = title
+        button.accessibilityHint = detail
         button.contentHorizontalAlignment = .leading
         button.titleLabel?.numberOfLines = 0
         button.titleLabel?.adjustsFontForContentSizeCategory = true

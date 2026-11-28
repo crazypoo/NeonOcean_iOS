@@ -555,3 +555,16 @@
 "software.error.2" = "啟用或預檢失敗";
 "software.error.3" = "試執行回復";
 "software.error.4" = "啟用前中斷";
+
+"diag.ready" = "PTools SwiftPM · 就緒";
+"diag.motionIdle" = "體感：未啟動";
+"diag.testLoading" = "測試 PTools 載入提示";
+"diag.motionStart" = "啟動手機體感";
+"diag.motionStop" = "停止手機體感";
+"diag.testing" = "正在測試 PTools 載入提示…";
+"diag.testOK" = "PTools 載入提示測試完成";
+"diag.testFailed" = "PTools 載入提示測試取消或失敗";
+"diag.motionWaiting" = "等待手機體感資料…";
+"diag.motionError" = "體感無法使用或已中斷。";
+"diag.motionStopped" = "體感：已停止";
+"diag.gravity" = "重力：%.2f, %.2f, %.2f g";

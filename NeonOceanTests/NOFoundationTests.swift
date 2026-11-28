@@ -1,7 +1,7 @@
 import XCTest
 @testable import NeonOcean_iOS
 
-final class NOFoundationTests: XCTestCase {
+nonisolated final class NOFoundationTests: XCTestCase {
     func testTabIdentityAndOrder() {
         XCTAssertEqual(NOTab.allCases.map(\.rawValue), ["dashboard", "life", "scenes", "settings"])
         XCTAssertEqual(Set(NOTab.allCases.map(\.rawValue)).count, 4)

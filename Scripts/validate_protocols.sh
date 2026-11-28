@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Foundation-only source tests. Never replaces the Apple-hosted XCTest gate.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root="$PWD"
+command -v swift >/dev/null || { echo "Swift 6.2+ required." >&2; exit 1; }
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/Sources/NeonOcean_iOS" "$work/Tests/NeonOceanTests"
+for name in NOProtocolV1 NOTransactionV1 NOSceneV1 NOOTAV1 NOFeedingV1 NODeviceCommand NOLifeModels NOEcologyModels NORecoveryPolicy; do
+  cp "$root/NeonOcean_iOS/Infrastructure/Protocol/$name.swift" "$work/Sources/NeonOcean_iOS/"
+done
+for name in NOProtocolV1Tests NOTransactionV1Tests NOSceneV1Tests NOOTAV1Tests NOFeedingV1Tests NOLifeCommandTests NOLifeModelTests NOEcologyTests NORecoveryPolicyTests; do
+  cp "$root/NeonOceanTests/$name.swift" "$work/Tests/NeonOceanTests/"
+done
+cat > "$work/Package.swift" <<'EOF'
+// swift-tools-version: 6.2
+import PackageDescription
+let package = Package(name:"NeonOceanProtocolChecks",targets:[
+    .target(name:"NeonOcean_iOS",swiftSettings:[.defaultIsolation(MainActor.self)]),
+    .testTarget(name:"NeonOceanTests",dependencies:["NeonOcean_iOS"],swiftSettings:[.defaultIsolation(MainActor.self)])
+])
+EOF
+swift --version
+swift test --package-path "$work"
+echo "Foundation-only gate passed. Apple SDK, PTools, UIKit and real BLE remain separate gates."

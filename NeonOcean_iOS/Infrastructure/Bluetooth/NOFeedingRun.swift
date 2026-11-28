@@ -128,6 +128,7 @@ final class NOFeedingRun {
             // Closing the connection terminates the server session; already created food remains.
             state = beginSent || began ? .uncertain : .failed
             if state == .uncertain { emit("feeding.error.uncertain"); await connection.disconnect() }
+            else if subscription == nil && transport == .notification { await connection.disconnect() }
             await subscription?.cancel()
             reader?.cancel()
             let key: String

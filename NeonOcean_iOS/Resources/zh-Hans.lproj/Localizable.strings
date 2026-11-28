@@ -555,3 +555,16 @@
 "software.error.2" = "激活或预检失败";
 "software.error.3" = "试运行回滚";
 "software.error.4" = "激活前中断";
+
+"diag.ready" = "PTools SwiftPM · 就绪";
+"diag.motionIdle" = "体感：未启动";
+"diag.testLoading" = "测试 PTools 加载提示";
+"diag.motionStart" = "启动手机体感";
+"diag.motionStop" = "停止手机体感";
+"diag.testing" = "正在测试 PTools 加载提示…";
+"diag.testOK" = "PTools 加载提示测试完成";
+"diag.testFailed" = "PTools 加载提示测试取消或失败";
+"diag.motionWaiting" = "等待手机体感数据…";
+"diag.motionError" = "体感不可用或已中断。";
+"diag.motionStopped" = "体感：已停止";
+"diag.gravity" = "重力：%.2f, %.2f, %.2f g";

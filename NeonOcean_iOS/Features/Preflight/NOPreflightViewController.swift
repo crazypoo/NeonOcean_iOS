@@ -41,9 +41,9 @@ final class NOPreflightViewController: PTBaseViewController {
             label.textAlignment = .center
             label.numberOfLines = 0
         }
-        statusLabel.text = "PTools SwiftPM · Ready"
-        motionLabel.text = "Motion: not started"
-        configure(testButton, title: "Test PTools loading", action: #selector(runLoading))
+        statusLabel.text = NOL10n.text("diag.ready")
+        motionLabel.text = NOL10n.text("diag.motionIdle")
+        configure(testButton, title: NOL10n.text("diag.testLoading"), action: #selector(runLoading))
         let devices = NOComponents.button(NOL10n.text("ble.manage")) { [weak self] in
             guard let self, self.presentedViewController == nil else { return }
             let manager = NODeviceManagerViewController(deviceSession: self.deviceSession)
@@ -51,7 +51,7 @@ final class NOPreflightViewController: PTBaseViewController {
             nav.modalPresentationStyle = .fullScreen
             self.present(nav, animated: true)
         }
-        configure(motionButton, title: "Start phone motion", action: #selector(toggleMotion))
+        configure(motionButton, title: NOL10n.text("diag.motionStart"), action: #selector(toggleMotion))
         let close = NOComponents.button(NOL10n.text("common.close")) { [weak self] in
             self?.stopHardware()
             self?.dismiss(animated: true)
@@ -90,7 +90,7 @@ final class NOPreflightViewController: PTBaseViewController {
         let generation = UUID()
         loadingGeneration = generation
         loadingHUD = NOComponents.showLoading(in: view, title: NOL10n.text("state.loading"))
-        statusLabel.text = "Testing PTools loading…"
+        statusLabel.text = NOL10n.text("diag.testing")
         testButton.performAsync({
             try await Task.sleep(for: .milliseconds(800))
         }, completion: { [weak self] success in
@@ -98,7 +98,7 @@ final class NOPreflightViewController: PTBaseViewController {
             self?.loadingGeneration = nil
             self?.loadingHUD?.hide(animated: false)
             self?.loadingHUD = nil
-            self?.statusLabel.text = success ? "PTools loading test completed" : "PTools loading test cancelled or failed"
+            self?.statusLabel.text = success ? NOL10n.text("diag.testOK") : NOL10n.text("diag.testFailed")
         })
     }
 
@@ -108,8 +108,8 @@ final class NOPreflightViewController: PTBaseViewController {
             let samples = try hardware.startMotion()
             let generation = UUID()
             motionGeneration = generation
-            motionButton.configuration?.title = "Stop phone motion"
-            motionLabel.text = "Waiting for device motion…"
+            motionButton.configuration?.title = NOL10n.text("diag.motionStop")
+            motionLabel.text = NOL10n.text("diag.motionWaiting")
             motionTask = Task { [weak self] in
                 var lastDisplayTime = -Double.infinity
                 do {
@@ -118,19 +118,19 @@ final class NOPreflightViewController: PTBaseViewController {
                         guard sample.timestamp - lastDisplayTime >= 0.1 else { continue }
                         lastDisplayTime = sample.timestamp
                         let g = sample.gravity
-                        self?.motionLabel.text = String(format: "Gravity: %.2f, %.2f, %.2f g", g.x, g.y, g.z)
+                        self?.motionLabel.text = String(format: NOL10n.text("diag.gravity"), g.x, g.y, g.z)
                     }
                 } catch {
                     guard !Task.isCancelled, self?.motionGeneration == generation else { return }
-                    self?.motionLabel.text = "Motion: " + error.localizedDescription
+                    self?.motionLabel.text = NOL10n.text("diag.motionError")
                 }
                 guard self?.motionGeneration == generation else { return }
                 self?.motionTask = nil
                 self?.motionGeneration = nil
-                self?.motionButton.configuration?.title = "Start phone motion"
+                self?.motionButton.configuration?.title = NOL10n.text("diag.motionStart")
             }
         } catch {
-            motionLabel.text = "Motion: " + error.localizedDescription
+            motionLabel.text = NOL10n.text("diag.motionError")
         }
     }
 
@@ -144,8 +144,8 @@ final class NOPreflightViewController: PTBaseViewController {
         motionTask?.cancel()
         motionTask = nil
         hardware.stopMotion()
-        motionButton.configuration?.title = "Start phone motion"
-        motionLabel.text = "Motion: stopped"
+        motionButton.configuration?.title = NOL10n.text("diag.motionStart")
+        motionLabel.text = NOL10n.text("diag.motionStopped")
     }
 
     func stopHardware() {

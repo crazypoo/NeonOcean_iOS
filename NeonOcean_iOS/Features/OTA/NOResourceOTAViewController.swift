@@ -14,6 +14,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
     private var loadFailed = false
     private var built = false
     private var offset = 0
+    private var catalogRenderKey: String?
     private let body = UIStackView()
     private let message = NOComponents.label("",secondary:true)
     private let transferLabel = NOComponents.label("",secondary:true)
@@ -66,7 +67,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         super.renderDevice(snapshot)
         guard built else { return }
         if generation != snapshot.connectionGeneration {
-            generation = snapshot.connectionGeneration; catalog = nil; receipt = nil; offset = 0
+            generation = snapshot.connectionGeneration; catalog = nil; receipt = nil; offset = 0; catalogRenderKey = nil
         }
         let active = canRun, own = matches(snapshot)
         let live = snapshot.resourceProgress
@@ -152,6 +153,9 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         renderDevice(session.snapshot)
     }
     private func drawCatalog() {
+        let key = catalog.map { "\($0.revision):\(offset):\(canRun):\($0.species.count):\($0.scenes?.count ?? 0)" } ?? "empty"
+        guard catalogRenderKey != key else { return }
+        catalogRenderKey = key
         NOLifePresentation.clear(body)
         guard let catalog else { return }
         let items = catalog.species.map{("ota.creature",$0)} + (catalog.scenes ?? []).map{("ota.scene",$0)}

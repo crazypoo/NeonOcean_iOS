@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import NeonOcean_iOS
 
-final class NODeviceModelTests: XCTestCase {
+nonisolated final class NODeviceModelTests: XCTestCase {
     func testReadOnlyCommandBytes() throws {
         for command in [NODeviceCommand.info, .status, .diagnostics] {
             let object = try JSONDecoder().decode([String: String].self, from: command.encoded())

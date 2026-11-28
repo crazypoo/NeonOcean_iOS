@@ -84,7 +84,14 @@ final class NOTransactionLane {
         let data = PTBluetoothUUID(rawValue: NODeviceContract.uuid(p[2]))
         let status = PTBluetoothUUID(rawValue: NODeviceContract.uuid(p[3]))
         let limit = try NOTransactionV1.fragmentLimit(writeLength: writeLength)
-        let subscription = transport == .notification ? try await connection.subscribe(service: service, characteristic: status, timeout: 8) : nil
+        let subscription: PTBluetoothSubscription?
+        do {
+            subscription = transport == .notification ? try await connection.subscribe(service:service,characteristic:status,timeout:8) : nil
+        } catch {
+            invalidate()
+            await connection.disconnect()
+            throw error
+        }
         let inbox = NOReplyMailbox(requestID: id)
         mailbox = inbox
         let reader = Task { @MainActor in
@@ -130,6 +137,7 @@ final class NOTransactionLane {
                 let page = try await exchange(try NOTransactionV1.readReply(id: id, offset: assembly.bytes.count), service: service, characteristic: control, status: status, inbox: inbox, deadline: deadline)
                 try assembly.append(page, revision: ack.revision)
             }
+            if transport == .notification { try inbox.checkHealthy() }
             await subscription?.cancel()
             reader.cancel()
             mailbox = nil
@@ -201,6 +209,11 @@ private final class NOReplyMailbox {
     private var timer: Task<Void, Never>?
 
     init(requestID: UInt32) { self.requestID = requestID }
+
+    func checkHealthy() throws {
+        if let terminal { throw terminal }
+        guard !armed,buffered == nil,waiting == nil else { throw NOTransactionV1.Failure.unexpectedReply }
+    }
 
     func prepare() throws {
         if let terminal { throw terminal }

@@ -61,3 +61,7 @@ See [PHASE_07.md](PHASE_07.md): Scene V1 catalog, full-schema draft, visual prev
 ## Phase 08 update
 
 See [PHASE_08.md](PHASE_08.md): separate resource OTA upload and Software OTA V1 Pi-owned HTTPS CHECK/INSTALL, same-device recovery and Build verification. Pi reference 2ebe93e007e571d451c5e294a37a038399047e0f. Apple and physical acceptance pending.
+
+## Phase 09 hardening
+
+Reference remains Raspberry 2ebe93e007e571d451c5e294a37a038399047e0f. No wire changes; hardened same-device recovery and subscribe/receipt handling, no replay. See PHASE_09.md for remaining real acceptance. No Raspberry updates or releases.

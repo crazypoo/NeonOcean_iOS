@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import NeonOcean_iOS
 
-final class NODeviceContractTests: XCTestCase {
+nonisolated final class NODeviceContractTests: XCTestCase {
     private let suffix = "-6b5a-4c99-a110-4e454f4e0001"
 
     private func description(_ service: String, _ characteristic: String, _ properties: UInt32) -> NOCharacteristicDescription {
@@ -68,5 +68,33 @@ final class NODeviceContractTests: XCTestCase {
         XCTAssertTrue(value.canStart)
         value.active = false
         XCTAssertFalse(value.canStart)
+    }
+
+    func testSoftwareCapabilityRequiresReadStatusInBinding() throws {
+        let caps: NOProtocolV1.Capabilities = [.feeding,.binding,.software]
+        let requirements = NODeviceContract.requirements(for:caps)
+        let values = requirements.map { NOCharacteristicDescription(service:$0.service,characteristic:$0.characteristic,properties:$0.properties) }
+        try NODeviceContract.validate(capabilities:caps,characteristics:values,responseLength:20,streamLength:20)
+        XCTAssertThrowsError(try NODeviceContract.validate(capabilities:caps,
+            characteristics:values.filter{$0.characteristic != NOSoftwareV1.status.uppercased()},
+            responseLength:20,streamLength:20))
+    }
+
+    func testPendingSoftwareIntentBlocksOtherBusiness() {
+        var state = NODeviceSnapshot()
+        let id = UUID()
+        state.phase = .ready
+        state.details = .init(identifier:id,name:"Aquarium",capabilities:[.feeding,.binding,.device,.scene,.ota,.software],
+            responseLength:20,streamLength:20,characteristicCount:20,stableID:id,
+            authorization:.init(slot:1,role:.owner,phoneCount:1,windowOpen:false),transport:.readStatus)
+        XCTAssertTrue(state.canFeed && state.canQueryLife && state.canQueryScene && state.canQueryResource && state.canQuerySoftware)
+        state.softwarePending = .init(deviceID:id,oldBuild:1,targetBuild:2,deadline:.now)
+        XCTAssertFalse(state.canFeed || state.canQueryLife || state.canQueryScene || state.canQueryResource)
+        XCTAssertTrue(state.canQuerySoftware)
+        state.softwarePending = nil
+        state.softwareIntentFault = true
+        XCTAssertFalse(state.canFeed || state.canQueryLife || state.canQueryScene || state.canQueryResource)
+        state.active = false
+        XCTAssertFalse(state.canQuerySoftware)
     }
 }

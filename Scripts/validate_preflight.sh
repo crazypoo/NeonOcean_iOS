@@ -13,6 +13,8 @@ app, test = project["targets"]
 assert app["name"] == "NeonOcean_iOS"
 assert test["name"] == "NeonOceanTests" and test["test-host-target"] == app["name"]
 assert app["build-settings"]["SWIFT_VERSION"] == "6.0"
+assert app["build-settings"]["SWIFT_DEFAULT_ACTOR_ISOLATION"] == "MainActor"
+assert test["build-settings"]["SWIFT_VERSION"] == "6.0"
 assert app["build-settings"]["IPHONEOS_DEPLOYMENT_TARGET"] == "17.0"
 assert {p["product-name"] for p in app["package-product-members"]} == {"ptools", "PToolsBluetooth", "PooToolsMotion", "PToolsTheme", "PToolsConstraintLayout", "PToolsContentState", "PooToolsHud", "PToolsLogging", "PToolsStorage", "PToolsModelCore"}
 assert all(p["package"] == "PTools" for p in app["package-product-members"])
@@ -21,6 +23,8 @@ assert not (root / "NeonOcean_iOS/Base.lproj/Main.storyboard").exists()
 info = plistlib.loads((root / "NeonOcean_iOS/Info.plist").read_bytes())
 assert info["NSBluetoothAlwaysUsageDescription"] and info["NSMotionUsageDescription"]
 assert "UISceneStoryboardFile" not in str(info)
+assert info["UIApplicationSceneManifest"]["UIApplicationSupportsMultipleScenes"] is False
+assert "UIBackgroundModes" not in info, "Foreground-only BLE design must not acquire background modes silently"
 scheme = ET.parse(root / "NeonOcean_iOS.xcodeproj/xcshareddata/xcschemes/NeonOcean_iOS.xcscheme")
 assert {e.get("BlueprintIdentifier") for e in scheme.iter("BuildableReference")} == {app["id"], test["id"]}
 assert project["localizations"]["supported"] == ["Base", "en", "zh-Hans", "zh-Hant"]
@@ -35,7 +39,11 @@ for lang in languages:
 assert all(keys == keysets[0] for keys in keysets), "Localization key mismatch"
 print("Static preflight and localization checks passed.")
 PY
-xcodebuild -project "$project" -scheme "$scheme" -resolvePackageDependencies
+args=()
+if [[ -n "${NEONOCEAN_QA_RUN_DIR:-}" ]]; then
+  args=(-derivedDataPath "$NEONOCEAN_QA_RUN_DIR/DerivedData")
+fi
+xcodebuild -project "$project" -scheme "$scheme" ${args[@]+"${args[@]}"} -resolvePackageDependencies
 python3 - <<'PY'
 import json, pathlib
 root = pathlib.Path("NeonOcean_iOS.xcodeproj")
@@ -47,11 +55,15 @@ assert len(pins) == 1 and pins[0]["state"]["revision"] == expected, "PTools lock
 print("Resolved PTools:", expected)
 PY
 for configuration in Debug Release; do
-  xcodebuild -project "$project" -scheme "$scheme" -configuration "$configuration" -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+  result=()
+  if [[ -n "${NEONOCEAN_QA_RUN_DIR:-}" ]]; then result=(-resultBundlePath "$NEONOCEAN_QA_RUN_DIR/${configuration}Simulator.xcresult"); fi
+  xcodebuild -project "$project" -scheme "$scheme" ${args[@]+"${args[@]}"} ${result[@]+"${result[@]}"} -disableAutomaticPackageResolution -configuration "$configuration" -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 done
 if [[ -z "${NEONOCEAN_TEST_DESTINATION:-}" ]]; then
   echo "Builds finished; set NEONOCEAN_TEST_DESTINATION to run hosted XCTest. Preflight not closed." >&2
   exit 2
 fi
-xcodebuild -project "$project" -scheme "$scheme" -configuration Debug -destination "$NEONOCEAN_TEST_DESTINATION" CODE_SIGNING_ALLOWED=NO test
+result=()
+if [[ -n "${NEONOCEAN_QA_RUN_DIR:-}" ]]; then result=(-resultBundlePath "$NEONOCEAN_QA_RUN_DIR/HostedTests.xcresult"); fi
+xcodebuild -project "$project" -scheme "$scheme" ${args[@]+"${args[@]}"} ${result[@]+"${result[@]}"} -disableAutomaticPackageResolution -configuration Debug -destination "$NEONOCEAN_TEST_DESTINATION" CODE_SIGNING_ALLOWED=NO test
 echo "Host build and XCTest gate passed. Device BLE and motion acceptance still required."

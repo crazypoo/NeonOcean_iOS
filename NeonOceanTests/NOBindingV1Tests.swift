@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import NeonOcean_iOS
 
-final class NOBindingV1Tests: XCTestCase {
+nonisolated final class NOBindingV1Tests: XCTestCase {
     func testPublicInfoNetworkOrder() throws {
         let bytes: [UInt8] = [1,1,2,4,0x12,0x34,0x56,0x78,0x12,0x34,0x56,0x78,0x9a,0xbc,0xde,0xf0,0x12,0x34,0x56,0x78]
         let info = try NOBindingV1.decodeInfo(Data(bytes))
@@ -32,7 +32,7 @@ final class NOBindingV1Tests: XCTestCase {
         XCTAssertEqual(NOBindingV1.open, Data([1,2]))
         XCTAssertEqual(try NOBindingV1.remove(slot: 4), Data([1,3,4]))
         XCTAssertThrowsError(try NOBindingV1.remove(slot: 0))
-        let all = try NOProtocolV1.decodeInfo(Data([1,31]))
+        let all = try NOProtocolV1.decodeInfo(Data([1,63]))
         XCTAssertEqual(NOBindingV1.effective(all, role: .owner), all)
         XCTAssertEqual(NOBindingV1.effective(all, role: .member), [.feeding,.device,.binding])
         XCTAssertEqual(NOBindingV1.effective(all, role: .none), [])

@@ -90,7 +90,8 @@ private final class NOResourceInbox {
     var failure: Error?
     init(_ id: UInt32) { requestID = id }
     func receive(_ data: Data) {
-        guard NOTransactionV1.requestID(in:data) == requestID else { return }
+        guard let id = NOTransactionV1.requestID(in:data) else { failure = NOOTAError.invalid; return }
+        guard id == requestID else { return }
         guard armed,bytes == nil else { failure = NOOTAError.invalid; return }
         bytes = data
     }
@@ -123,7 +124,13 @@ final class NOResourceTransfer {
         let id = action.record?.id ?? UInt32.random(in:1...UInt32.max)
         if let record = action.record { try record.validate() }
         deadline = ContinuousClock().now.advanced(by:.seconds(600))
-        let subscription = transport == .notification ? try await connection.subscribe(service:service,characteristic:status,timeout:8) : nil
+        let subscription: PTBluetoothSubscription?
+        do {
+            subscription = transport == .notification ? try await connection.subscribe(service:service,characteristic:status,timeout:8) : nil
+        } catch {
+            await connection.disconnect()
+            throw error
+        }
         let inbox = NOResourceInbox(id)
         let reader = Task { @MainActor in
             guard let subscription else { return }
@@ -137,6 +144,7 @@ final class NOResourceTransfer {
         }
         do {
             let result = try await perform(action,id:id,inbox:inbox)
+            if transport == .notification,let failure = inbox.failure { throw failure }
             await subscription?.cancel(); reader.cancel()
             return result
         } catch {

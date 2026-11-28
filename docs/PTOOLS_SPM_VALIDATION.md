@@ -66,3 +66,7 @@ Phase 07: isolated Swift 6.2.1 tests 14/14 passing (8 new Scene + 6 prior transa
 See [PHASE_08.md](PHASE_08.md): separate resource OTA upload and Software OTA V1 Pi-owned HTTPS CHECK/INSTALL, same-device recovery and Build verification. Pi reference 2ebe93e007e571d451c5e294a37a038399047e0f. Apple and physical acceptance pending.
 
 Phase 08 isolated Swift 6.2.1 tests 23/23 passed; see PHASE_08.md exact blob hashes. Full Apple build, actual OTA and recovery pending.
+
+## Phase 09 local-only QA
+
+See [PHASE_09.md](PHASE_09.md). Five new recovery XCTest passed in isolated Linux Swift 6.2.1; exact blob hashes recorded. Full portable suite, Apple-hosted suite, unsigned device build and physical acceptance pending. Actual checked-in PTools lock is stale (d7e6bf1 versus requested feea066); resolve on Mac. No release or distribution.

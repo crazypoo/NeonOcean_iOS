@@ -1,7 +1,7 @@
 import Foundation
 import PToolsModelCore
 
-nonisolated struct NODeviceInfo: Decodable, Sendable {
+nonisolated struct NODeviceInfo: Decodable, Equatable, Sendable {
     let device: String
     let protocolVersion: Int
     let architecture: String
@@ -15,7 +15,7 @@ nonisolated struct NODeviceInfo: Decodable, Sendable {
     }
 }
 
-nonisolated struct NODeviceStatus: Decodable, Sendable {
+nonisolated struct NODeviceStatus: Decodable, Equatable, Sendable {
     let available: Bool
     let snapshotId: Int64?
     let savedAt: Double?
@@ -58,7 +58,7 @@ nonisolated enum NODeviceFreshness: String, Sendable {
     case unavailable, recent, stale, clockMismatch
 }
 
-nonisolated struct NODeviceDiagnostics: Decodable, Sendable {
+nonisolated struct NODeviceDiagnostics: Decodable, Equatable, Sendable {
     let architecture: String?
     let os: String?
     let diskFreeBytes: UInt64?
@@ -68,7 +68,7 @@ nonisolated struct NODeviceDiagnostics: Decodable, Sendable {
     let world: World?
     let worldError: String?
     let engine: Engine?
-    struct Engine: Decodable, Sendable {
+    struct Engine: Decodable, Equatable, Sendable {
         let fps: Double?
         let quality: String?
         let memoryBytes: UInt64?
@@ -78,7 +78,7 @@ nonisolated struct NODeviceDiagnostics: Decodable, Sendable {
         let timestamp: Double?
         let scene: String?
     }
-    struct Memory: Decodable, Sendable {
+    struct Memory: Decodable, Equatable, Sendable {
         let total: UInt64?
         let available: UInt64?
         enum CodingKeys: String, CodingKey {
@@ -86,7 +86,7 @@ nonisolated struct NODeviceDiagnostics: Decodable, Sendable {
             case available = "MemAvailable"
         }
     }
-    struct World: Decodable, Sendable {
+    struct World: Decodable, Equatable, Sendable {
         let snapshotId: Int64?
         let savedAt: Double?
         let recovered: Bool?
@@ -104,7 +104,7 @@ nonisolated enum NODeviceDecoder {
     }
 }
 
-nonisolated struct NODashboardSnapshot: Sendable {
+nonisolated struct NODashboardSnapshot: Equatable, Sendable {
     var info: NODeviceInfo?
     var status: NODeviceStatus?
     var diagnostics: NODeviceDiagnostics?

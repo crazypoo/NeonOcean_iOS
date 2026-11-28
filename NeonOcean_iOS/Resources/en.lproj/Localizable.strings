@@ -555,3 +555,16 @@
 "software.error.2" = "Activation or preflight failed";
 "software.error.3" = "Trial rollback";
 "software.error.4" = "Interrupted before activation";
+
+"diag.ready" = "PTools SwiftPM · ready";
+"diag.motionIdle" = "Motion: not started";
+"diag.testLoading" = "Test PTools loading";
+"diag.motionStart" = "Start phone motion";
+"diag.motionStop" = "Stop phone motion";
+"diag.testing" = "Testing PTools loading…";
+"diag.testOK" = "PTools loading test completed";
+"diag.testFailed" = "PTools loading test cancelled or failed";
+"diag.motionWaiting" = "Waiting for device motion…";
+"diag.motionError" = "Motion unavailable or interrupted.";
+"diag.motionStopped" = "Motion: stopped";
+"diag.gravity" = "Gravity: %.2f, %.2f, %.2f g";
