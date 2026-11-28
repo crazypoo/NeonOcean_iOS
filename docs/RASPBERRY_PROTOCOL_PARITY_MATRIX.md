@@ -33,3 +33,7 @@ No mock transport. Byte fixtures validate codec contracts independently; they do
 ## Phase 02 update
 
 Actual BLE scan, explicit selection, connect, encrypted Info read, V1/mandatory feeding bit, advertised GATT property checks, both negotiated write limits, mandatory status notification subscribe/cancel barrier, generation-scoped disconnect and remembered UUID are implemented in the app. Device verification is not a guarantee of Pi operator provisioning or rendering; actual iPhone/Pi acceptance remains pending. No application write, no OTA, scene or device query, no feeding operation yet. The earlier status rows are historical preflight evidence; this section supersedes source status for connection-related rows only.
+
+## Phase 03 update
+
+Device V1 uses shared 32–36/160–161 framing, little endian, fresh nonzero request IDs, strict ACK offset/revision validation and 10-byte reply pages. The real Device lane exposes only status/info/diagnostics, serializes transactions and never replays ambiguous writes. On uncertain failure disconnect; Pi partial transfer expiry is 60 seconds and is not cleared by disconnect. Scene/Feeding/OTA execution remains deferred. Snapshot age and recovered metadata are displayed; diagnostics engine heartbeat is not live telemetry. Physical acceptance pending.

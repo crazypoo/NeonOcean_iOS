@@ -3,24 +3,6 @@ import PToolsTheme
 import PToolsContentState
 
 @MainActor
-final class NODashboardViewController: NODeviceAwareViewController {
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        setTitle(NOL10n.text("tab.dashboard"))
-        heading("NeonOcean", detail: NOL10n.text("dashboard.subtitle"))
-        addDeviceStatus()
-        add(NOComponents.card([
-            NOComponents.label(NOL10n.text("dashboard.device"), style: .headline),
-            NOComponents.label(NOL10n.text("dashboard.unavailable"), secondary: true)
-        ]))
-        add(NOComponents.card([
-            NOComponents.label(NOL10n.text("dashboard.ecology"), style: .headline),
-            NOComponents.label(NOL10n.text("dashboard.unavailable"), secondary: true)
-        ]))
-    }
-}
-
-@MainActor
 final class NOMarineLifeViewController: NODeviceAwareViewController {
     override func viewDidLoad() {
         super.viewDidLoad()

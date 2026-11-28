@@ -1,0 +1,124 @@
+import Foundation
+import PToolsModelCore
+
+/// Closed read-only command set. No arbitrary JSON or mutation API.
+nonisolated enum NODeviceCommand: String, Sendable {
+    case info, status, diagnostics
+    func encoded() throws -> Data {
+        try JSONEncoder().encode(["op": rawValue])
+    }
+}
+
+nonisolated struct NODeviceInfo: Decodable, Sendable {
+    let device: String
+    let protocolVersion: Int
+    let architecture: String
+    let resourceEngine: String
+    let databaseSchema: Int
+    let capabilities: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case device, architecture, resourceEngine, databaseSchema, capabilities
+        case protocolVersion = "protocol"
+    }
+}
+
+nonisolated struct NODeviceStatus: Decodable, Sendable {
+    let available: Bool
+    let snapshotId: Int64?
+    let savedAt: Double?
+    let recovered: Bool?
+    let population: Int?
+    let births: Int?
+    let deaths: Int?
+    let mutations: Int?
+    let mode: String?
+    let timeScale: Double?
+    let scene: String?
+    let oxygen: Double?
+    let quality: Double?
+    let nutrients: Double?
+    let broods: Int?
+    let territories: Int?
+    let relations: Int?
+
+    func validate() throws {
+        guard available else { return }
+        guard let snapshotId, snapshotId > 0, let savedAt, savedAt.isFinite, savedAt > 0,
+              recovered != nil, let population, (0...100).contains(population),
+              let births, births >= 0, let deaths, deaths >= 0, let mutations, mutations >= 0,
+              let broods, broods >= 0, let territories, territories >= 0, let relations, relations >= 0,
+              let mode, !mode.isEmpty, let scene, !scene.isEmpty,
+              let timeScale, timeScale.isFinite, timeScale >= 0,
+              let oxygen, (0...100).contains(oxygen), let quality, (0...100).contains(quality),
+              let nutrients, (0...100).contains(nutrients) else { throw NOTransactionV1.Failure.invalidModel }
+    }
+
+    func freshness(now: Date = .now) -> NODeviceFreshness {
+        guard available, let savedAt else { return .unavailable }
+        let age = now.timeIntervalSince1970 - savedAt
+        if age < -5 { return .clockMismatch }
+        return age > 30 ? .stale : .recent
+    }
+}
+
+nonisolated enum NODeviceFreshness: String, Sendable {
+    case unavailable, recent, stale, clockMismatch
+}
+
+nonisolated struct NODeviceDiagnostics: Decodable, Sendable {
+    let architecture: String?
+    let os: String?
+    let diskFreeBytes: UInt64?
+    let loadAverage: [Double]?
+    let cpuTemperatureC: Double?
+    let memoryKiB: Memory?
+    let world: World?
+    let worldError: String?
+    let engine: Engine?
+    struct Engine: Decodable, Sendable {
+        let fps: Double?
+        let quality: String?
+        let memoryBytes: UInt64?
+        let savedAt: Double?
+        let saveErrors: Int?
+        let saveDurationMs: Double?
+        let timestamp: Double?
+        let scene: String?
+    }
+    struct Memory: Decodable, Sendable {
+        let total: UInt64?
+        let available: UInt64?
+        enum CodingKeys: String, CodingKey {
+            case total = "MemTotal"
+            case available = "MemAvailable"
+        }
+    }
+    struct World: Decodable, Sendable {
+        let snapshotId: Int64?
+        let savedAt: Double?
+        let recovered: Bool?
+    }
+}
+
+/// Bounded strict JSON parsing via PToolsModelCore. Validate semantic constraints separately.
+nonisolated enum NODeviceDecoder {
+    static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+        try PTModelDecoder(policy: .strict, duplicateKeyPolicy: .reject,
+                           limits: .init(maxInputBytes: NOTransactionV1.maxReply, maxDepth: 32,
+                                         maxStringBytes: 8192, maxCollectionCount: 4096,
+                                         maxObjectKeyCount: 4096, maxNumberDigits: 64))
+            .decode(type, from: data)
+    }
+}
+
+nonisolated struct NODashboardSnapshot: Sendable {
+    var info: NODeviceInfo?
+    var status: NODeviceStatus?
+    var diagnostics: NODeviceDiagnostics?
+    var receivedAt: Date?
+    var loading = false
+    var errorKey: String?
+    var infoErrorKey: String?
+    var diagnosticsErrorKey: String?
+}

@@ -138,6 +138,13 @@
           "build-phase": {
             "build-phase": "frameworks"
           }
+        },
+        {
+          "package": "PTools",
+          "product-name": "PToolsModelCore",
+          "build-phase": {
+            "build-phase": "frameworks"
+          }
         }
       ],
       "build-settings": {

@@ -26,3 +26,9 @@ Settings > Hardware diagnostics now hosts the earlier scan/motion probe. The mai
 ## Phase 02 update
 
 The app uses nine direct products. NODeviceSession is the only BLE central owner; hardware diagnostics routes to the same connection manager and independently probes phone motion. Real scan/connection/verification source added. New NODeviceContractTests are authored, not executed in Xcode. Resolve/build/test and Pi/iPhone acceptance remain pending.
+
+## Phase 03 update
+
+Ten direct products, including PToolsModelCore. New codec/model fixture XCTest files are included in the existing test target; Xcode and actual Pi validation remain pending. See PHASE_03.md for gates.
+
+Phase 03 executed isolated Swift 6.2.1 codec XCTest: 6/6 passed, byte-identical source/test blobs verified (see PHASE_03.md). Model tests and full host/real BLE remain pending.

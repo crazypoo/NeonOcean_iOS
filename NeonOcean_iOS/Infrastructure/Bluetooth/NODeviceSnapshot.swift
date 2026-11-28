@@ -28,6 +28,7 @@ nonisolated struct NODeviceSnapshot: Sendable {
     var details: NODeviceDetails?
     var errorKey: String?
     var storageWarning = false
+    var dashboard = NODashboardSnapshot()
     var scanCompleted = false
     var active = true
     var canStart: Bool { active && !phase.busy && phase != .ready }

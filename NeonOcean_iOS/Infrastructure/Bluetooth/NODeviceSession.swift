@@ -4,8 +4,8 @@ import PToolsBluetooth
 import PToolsLogging
 import PToolsStorage
 
-/// Scene-owned, single real BLE central. No device commands, automatic pairing,
-/// background reconnection or application transaction replay in Phase 02.
+/// Scene-owned, single real BLE central and generation-owned read-only transaction lane.
+/// No automatic pairing, background reconnection or application command replay.
 @MainActor
 final class NODeviceSession {
     private let central = PTBluetoothCentral()
@@ -18,6 +18,9 @@ final class NODeviceSession {
     private var linkTask: Task<Void, Never>?
     private var link: PTBluetoothConnection?
     private var linkID: UUID?
+    private var transactionLane: NOTransactionLane?
+    private var dashboardTask: Task<Void, Never>?
+    private var dashboardID: UUID?
     private var observers: [UUID: AsyncStream<NODeviceSnapshot>.Continuation] = [:]
     private var recordMutation = 0
     private(set) var snapshot = NODeviceSnapshot()
@@ -43,6 +46,7 @@ final class NODeviceSession {
         operation?.cancel()
         radioTask?.cancel()
         linkTask?.cancel()
+        dashboardTask?.cancel()
         for continuation in observers.values { continuation.finish() }
         if let link { Task { await link.disconnect() } }
     }
@@ -68,7 +72,15 @@ final class NODeviceSession {
         }
         snapshot.phase = phase
         snapshot.errorKey = error
-        if phase != .ready { snapshot.details = nil }
+        if phase != .ready {
+            snapshot.details = nil
+            transactionLane?.invalidate()
+            transactionLane = nil
+            dashboardID = nil
+            dashboardTask?.cancel()
+            dashboardTask = nil
+            snapshot.dashboard = .init()
+        }
         publish()
     }
 
@@ -247,8 +259,12 @@ final class NODeviceSession {
             operation = nil
             operationID = nil
             candidate = nil
+            if capabilities.contains(.device) {
+                transactionLane = NOTransactionLane(connection: connection, writeLength: responseLength)
+            }
             phase(.ready)
             watchLink(connection, id: id)
+            refreshDashboard()
         } catch {
             if let candidate { await candidate.disconnect() }
             guard owns(id) else { return }
@@ -273,10 +289,103 @@ final class NODeviceSession {
         }
     }
 
-    /// Only an established, validated connection is exposed to the future protocol owner.
-    /// Phase 02 deliberately does not send application writes.
-    func verifiedConnection() -> PTBluetoothConnection? {
-        snapshot.phase == .ready && snapshot.active ? link : nil
+    /// One shared read-only lane. Future features must extend this owner, not open a second central.
+    func refreshDashboard() {
+        guard snapshot.active, snapshot.phase == .ready, dashboardTask == nil,
+              let lane = transactionLane, let connectionID = linkID else { return }
+        let id = UUID()
+        dashboardID = id
+        snapshot.dashboard.loading = true
+        snapshot.dashboard.errorKey = nil
+        snapshot.dashboard.infoErrorKey = nil
+        snapshot.dashboard.diagnosticsErrorKey = nil
+        publish()
+        dashboardTask = Task { [weak self] in
+            guard let self else { return }
+            await self.runDashboard(lane: lane, id: id, connectionID: connectionID)
+        }
+    }
+
+    private func dashboardCurrent(_ id: UUID, _ connectionID: UUID) -> Bool {
+        !Task.isCancelled && snapshot.active && snapshot.phase == .ready &&
+            dashboardID == id && linkID == connectionID
+    }
+
+    private func runDashboard(lane: NOTransactionLane, id: UUID, connectionID: UUID) async {
+        defer {
+            if dashboardID == id {
+                dashboardTask = nil
+                dashboardID = nil
+                snapshot.dashboard.loading = false
+                publish()
+            }
+        }
+        // Status first, so the user sees the ecological snapshot without waiting for optional diagnostics.
+        do {
+            let raw = try await lane.query(.status)
+            let value = try NODeviceDecoder.decode(NODeviceStatus.self, from: raw)
+            try value.validate()
+            guard dashboardCurrent(id, connectionID) else { return }
+            snapshot.dashboard.status = value
+            snapshot.dashboard.receivedAt = Date()
+            publish()
+        } catch {
+            guard dashboardCurrent(id, connectionID) else { return }
+            snapshot.dashboard.errorKey = Self.queryErrorKey(error)
+            PTLogger.warning("NeonOcean Device status query failed", category: .bluetooth)
+            publish()
+            // Busy/failed status is not a reason to send more requests automatically.
+            return
+        }
+        do {
+            let raw = try await lane.query(.info)
+            let value = try NODeviceDecoder.decode(NODeviceInfo.self, from: raw)
+            guard value.protocolVersion == 1 else { throw NOTransactionV1.Failure.invalidModel }
+            guard dashboardCurrent(id, connectionID) else { return }
+            snapshot.dashboard.info = value
+            publish()
+        } catch {
+            guard dashboardCurrent(id, connectionID) else { return }
+            snapshot.dashboard.info = nil
+            snapshot.dashboard.infoErrorKey = Self.queryErrorKey(error)
+            publish()
+            return
+        }
+        guard dashboardCurrent(id, connectionID) else { return }
+        // The Info response enumerates supported JSON commands.
+        guard snapshot.dashboard.info?.capabilities.contains("diagnostics") == true else {
+            snapshot.dashboard.diagnostics = nil
+            snapshot.dashboard.diagnosticsErrorKey = "device.error.unsupported"
+            publish()
+            return
+        }
+        do {
+            let raw = try await lane.query(.diagnostics)
+            let value = try NODeviceDecoder.decode(NODeviceDiagnostics.self, from: raw)
+            guard dashboardCurrent(id, connectionID) else { return }
+            snapshot.dashboard.diagnostics = value
+            publish()
+        } catch {
+            guard dashboardCurrent(id, connectionID) else { return }
+            snapshot.dashboard.diagnostics = nil
+            snapshot.dashboard.diagnosticsErrorKey = Self.queryErrorKey(error)
+            PTLogger.warning("NeonOcean Device diagnostics query failed", category: .bluetooth)
+            publish()
+        }
+    }
+
+    private static func queryErrorKey(_ error: Error) -> String {
+        if let failure = error as? NOTransactionV1.Failure {
+            switch failure {
+            case .rejected(.busy), .queueFull: return "device.error.busy"
+            case .rejected(.invalid), .unsupported: return "device.error.unsupported"
+            case .rejected(.io): return "device.error.io"
+            case .timedOut, .disconnected: return "device.error.interrupted"
+            default: return "device.error.protocol"
+            }
+        }
+        if error is PTBluetoothError || error is CancellationError { return "device.error.interrupted" }
+        return "device.error.protocol"
     }
 
     func cancelDiscovery() {

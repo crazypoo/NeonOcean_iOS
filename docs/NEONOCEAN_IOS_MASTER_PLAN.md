@@ -57,3 +57,7 @@ See [PHASE_00_01.md](PHASE_00_01.md) for the numbered source implementation chec
 ## Phase 02 implementation evidence
 
 See [PHASE_02.md](PHASE_02.md) for IOS-033–060, shared real BLE session, encrypted Info verification, device UI, storage, lifecycle, and the physical acceptance gate. Phase 03 owns the application transaction lane and codecs; Phase 02 exposes a validated generation-scoped PTools connection only, and sends no application writes.
+
+## Phase 03 implementation evidence
+
+See [PHASE_03.md](PHASE_03.md) for IOS-061–084. Shared Scene/Device frame primitives and a real Device-only serialized transaction lane are implemented; Device status/info/optional diagnostics populate the dashboard. No mock transport and no feeding/scene/OTA mutation. Physical BLE and Xcode acceptance remain pending.

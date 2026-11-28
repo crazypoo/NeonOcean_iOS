@@ -27,3 +27,5 @@ Use `bash Scripts/validate_preflight.sh` on a Mac; set NEONOCEAN_TEST_DESTINATIO
 Phase 01 adds four direct products (Theme, ConstraintLayout, ContentState, Hud). Re-resolve from the existing real lock; no changes to dependency revision. Validate all seven products in the same host and do not equate static manifest inspection with linking.
 
 Phase 02 directly adds PToolsLogging and PToolsStorage. No revision change; prior genuine lock retained pending Xcode resolution. Device logs contain phase/error categories, not device names, identifiers or payloads. Storage holds one local last-verified CoreBluetooth UUID/name record, not pairing credentials.
+
+Phase 03 adds PToolsModelCore as a directly linked product. The Device decoder uses strict policy, rejects duplicate keys and bounds JSON input to 65535 bytes. Ten products total; PTools revision unchanged. No new generated lock is fabricated.
