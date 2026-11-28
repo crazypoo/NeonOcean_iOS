@@ -690,3 +690,15 @@
 "population.error.save_uncertain" = "儲存狀態不確定，請先重新整理。";
 "population.error.engine_uncertain" = "裝置回應不確定，請先重新整理。";
 "population.error.invalid" = "無效請求";
+
+"software.block.disconnected" = "請先連線水族箱。";
+"software.block.legacy" = "舊版藍牙連線不支援軟體 OTA，請使用擁有者綁定。";
+"software.block.owner" = "僅水族箱擁有者可以更新軟體。";
+"software.block.identity" = "裝置身分尚未驗證，請重新連線。";
+"software.block.notAdvertised" = "樹莓派未開放軟體 OTA 服務（0050）。請確認已安裝軟體簽章公鑰，並使用受管理的 BLE 使用者服務啟動水族箱，再重新連線。";
+"software.block.inactive" = "請返回 App 前景。";
+"software.block.wrongDevice" = "待確認的更新屬於另一台水族箱，請連線原裝置。";
+"software.block.dashboard" = "正在讀取水族箱資訊，完成後按鈕將恢復。";
+"software.block.authorization" = "正在處理裝置授權。";
+"software.block.feeding" = "正在餵食。";
+"software.block.busy" = "水族箱正在處理其他操作。";

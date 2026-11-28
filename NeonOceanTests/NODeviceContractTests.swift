@@ -176,3 +176,30 @@ extension NODeviceContractTests {
         XCTAssertEqual(hashes["creature.json"],SHA256.hash(data:payload).map{String(format:"%02x",$0)}.joined())
     }
 }
+
+
+extension NODeviceContractTests {
+    func testSoftwareDisabledReasonsAndRecoveryIdentity() {
+        var state = NODeviceSnapshot()
+        let id = UUID()
+        XCTAssertEqual(state.softwareQueryBlock,.disconnected)
+        state.phase = .ready
+        state.details = .init(identifier:id,name:"Pi",capabilities:[.feeding],responseLength:20,streamLength:20,characteristicCount:6)
+        XCTAssertEqual(state.softwareQueryBlock,.legacy)
+        state.details = .init(identifier:id,name:"Pi",capabilities:[.feeding,.binding],responseLength:20,streamLength:20,characteristicCount:6,stableID:id,authorization:.init(slot:2,role:.member,phoneCount:2,windowOpen:false),transport:.readStatus)
+        XCTAssertEqual(state.softwareQueryBlock,.owner)
+        state.details?.authorization = .init(slot:1,role:.owner,phoneCount:1,windowOpen:false)
+        XCTAssertEqual(state.softwareQueryBlock,.notAdvertised)
+        state.details = .init(identifier:id,name:"Pi",capabilities:[.feeding,.binding,.software],responseLength:20,streamLength:20,characteristicCount:6,stableID:id,authorization:.init(slot:1,role:.owner,phoneCount:1,windowOpen:false),transport:.readStatus)
+        XCTAssertNil(state.softwareQueryBlock)
+        XCTAssertTrue(state.canQuerySoftware)
+        state.dashboard.loading = true; XCTAssertEqual(state.softwareQueryBlock,.dashboard)
+        state.dashboard.loading = false; state.feedingReserved = true; XCTAssertEqual(state.softwareQueryBlock,.feeding)
+        state.feedingReserved = false; state.lifeBusy = true; XCTAssertEqual(state.softwareQueryBlock,.busy)
+        state.lifeBusy = false; state.softwarePending = .init(deviceID:UUID(),oldBuild:0,targetBuild:1,deadline:.now)
+        XCTAssertEqual(state.softwareQueryBlock,.wrongDevice)
+        XCTAssertFalse(state.canQuerySoftware)
+        state.softwarePending = .init(deviceID:id,oldBuild:0,targetBuild:1,deadline:.now)
+        XCTAssertTrue(state.canQuerySoftware)
+    }
+}

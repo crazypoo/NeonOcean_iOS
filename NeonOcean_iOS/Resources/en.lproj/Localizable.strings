@@ -690,3 +690,15 @@
 "population.error.save_uncertain" = "Save uncertain; refresh before retrying.";
 "population.error.engine_uncertain" = "Device response uncertain; refresh before retrying.";
 "population.error.invalid" = "Invalid request";
+
+"software.block.disconnected" = "Connect to the aquarium first.";
+"software.block.legacy" = "Legacy Bluetooth connection does not support software OTA. Use owner binding.";
+"software.block.owner" = "Only the aquarium owner may update software.";
+"software.block.identity" = "Device identity has not been verified. Reconnect.";
+"software.block.notAdvertised" = "The Pi has not advertised software OTA (0050). Start the managed BLE user service and provision the pinned software public key, then reconnect.";
+"software.block.inactive" = "Return to the active app.";
+"software.block.wrongDevice" = "The pending update belongs to another aquarium. Connect to the original device.";
+"software.block.dashboard" = "Reading aquarium information. Controls become available when finished.";
+"software.block.authorization" = "Authorization operation in progress.";
+"software.block.feeding" = "Feeding is in progress.";
+"software.block.busy" = "Another aquarium operation is in progress.";

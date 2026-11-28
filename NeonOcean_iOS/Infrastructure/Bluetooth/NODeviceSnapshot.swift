@@ -60,9 +60,26 @@ nonisolated struct NODeviceSnapshot: Sendable {
         active && graphicsAuthorized && softwarePending == nil && !softwareIntentFault &&
         !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
     }
-    var softwareAuthorized: Bool {
-        phase == .ready && details?.capabilities.contains([.binding,.software]) == true &&
-        details?.authorization?.role == .owner && details?.stableID != nil && details?.transport == .readStatus
+    // Diagnose the first failing prerequisite rather than silently disabling every button.
+    // Member capabilities are intentionally filtered, so test authorization before software bit.
+    var softwareAuthorizationBlock: NOSoftwareBlock? {
+        guard phase == .ready,let details else { return .disconnected }
+        guard details.capabilities.contains(.binding),details.transport == .readStatus else { return .legacy }
+        guard details.authorization?.role == .owner else { return .owner }
+        guard details.stableID != nil else { return .identity }
+        guard details.capabilities.contains(.software) else { return .notAdvertised }
+        return nil
+    }
+    var softwareAuthorized: Bool { softwareAuthorizationBlock == nil }
+    var softwareQueryBlock: NOSoftwareBlock? {
+        if let reason = softwareAuthorizationBlock { return reason }
+        guard active else { return .inactive }
+        if let pending = softwarePending,pending.deviceID != details?.stableID { return .wrongDevice }
+        if dashboard.loading { return .dashboard }
+        if authorizationBusy { return .authorization }
+        if feedingReserved { return .feeding }
+        if lifeBusy { return .busy }
+        return nil
     }
     var resourceAuthorized: Bool {
         guard phase == .ready,let details,details.capabilities.contains(.ota) else { return false }
@@ -73,7 +90,7 @@ nonisolated struct NODeviceSnapshot: Sendable {
         active && resourceAuthorized && softwarePending == nil && !softwareIntentFault && !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
     }
     var canQuerySoftware: Bool {
-        active && softwareAuthorized && !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
+        softwareQueryBlock == nil
     }
     var sceneAuthorized: Bool {
         guard phase == .ready, let details, details.capabilities.contains(.scene) else { return false }
@@ -101,4 +118,9 @@ nonisolated struct NODeviceSnapshot: Sendable {
     var scanCompleted = false
     var active = true
     var canStart: Bool { active && !phase.busy && phase != .ready }
+}
+
+nonisolated enum NOSoftwareBlock: String, Sendable, Equatable {
+    case disconnected, legacy, owner, identity, notAdvertised, inactive, wrongDevice, dashboard, authorization, feeding, busy
+    var localizationKey: String { "software.block." + rawValue }
 }
