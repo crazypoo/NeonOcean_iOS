@@ -152,6 +152,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
     private let status = NOComponents.label("", style: .headline)
     private let radio = NOComponents.label("", secondary: true)
     private let descriptionLabel = NOComponents.label("", secondary: true)
+    private let proximityLabel = NOComponents.label("", secondary: true)
     private let actions = UIStackView()
     private let results = UIStackView()
     private var rendered: NODeviceSnapshot?
@@ -168,7 +169,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
         super.viewDidLoad()
         titleSet(NOL10n.text("ble.manage"))
         heading(NOL10n.text("ble.manage"), detail: NOL10n.text("ble.pairHint"))
-        add(NOComponents.card([status, radio, descriptionLabel]))
+        add(NOComponents.card([status, radio, descriptionLabel, proximityLabel]))
         for stack in [actions, results] { stack.axis = .vertical; stack.spacing = 8; add(stack) }
         add(NOComponents.button(NOL10n.text("common.close")) { [weak self] in
             self?.deviceSession.cancelDiscovery()
@@ -204,6 +205,11 @@ final class NODeviceManagerViewController: NOBaseViewController {
     }
 
     private func render(_ snapshot: NODeviceSnapshot) {
+        proximityLabel.isHidden = !snapshot.lanReadActive
+        if snapshot.lanReadActive {
+            let signal = snapshot.proximity.rssi.map { "\($0) dBm" } ?? "—"
+            proximityLabel.text = "RSSI: " + signal + " · " + NOL10n.text(snapshot.feedingProximityAllowed ? "lan.near" : "feeding.nearRequired")
+        }
         if let last = rendered,
            last.phase == snapshot.phase,last.radio == snapshot.radio,last.details == snapshot.details,last.lanReadActive == snapshot.lanReadActive,
            last.remembered == snapshot.remembered,last.devices == snapshot.devices,last.errorKey == snapshot.errorKey,

@@ -72,6 +72,39 @@ final class NOTransactionLane {
         }
     }
 
+    var supportsLAN: Bool { lanSupported && valid }
+    private func openLAN() async throws -> NOLANClient {
+        if let lan,Date.now < lanExpiry { return lan }
+        lan?.close(); lan = nil
+        let bytes = try await connection.read(service:.init(rawValue:NOLANTicket.service),
+            characteristic:.init(rawValue:NOLANTicket.characteristic),timeout:5)
+        let ticket = try NOLANTicket.decode(bytes)
+        guard valid else { throw Failure.disconnected }
+        let client = NOLANClient(ticket:ticket)
+        lan = client
+        lanExpiry = Date.now.addingTimeInterval(540)
+        return client
+    }
+
+    // A cheap info probe, never falls back to BLE business traffic.
+    // The session holds the same exclusive business reservation during this call.
+    func probeLAN() async {
+        guard supportsLAN,Date.now >= retryLANAfter,owner == nil else { return }
+        let token = UUID()
+        do { try await acquire(token) } catch { return }
+        defer { release(token) }
+        do {
+            let client = try await openLAN()
+            let result = try await client.read(NODeviceCommand.info.encoded(),endpoint:"device")
+            guard valid,result.revision == 0,await connection.currentInfo().state == .ready else { throw Failure.disconnected }
+            routeChanged(true)
+        } catch {
+            lan?.close(); lan = nil
+            retryLANAfter = Date.now.addingTimeInterval(30)
+            routeChanged(false)
+        }
+    }
+
     var canUploadResourceOverLAN: Bool {
         valid && lanResourceSupported && lan != nil && Date.now < lanExpiry
     }
@@ -125,16 +158,7 @@ final class NOTransactionLane {
         // Only allowlisted reads may transparently fall back.
         if readOnly,lanSupported,Date.now >= retryLANAfter {
             do {
-                if lan == nil || Date.now >= lanExpiry {
-                    lan?.close(); lan = nil
-                    let bytes = try await connection.read(service:.init(rawValue:NOLANTicket.service),
-                        characteristic:.init(rawValue:NOLANTicket.characteristic),timeout:5)
-                    let ticket = try NOLANTicket.decode(bytes)
-                    guard valid else { throw Failure.disconnected }
-                    lan = NOLANClient(ticket:ticket)
-                    lanExpiry = Date.now.addingTimeInterval(540)
-                }
-                guard let lan else { throw Failure.disconnected }
+                let lan = try await openLAN()
                 let receipt = try await lan.read(payload,endpoint:endpoint == .device ? "device" : "scene")
                 try Task.checkCancellation()
                 guard valid, await connection.currentInfo().state == .ready else { throw Failure.disconnected }

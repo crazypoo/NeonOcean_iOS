@@ -17,6 +17,7 @@ final class NODeviceSession {
     private var radioID: UUID?
     private var linkTask: Task<Void, Never>?
     private var proximityTask: Task<Void, Never>?
+    private var lanHealthTask: Task<Void, Never>?
     private var link: PTBluetoothConnection?
     private var linkID: UUID?
     private var transactionLane: NOTransactionLane?
@@ -74,6 +75,7 @@ final class NODeviceSession {
         radioTask?.cancel()
         linkTask?.cancel()
         proximityTask?.cancel()
+        lanHealthTask?.cancel()
         feedingTask?.cancel()
         dashboardTask?.cancel()
         authorizationTask?.cancel()
@@ -123,6 +125,7 @@ final class NODeviceSession {
             softwareMonitor?.cancel()
             softwareMonitor = nil
             proximityTask?.cancel(); proximityTask = nil
+            lanHealthTask?.cancel(); lanHealthTask = nil
             snapshot.proximity = .init()
             snapshot.lanReadActive = false
             snapshot.connectionGeneration = nil
@@ -402,6 +405,7 @@ final class NODeviceSession {
             snapshot.reconnectAttempt = 0
             phase(.ready)
             watchLink(connection, id: id)
+            startLANHealthMonitor()
             if snapshot.softwarePending != nil { startSoftwareMonitor() } else if !snapshot.softwareIntentFault { refreshDashboard() }
         } catch {
             if let candidate { await candidate.disconnect() }
@@ -429,6 +433,29 @@ final class NODeviceSession {
             self.linkTask = nil
             self.phase(.failed, error: "ble.error.disconnected")
             self.scheduleReconnect()
+        }
+    }
+
+    private func startLANHealthMonitor() {
+        guard lanHealthTask == nil,let generation = linkID,transactionLane?.supportsLAN == true else { return }
+        lanHealthTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for:.seconds(12)) } catch { return }
+                guard let self,self.linkID == generation,self.snapshot.active else { return }
+                guard self.snapshot.softwarePending == nil,!self.snapshot.softwareIntentFault,
+                      self.lifeID == nil,self.feedingRun == nil,self.dashboardTask == nil,self.authorizationTask == nil,
+                      let lane = self.transactionLane else { continue }
+                let token = UUID()
+                self.lifeID = token
+                self.snapshot.lifeBusy = true
+                self.publish()
+                await lane.probeLAN()
+                if self.lifeID == token {
+                    self.lifeID = nil
+                    self.snapshot.lifeBusy = false
+                    self.publish()
+                }
+            }
         }
     }
 

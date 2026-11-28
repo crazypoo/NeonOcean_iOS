@@ -708,3 +708,5 @@
 "lan.detail.ble" = "Data route: Bluetooth (LAN unavailable or not used).";
 
 "feeding.nearRequired" = "Move closer to the aquarium to feed in hybrid mode.";
+
+"lan.near" = "Near: feeding allowed";
