@@ -15,6 +15,7 @@ final class NOTransactionLane {
     private let lanSupported: Bool
     private let lanWriteSupported: Bool
     private let lanResourceSupported: Bool
+    private let lanSettingsSupported: Bool
     private let routeChanged: @MainActor (Bool) -> Void
     private var lan: NOLANClient?
     private var lanExpiry: Date = .distantPast
@@ -24,10 +25,11 @@ final class NOTransactionLane {
     private var lastRequestID: UInt32 = 0
     private var mailbox: NOReplyMailbox?
 
-    init(connection: PTBluetoothConnection, writeLength: Int, transport: NOAckTransport, lanSupported: Bool = false, lanWriteSupported: Bool = false, lanResourceSupported: Bool = false, routeChanged: @escaping @MainActor (Bool) -> Void = { _ in }) {
+    init(connection: PTBluetoothConnection, writeLength: Int, transport: NOAckTransport, lanSupported: Bool = false, lanWriteSupported: Bool = false, lanResourceSupported: Bool = false, lanSettingsSupported: Bool = false, routeChanged: @escaping @MainActor (Bool) -> Void = { _ in }) {
         self.lanSupported = lanSupported
         self.lanWriteSupported = lanWriteSupported
         self.lanResourceSupported = lanResourceSupported
+        self.lanSettingsSupported = lanSettingsSupported
         self.routeChanged = routeChanged
         self.connection = connection
         self.writeLength = writeLength
@@ -102,6 +104,26 @@ final class NOTransactionLane {
             lan?.close(); lan = nil
             retryLANAfter = Date.now.addingTimeInterval(30)
             routeChanged(false)
+        }
+    }
+
+    var canUseLANSettings: Bool {
+        valid && lanSettingsSupported && lan != nil && Date.now < lanExpiry
+    }
+
+    // Callers already reserve the life lane and keep the same revision/read-back policy.
+    // A failed SET is never automatically resent on BLE.
+    func settings(kind: String,frame: Data? = nil) async throws -> Data {
+        guard canUseLANSettings,let lan else { throw Failure.unsupported }
+        do {
+            let value = try await lan.settings(kind:kind,frame:frame)
+            guard valid,await connection.currentInfo().state == .ready else { throw Failure.disconnected }
+            return value
+        } catch {
+            lan.close(); self.lan = nil
+            retryLANAfter = Date.now.addingTimeInterval(30)
+            routeChanged(false)
+            throw error
         }
     }
 
@@ -386,6 +408,7 @@ nonisolated struct NOLANTicket: Sendable {
     static let characteristic = "8d7e0081" + NOProtocolV1.suffix
     static let writeCharacteristic = "8d7e0082" + NOProtocolV1.suffix
     static let resourceCharacteristic = "8d7e0083" + NOProtocolV1.suffix
+    static let settingsCharacteristic = "8d7e0084" + NOProtocolV1.suffix
     let host: String
     let port: Int
     let pin: Data
@@ -446,20 +469,34 @@ private final class NOLANClient {
         let body = try JSONSerialization.data(withJSONObject:["requestId":id,"command":command])
         return try await request(body,endpoint:"scene-write",requestID:id)
     }
-    func resourceChunk(id: UInt32,offset: Int,bytes: Data) async throws -> Data {
-        var header: [UInt8] = []
-        NOTransactionV1.append32(id,to:&header)
-        NOTransactionV1.append32(UInt32(offset),to:&header)
-        var body = Data(header); body.append(bytes)
-        let object = try await send(body,endpoint:"resource-data",contentType:"application/octet-stream")
-        guard let hex = object["ack"] as? String,hex.utf8.count == 32 else { throw NOTransactionV1.Failure.invalidFrame }
+    func settings(kind: String,frame: Data?) async throws -> Data {
+        var command = ["kind":kind]
+        if let frame { command["frame"] = frame.map { String(format:"%02x",$0) }.joined() }
+        let body = try JSONSerialization.data(withJSONObject:command)
+        let object = try await send(body,endpoint:"settings",contentType:"application/json")
+        guard let hex = object["status"] as? String,hex.count <= 128,hex.count > 0,hex.count % 2 == 0 else {
+            throw NOTransactionV1.Failure.invalidFrame
+        }
+        return try decodeHex(hex)
+    }
+    private func decodeHex(_ hex: String) throws -> Data {
         let chars = Array(hex)
+        guard chars.count % 2 == 0,hex.utf8.count == chars.count else { throw NOTransactionV1.Failure.invalidFrame }
         var raw = Data()
         for i in stride(from:0,to:chars.count,by:2) {
             guard let byte = UInt8(String(chars[i...i+1]),radix:16) else { throw NOTransactionV1.Failure.invalidFrame }
             raw.append(byte)
         }
         return raw
+    }
+    func resourceChunk(id: UInt32,offset: Int,bytes: Data) async throws -> Data {
+        var header: [UInt8] = []
+        NOTransactionV1.append32(id,to:&header)
+        NOTransactionV1.append32(UInt32(offset),to:&header)
+        var body = Data(header); body.append(bytes)
+        let object = try await send(body,endpoint:"resource-data",contentType:"application/octet-stream")
+        guard let hex = object["ack"] as? String,hex.count == 32 else { throw NOTransactionV1.Failure.invalidFrame }
+        return try decodeHex(hex)
     }
     private func request(_ payload: Data,endpoint: String,requestID: String?) async throws -> NOTransactionReceipt {
         let object = try await send(payload,endpoint:endpoint,contentType:"application/json")

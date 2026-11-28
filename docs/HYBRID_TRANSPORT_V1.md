@@ -8,3 +8,5 @@ PTools connected readRSSI is pinned in the Xcode project and lockfile. Hybrid mo
 0083 supports bulk resource data (64 KiB) with original BLE BEGIN and durable ID/offset, and query-before-BLE-fallback after lost LAN ACK. Signature verification and install commands remain unchanged BLE. This is not a software package upload.
 
 The active session probes the authenticated LAN info endpoint every 12 seconds while idle, with 30-second retry cooldown after failure. Probe holds the common reservation and does not send BLE business queries on failure. RSSI is shown in connection details. A Pi with no private IPv4 route returns an unavailable ticket instead of an ATT error. Wi-Fi loss is not instantaneous; in-flight operations retain their route until they finish or time out.
+
+0084 uses existing graphics, ecology and combat revisioned SET frames, with the original read-back and conflict checks; only status reads may fallback. Software status reads use LAN if available, while CHECK/INSTALL remain BLE. No second SET is sent after an ambiguous write response.

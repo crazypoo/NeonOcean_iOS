@@ -394,7 +394,10 @@ final class NODeviceSession {
                 let lanResourceSupported = lanSupported && authorization?.role == .owner && characteristics.contains {
                     $0.service == NOLANTicket.service.uppercased() && $0.characteristic == NOLANTicket.resourceCharacteristic.uppercased() && $0.properties & 0x02 != 0
                 }
-                transactionLane = NOTransactionLane(connection: connection, writeLength: responseLength, transport: transport, lanSupported:lanSupported,lanWriteSupported:lanWriteSupported,lanResourceSupported:lanResourceSupported) { [weak self] active in
+                let lanSettingsSupported = lanSupported && authorization?.role == .owner && characteristics.contains {
+                    $0.service == NOLANTicket.service.uppercased() && $0.characteristic == NOLANTicket.settingsCharacteristic.uppercased() && $0.properties & 0x02 != 0
+                }
+                transactionLane = NOTransactionLane(connection: connection, writeLength: responseLength, transport: transport, lanSupported:lanSupported,lanWriteSupported:lanWriteSupported,lanResourceSupported:lanResourceSupported,lanSettingsSupported:lanSettingsSupported) { [weak self] active in
                     guard let self,self.linkID == id,self.snapshot.lanReadActive != active else { return }
                     self.snapshot.lanReadActive = active
                     if active { self.snapshot.proximity = .init() }
@@ -577,6 +580,13 @@ final class NODeviceSession {
         }
         func read() async throws -> NOGraphicsV1.Status {
             try check()
+            if let lane = transactionLane,lane.canUseLANSettings {
+                do {
+                    let bytes = try await lane.settings(kind:"graphics")
+                    try check()
+                    return try NOGraphicsV1.decode(bytes)
+                } catch { try check() } // read-only fallback is safe
+            }
             let bytes = try await connection.read(service:.init(rawValue:NOGraphicsV1.service),
                 characteristic:.init(rawValue:NOGraphicsV1.status),timeout:5)
             try check()
@@ -594,8 +604,12 @@ final class NODeviceSession {
         // A failed write response may hide a successful persistence. Read back
         // on this generation if possible; never send the SET twice.
         do {
-            try await connection.write(frame,service:.init(rawValue:NOGraphicsV1.service),
-                characteristic:.init(rawValue:NOGraphicsV1.control),withResponse:true,timeout:5)
+            if let lane = transactionLane,lane.canUseLANSettings {
+                _ = try await lane.settings(kind:"graphics",frame:frame)
+            } else {
+                try await connection.write(frame,service:.init(rawValue:NOGraphicsV1.service),
+                    characteristic:.init(rawValue:NOGraphicsV1.control),withResponse:true,timeout:5)
+            }
         } catch {
             guard let after = try? await read() else { throw NOGraphicsV1.Failure.uncertain }
             let result = NOGraphicsV1.readBack(after,settings:draft,baseRevision:before.revision)
@@ -645,6 +659,13 @@ final class NODeviceSession {
         }
         func read() async throws -> NOEcologySettingsV1.Status {
             try check()
+            if let lane = transactionLane,lane.canUseLANSettings {
+                do {
+                    let bytes = try await lane.settings(kind:"ecology")
+                    try check()
+                    return try NOEcologySettingsV1.decode(bytes)
+                } catch { try check() } // read-only fallback is safe
+            }
             let bytes = try await connection.read(service:.init(rawValue:NOEcologySettingsV1.service),
                 characteristic:.init(rawValue:NOEcologySettingsV1.status),timeout:5)
             try check()
@@ -662,8 +683,12 @@ final class NODeviceSession {
         // A failed write response may hide a successful persistence. Read back
         // on this generation if possible; never send the SET twice.
         do {
-            try await connection.write(frame,service:.init(rawValue:NOEcologySettingsV1.service),
-                characteristic:.init(rawValue:NOEcologySettingsV1.control),withResponse:true,timeout:5)
+            if let lane = transactionLane,lane.canUseLANSettings {
+                _ = try await lane.settings(kind:"ecology",frame:frame)
+            } else {
+                try await connection.write(frame,service:.init(rawValue:NOEcologySettingsV1.service),
+                    characteristic:.init(rawValue:NOEcologySettingsV1.control),withResponse:true,timeout:5)
+            }
         } catch {
             guard let after = try? await read() else { throw NOEcologySettingsV1.Failure.uncertain }
             let result = NOEcologySettingsV1.readBack(after,settings:draft,baseRevision:before.revision)
@@ -713,6 +738,13 @@ final class NODeviceSession {
         }
         func read() async throws -> NOCombatV1.Status {
             try check()
+            if let lane = transactionLane,lane.canUseLANSettings {
+                do {
+                    let bytes = try await lane.settings(kind:"combat")
+                    try check()
+                    return try NOCombatV1.decode(bytes)
+                } catch { try check() } // read-only fallback is safe
+            }
             let bytes = try await connection.read(service:.init(rawValue:NOCombatV1.service),
                 characteristic:.init(rawValue:NOCombatV1.characteristic),timeout:5)
             try check()
@@ -730,8 +762,12 @@ final class NODeviceSession {
         // A failed write response may hide a successful persistence. Read back
         // on this generation if possible; never send the SET twice.
         do {
-            try await connection.write(frame,service:.init(rawValue:NOCombatV1.service),
-                characteristic:.init(rawValue:NOCombatV1.characteristic),withResponse:true,timeout:5)
+            if let lane = transactionLane,lane.canUseLANSettings {
+                _ = try await lane.settings(kind:"combat",frame:frame)
+            } else {
+                try await connection.write(frame,service:.init(rawValue:NOCombatV1.service),
+                    characteristic:.init(rawValue:NOCombatV1.characteristic),withResponse:true,timeout:5)
+            }
         } catch {
             guard let after = try? await read() else { throw NOCombatV1.Failure.uncertain }
             let result = NOCombatV1.readBack(after,settings:draft,baseRevision:before.revision)
@@ -804,7 +840,11 @@ final class NODeviceSession {
     }
 
     private func readSoftware(_ connection: PTBluetoothConnection) async throws -> NOSoftwareV1.Status {
-        try NOSoftwareV1.decode(await connection.read(service:.init(rawValue:NOSoftwareV1.service),
+        if let lane = transactionLane,lane.canUseLANSettings {
+            do { return try NOSoftwareV1.decode(await lane.settings(kind:"software-status")) }
+            catch { try Task.checkCancellation() }
+        }
+        return try NOSoftwareV1.decode(await connection.read(service:.init(rawValue:NOSoftwareV1.service),
             characteristic:.init(rawValue:NOSoftwareV1.status),timeout:8))
     }
     private func writeSoftware(_ bytes: Data,connection: PTBluetoothConnection) async throws {
