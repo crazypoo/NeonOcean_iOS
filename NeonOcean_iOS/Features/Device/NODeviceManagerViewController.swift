@@ -10,7 +10,7 @@ enum NODevicePresentation {
 
     static func capabilityNames(_ capabilities: NOProtocolV1.Capabilities) -> String {
         let names: [(NOProtocolV1.Capabilities, String)] = [
-            (.binding, "binding.capability"), (.software, "software.title"), (.graphics, "graphics.title"), (.feeding, "ble.cap.feeding"), (.ota, "ble.cap.ota"), (.scene, "ble.cap.scene"), (.device, "ble.cap.device")
+            (.binding, "binding.capability"), (.software, "software.title"), (.graphics, "graphics.title"), (.ecology, "ecology.settings.title"), (.feeding, "ble.cap.feeding"), (.ota, "ble.cap.ota"), (.scene, "ble.cap.scene"), (.device, "ble.cap.device")
         ]
         return names.filter { capabilities.contains($0.0) }.map { NOL10n.text($0.1) }.joined(separator: " · ")
     }
@@ -194,6 +194,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
                     deviceSession.refreshGraphics()
                 }
             }
+            if details.capabilities.contains(.ecology), details.authorization?.role == .owner { renderEcologySettings(snapshot) }
             if details.capabilities.contains(.software), details.authorization?.role == .owner { renderSoftware(snapshot) }
             actions.addArrangedSubview(NOComponents.button(NOL10n.text("ble.disconnect")) { [weak self] in self?.deviceSession.disconnect() })
             return
@@ -286,6 +287,49 @@ final class NODeviceManagerViewController: NOBaseViewController {
             if value.thermal > 0 { content.append(NOComponents.label(NOL10n.text("graphics.thermal"), secondary: true)) }
         }
         if let error = snapshot.graphicsError { content.append(NOComponents.label(NOL10n.text(error), secondary: true)) }
+        actions.addArrangedSubview(NOComponents.card(content))
+    }
+
+    private func renderEcologySettings(_ snapshot: NODeviceSnapshot) {
+        var content: [UIView] = [NOComponents.label(NOL10n.text("ecology.settings.title"), style: .headline)]
+        let enabled = snapshot.canManageEcology
+        let refresh = NOComponents.button(NOL10n.text("ecology.settings.refresh")) { [weak self] in self?.deviceSession.refreshEcology() }
+        refresh.isEnabled = enabled
+        content.append(refresh)
+        if let value = snapshot.ecologyStatus {
+            let settings = value.requested
+            let activity = UISegmentedControl(items: (0..<3).map { NOL10n.text("ecology.settings.activity.\($0)") })
+            let breeding = UISegmentedControl(items: (0..<3).map { NOL10n.text("ecology.settings.breeding.\($0)") })
+            let competition = UISegmentedControl(items: (0..<3).map { NOL10n.text("ecology.settings.competition.\($0)") })
+            activity.selectedSegmentIndex = Int(settings.activity)
+            breeding.selectedSegmentIndex = Int(settings.breeding)
+            competition.selectedSegmentIndex = Int(settings.competition)
+            for (key, control) in [("activity",activity),("breeding",breeding),("competition",competition)] {
+                content.append(NOComponents.label(NOL10n.text("ecology.settings." + key)))
+                control.isEnabled = enabled
+                content.append(control)
+            }
+            let apply = NOComponents.button(NOL10n.text("graphics.apply")) { [weak self, weak activity, weak breeding, weak competition] in
+                guard let activity, let breeding, let competition,
+                      (0..<3).contains(activity.selectedSegmentIndex), (0..<3).contains(breeding.selectedSegmentIndex),
+                      (0..<3).contains(competition.selectedSegmentIndex) else { return }
+                var draft = settings
+                draft.activity = UInt8(activity.selectedSegmentIndex)
+                draft.breeding = UInt8(breeding.selectedSegmentIndex)
+                draft.competition = UInt8(competition.selectedSegmentIndex)
+                self?.deviceSession.updateEcology(draft)
+            }
+            apply.isEnabled = enabled
+            content.append(apply)
+            if let mode = value.mode {
+                content.append(NOComponents.label(NOL10n.text("ecology.settings.mode.\(mode)") + " · " + NOL10n.text("ecology.settings.breeding") + ": " + NOL10n.text(value.breedingEnabled ? "graphics.on" : "graphics.off") + " · " + NOL10n.text("ecology.settings.competition") + ": " + NOL10n.text(value.territoryEnabled ? "graphics.on" : "graphics.off"), secondary: true))
+                let stats = [("pairs",value.pairs),("broods",value.broods),("births",value.births),("clashes",value.clashes)].map { NOL10n.text("ecology.settings." + $0.0) + ": \($0.1)" }.joined(separator: " · ")
+                content.append(NOComponents.label(stats, secondary: true))
+            }
+            content.append(NOComponents.label(NOL10n.text(value.applied ? "graphics.applied" : "graphics.pending"), secondary: true))
+            content.append(NOComponents.label(NOL10n.text("ecology.settings.note"), secondary: true))
+        }
+        if snapshot.ecologyError != nil { content.append(NOComponents.label(NOL10n.text("ecology.settings.error"), secondary: true)) }
         actions.addArrangedSubview(NOComponents.card(content))
     }
 

@@ -420,3 +420,27 @@
 
 "graphics.on" = "On";
 "graphics.off" = "Off";
+
+"ecology.settings.title" = "Ecology settings";
+"ecology.settings.refresh" = "Refresh ecology";
+"ecology.settings.activity" = "Activity";
+"ecology.settings.activity.0" = "Calm";
+"ecology.settings.activity.1" = "Standard";
+"ecology.settings.activity.2" = "Active";
+"ecology.settings.breeding" = "Breeding speed";
+"ecology.settings.breeding.0" = "Slow";
+"ecology.settings.breeding.1" = "Standard";
+"ecology.settings.breeding.2" = "Fast";
+"ecology.settings.competition" = "Competition";
+"ecology.settings.competition.0" = "Low";
+"ecology.settings.competition.1" = "Standard";
+"ecology.settings.competition.2" = "High";
+"ecology.settings.mode.0" = "View";
+"ecology.settings.mode.1" = "Pet";
+"ecology.settings.mode.2" = "Natural";
+"ecology.settings.pairs" = "Pairs";
+"ecology.settings.broods" = "Broods";
+"ecology.settings.births" = "Births";
+"ecology.settings.clashes" = "Clashes";
+"ecology.settings.note" = "Scene rules and population limits still apply.";
+"ecology.settings.error" = "Could not confirm ecology settings. Refresh before retrying.";

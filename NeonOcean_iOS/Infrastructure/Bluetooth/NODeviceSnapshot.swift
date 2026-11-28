@@ -36,6 +36,12 @@ nonisolated struct NODeviceSnapshot: Sendable {
     var feeding = NOFeedingSnapshot()
     var feedingReserved = false
     var lifeBusy = false
+    var ecologyStatus: NOEcologySettingsV1.Status?
+    var ecologyError: String?
+    var canManageEcology: Bool {
+        active && phase == .ready && details?.authorization?.role == .owner && details?.capabilities.contains(.ecology) == true &&
+        !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy && softwareExpectedBuild == nil
+    }
     var graphicsStatus: NOGraphicsV1.Status?
     var graphicsError: String?
     var canManageGraphics: Bool {

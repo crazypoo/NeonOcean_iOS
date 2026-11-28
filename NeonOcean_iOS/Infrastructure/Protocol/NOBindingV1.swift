@@ -60,7 +60,7 @@ nonisolated enum NOBindingV1 {
     static func effective(_ advertised: NOProtocolV1.Capabilities, role: Role) -> NOProtocolV1.Capabilities {
         switch role {
         case .owner: return advertised
-        case .member: return advertised.subtracting([.ota,.scene,.software,.graphics])
+        case .member: return advertised.subtracting([.ota,.scene,.software,.graphics,.ecology])
         case .none: return []
         }
     }

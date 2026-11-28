@@ -104,6 +104,8 @@ final class NODeviceSession {
             snapshot.lifeBusy = false
             snapshot.connectionGeneration = nil
             snapshot.details = nil
+            snapshot.ecologyStatus = nil
+            snapshot.ecologyError = nil
             snapshot.graphicsStatus = nil
             snapshot.graphicsError = nil
             transactionLane?.invalidate()
@@ -317,7 +319,7 @@ final class NODeviceSession {
             try check(id)
             let advertised = try NOProtocolV1.decodeInfo(bytes)
             guard advertised.contains(.binding) == binding else { throw NOBindingV1.Failure.invalidFrame }
-            let capabilities = authorization.map { NOBindingV1.effective(advertised, role: $0.role) } ?? advertised.subtracting([.software,.graphics])
+            let capabilities = authorization.map { NOBindingV1.effective(advertised, role: $0.role) } ?? advertised.subtracting([.software,.graphics,.ecology])
             let transport: NOAckTransport = binding ? .readStatus : .notification
             let responseLength = try await connection.maximumWriteValueLength(withResponse: true)
             let streamLength = try await connection.maximumWriteValueLength(withResponse: false)
@@ -739,6 +741,53 @@ final class NODeviceSession {
             } catch {
                 guard self.authorizationCurrent(token, generation) else { return }
                 self.snapshot.graphicsError = "graphics.error"
+            }
+        }
+    }
+
+    func refreshEcology() { manageEcology(nil) }
+    func updateEcology(_ settings: NOEcologySettingsV1.Settings) { manageEcology(settings) }
+    private func manageEcology(_ settings: NOEcologySettingsV1.Settings?) {
+        guard snapshot.canManageEcology, authorizationTask == nil, feedingRun == nil, lifeID == nil, dashboardTask == nil,
+              let connection = link, let generation = linkID else { return }
+        let token = UUID()
+        authorizationID = token
+        snapshot.authorizationBusy = true
+        snapshot.ecologyError = nil
+        publish()
+        authorizationTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if self.authorizationID == token {
+                    self.authorizationTask = nil
+                    self.authorizationID = nil
+                    self.snapshot.authorizationBusy = false
+                    self.publish()
+                }
+            }
+            do {
+                let auth = try NOBindingV1.decodeAuthorization(await self.bindingRead(connection, NOBindingV1.status))
+                guard self.authorizationCurrent(token, generation), auth.role == .owner else { throw NOBindingV1.Failure.unauthorized }
+                if let settings {
+                    try await connection.write(settings.encode(), service: .init(rawValue: NOEcologySettingsV1.service), characteristic: .init(rawValue: NOEcologySettingsV1.control), withResponse: true, timeout: 10)
+                }
+                for attempt in 0..<12 {
+                    guard self.authorizationCurrent(token, generation) else { return }
+                    let value = try NOEcologySettingsV1.decode(await connection.read(service: .init(rawValue: NOEcologySettingsV1.service), characteristic: .init(rawValue: NOEcologySettingsV1.status), timeout: 10))
+                    guard self.authorizationCurrent(token, generation) else { return }
+                    self.snapshot.ecologyStatus = value
+                    if let settings {
+                        var expected = settings
+                        expected.revision += 1
+                        guard value.requested == expected else { throw NOEcologySettingsV1.Failure.unconfirmed }
+                        if value.applied { return }
+                    } else { return }
+                    if attempt == 11 { throw NOEcologySettingsV1.Failure.unconfirmed }
+                    try await Task.sleep(for: .milliseconds(500))
+                }
+            } catch {
+                guard self.authorizationCurrent(token, generation) else { return }
+                self.snapshot.ecologyError = "ecology.error"
             }
         }
     }

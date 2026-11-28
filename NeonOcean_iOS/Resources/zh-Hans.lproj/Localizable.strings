@@ -420,3 +420,27 @@
 
 "graphics.on" = "开启";
 "graphics.off" = "关闭";
+
+"ecology.settings.title" = "生态设置";
+"ecology.settings.refresh" = "刷新生态状态";
+"ecology.settings.activity" = "生态活跃度";
+"ecology.settings.activity.0" = "安静";
+"ecology.settings.activity.1" = "标准";
+"ecology.settings.activity.2" = "活跃";
+"ecology.settings.breeding" = "繁殖速度";
+"ecology.settings.breeding.0" = "慢";
+"ecology.settings.breeding.1" = "标准";
+"ecology.settings.breeding.2" = "快";
+"ecology.settings.competition" = "领地竞争";
+"ecology.settings.competition.0" = "低";
+"ecology.settings.competition.1" = "标准";
+"ecology.settings.competition.2" = "高";
+"ecology.settings.mode.0" = "观赏模式";
+"ecology.settings.mode.1" = "宠物模式";
+"ecology.settings.mode.2" = "自然模式";
+"ecology.settings.pairs" = "求偶";
+"ecology.settings.broods" = "孕育";
+"ecology.settings.births" = "出生";
+"ecology.settings.clashes" = "冲突";
+"ecology.settings.note" = "场景规则与种群上限仍然有效。";
+"ecology.settings.error" = "无法确认生态设置，请刷新后重试。";
