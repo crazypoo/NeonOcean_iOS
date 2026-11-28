@@ -18,3 +18,7 @@ Open the project and install on a real iPhone. Test PTools loading, scan actual 
 Swift 6.2.1 Linux isolated package using byte-identical NOProtocolV1.swift (blob db2348c704da8e7ed55334fb7c27b46301a056e5) and NOProtocolV1Tests.swift (blob 11341f11848c26743cc327e4b8f3e2f41966f539), with default MainActor isolation: 3 XCTest passed, 0 failures. No UIKit/CoreBluetooth/CoreMotion linked by this isolated test. Full Xcode target not executed: Linux has no xcodebuild. Static checks of JSON, package products, shared scheme, purpose strings and removal of Main storyboard performed.
 
 Historical regressions: Xcode JSON package reference is PTools (repository basename); product is ptools. Do not duplicate a normal library in explicit target dependencies. Exact tag 5.69.0 was unavailable; pin a real revision. If missing product recurs, inspect the first resolver error before changing the project.
+
+## Phase 00–01 update
+
+Settings > Hardware diagnostics now hosts the earlier scan/motion probe. The main root is the four-tab UI; the center action is a disconnected feeding entry, not a working feeding session. The four additional products and updated tests need host validation; historical 3/3 codec evidence applies only to the original isolated protocol tests. No new XCTest run in this revision.

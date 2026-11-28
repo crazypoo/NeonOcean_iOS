@@ -1,0 +1,58 @@
+import UIKit
+import PToolsTheme
+import ptools
+import PToolsConstraintLayout
+
+@MainActor
+class NOBaseViewController: PTBaseViewController {
+    let contentStack = UIStackView()
+    private let scroll = UIScrollView()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = NOTheme.color(.backgroundPrimary)
+        view.tintColor = NOTheme.color(.accent)
+        contentStack.axis = .vertical
+        contentStack.spacing = 16
+        view.addSubview(scroll)
+        scroll.addSubview(contentStack)
+        scroll.alwaysBounceVertical = true
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.ptLayout.makeConstraints { make in
+            make.edges.equalTo(view.safeAreaLayoutGuide)
+        }
+        contentStack.translatesAutoresizingMaskIntoConstraints = false
+        let preferredWidth = contentStack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -32)
+        preferredWidth.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            contentStack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 20),
+            contentStack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -32),
+            contentStack.centerXAnchor.constraint(equalTo: scroll.frameLayoutGuide.centerXAnchor),
+            contentStack.widthAnchor.constraint(lessThanOrEqualTo: scroll.frameLayoutGuide.widthAnchor, constant: -32),
+            contentStack.widthAnchor.constraint(lessThanOrEqualToConstant: CGFloat(NOAppConfig.contentMaxWidth)),
+            preferredWidth,
+            scroll.contentLayoutGuide.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor)
+        ])
+    }
+
+    func setTitle(_ text: String) {
+        title = text
+        pt_Title = text
+    }
+
+    func add(_ view: UIView) { contentStack.addArrangedSubview(view) }
+    func heading(_ title: String, detail: String? = nil) {
+        add(NOComponents.label(title, style: .largeTitle))
+        if let detail { add(NOComponents.label(detail, secondary: true)) }
+    }
+}
+
+@MainActor
+final class NONavigationController: PTBaseNavControl {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        adaptiveBarPresentationPolicy = .legacyClassic
+        view.tintColor = NOTheme.color(.accent)
+        PTBaseNavControl.globalNavControl(nav: self, textColor: NOTheme.color(.textPrimary), navColor: NOTheme.color(.backgroundPrimary))
+    }
+}

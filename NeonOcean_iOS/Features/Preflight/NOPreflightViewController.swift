@@ -1,7 +1,9 @@
 import UIKit
+import PToolsTheme
 import ptools
 import PToolsBluetooth
 import PooToolsMotion
+import PooToolsHud
 
 /// Temporary real-hardware readiness screen, replaced by the Phase 01 app shell.
 @MainActor
@@ -13,6 +15,8 @@ final class NOPreflightViewController: PTBaseViewController {
     private let testButton = PTBaseButton(type: .custom)
     private let scanButton = PTBaseButton(type: .custom)
     private let motionButton = PTBaseButton(type: .custom)
+    private var loadingHUD: PTProgressHUD?
+    private var loadingGeneration: UUID?
     private var scanTask: Task<Void, Never>?
     private var motionTask: Task<Void, Never>?
     private var scanGeneration: UUID?
@@ -20,7 +24,8 @@ final class NOPreflightViewController: PTBaseViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = NOTheme.color(.backgroundPrimary)
+        pt_Title = NOL10n.text("settings.diagnostics")
         let title = UILabel()
         title.text = "NeonOcean"
         title.font = .preferredFont(forTextStyle: .largeTitle)
@@ -38,7 +43,11 @@ final class NOPreflightViewController: PTBaseViewController {
         configure(testButton, title: "Test PTools loading", action: #selector(runLoading))
         configure(scanButton, title: "Scan real aquarium (8s)", action: #selector(runScan))
         configure(motionButton, title: "Start phone motion", action: #selector(toggleMotion))
-        let stack = UIStackView(arrangedSubviews: [title, statusLabel, testButton, bleLabel, scanButton, motionLabel, motionButton])
+        let close = NOComponents.button(NOL10n.text("common.close")) { [weak self] in
+            self?.stopHardware()
+            self?.dismiss(animated: true)
+        }
+        let stack = UIStackView(arrangedSubviews: [title, statusLabel, testButton, bleLabel, scanButton, motionLabel, motionButton, close])
         stack.axis = .vertical
         stack.spacing = 16
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -68,10 +77,18 @@ final class NOPreflightViewController: PTBaseViewController {
     }
 
     @objc private func runLoading() {
+        guard loadingHUD == nil else { return }
+        let generation = UUID()
+        loadingGeneration = generation
+        loadingHUD = NOComponents.showLoading(in: view, title: NOL10n.text("state.loading"))
         statusLabel.text = "Testing PTools loading…"
         testButton.performAsync({
             try await Task.sleep(for: .milliseconds(800))
         }, completion: { [weak self] success in
+            guard self?.loadingGeneration == generation else { return }
+            self?.loadingGeneration = nil
+            self?.loadingHUD?.hide(animated: false)
+            self?.loadingHUD = nil
             self?.statusLabel.text = success ? "PTools loading test completed" : "PTools loading test cancelled or failed"
         })
     }
@@ -137,6 +154,11 @@ final class NOPreflightViewController: PTBaseViewController {
         }
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        stopHardware()
+    }
+
     func stopMotion() {
         motionGeneration = nil
         motionTask?.cancel()
@@ -153,6 +175,9 @@ final class NOPreflightViewController: PTBaseViewController {
         scanTask = nil
         scanButton.isEnabled = true
         bleLabel.text = "Bluetooth: stopped"
+        loadingGeneration = nil
         testButton.cancelLoading()
+        loadingHUD?.hide(animated: false)
+        loadingHUD = nil
     }
 }

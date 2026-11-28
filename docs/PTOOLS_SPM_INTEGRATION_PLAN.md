@@ -7,10 +7,10 @@ Pinned revision [feea06632856c93cdee8ec589d3ca5d387b70a7a](https://github.com/cr
 | ptools | ptools | Linked; PTBaseViewController, PTBaseButton |
 | PToolsBluetooth | PToolsBluetooth | Linked; real scanResults and PTBluetoothCentral |
 | PooToolsMotion | PooToolsMotion | Linked; PTDeviceMotionSession |
-| PToolsConstraintLayout | PToolsConstraintLayout | Phase 01; native layout DSL |
-| PToolsTheme | PToolsTheme | Phase 01; theme |
-| PToolsContentState | PToolsContentState | Phase 01; empty/error/loading |
-| PooToolsHud | PooToolsHud | Phase 01; HUD |
+| PToolsConstraintLayout | PToolsConstraintLayout | Linked; card and scroll layout DSL |
+| PToolsTheme | PToolsTheme | Linked; semantic palette |
+| PToolsContentState | PToolsContentState | Linked; typed display states and app-themed presentation |
+| PooToolsHud | PooToolsHud | Linked; scene-local diagnostic loading HUD |
 | PToolsLogging | PToolsLogging | Phase 02; diagnostics |
 | PToolsModelCore | PToolsModelCore | Phase 03; typed JSON |
 | PToolsStorage | PToolsStorage | Phase 02/08; known device and OTA resume |
@@ -23,3 +23,5 @@ Remaining entries planned, not linked until actually consumed; recheck manifest 
 ## Validation
 
 Use `bash Scripts/validate_preflight.sh` on a Mac; set NEONOCEAN_TEST_DESTINATION to an available simulator (see xcodebuild -showdestinations). Script checks configuration, resolves packages, verifies PTools pin, runs Debug/Release builds and hosted XCTest if destination supplied. Without destination it exits nonzero after builds to avoid false sign-off. Commit Xcode-generated Package.resolved after resolution. Run hardware probes on an iPhone with Pi advertising feeding UUID, then record results. The previous Core-only build was confirmed by user, not evidence for these new modules. No new tag or PTools repo modification in this task.
+
+Phase 01 adds four direct products (Theme, ConstraintLayout, ContentState, Hud). Re-resolve from the existing real lock; no changes to dependency revision. Validate all seven products in the same host and do not equate static manifest inspection with linking.

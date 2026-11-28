@@ -3,15 +3,19 @@ import UIKit
 @MainActor
 final class NOAppCoordinator {
     private let window: UIWindow
-    private let root = NOPreflightViewController()
+    private var root: NOTabBarController?
 
     init(window: UIWindow) { self.window = window }
 
     func start() {
+        NOTheme.configureFramework()
+        window.overrideUserInterfaceStyle = .dark
+        let root = NOTabBarController()
+        self.root = root
         window.rootViewController = root
         window.makeKeyAndVisible()
     }
 
-    func stopMotion() { root.stopMotion() }
-    func stopHardware() { root.stopHardware() }
+    func stopMotion() { root?.stopMotion() }
+    func stopHardware() { root?.stopHardware() }
 }

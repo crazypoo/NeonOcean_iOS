@@ -49,3 +49,7 @@ Application owns scene and navigation, Foundation owns UI/theme/config, Infrastr
 ## Acceptance rules
 
 A source commit is not a hardware sign-off. Use Scripts/validate_preflight.sh on a Mac with the installed Xcode 27.2-compatible SDK. Resolve the new dependency, check generated lock file, build Debug and Release, run hosted XCTest on selected simulator, then install on iPhone and scan actual Pi, start/stop motion and background the app. Record OS, Xcode, device, Pi commit, logs, and resulting Package.resolved. No mock transport, no fabricated lock, no production release claim until real device verification.
+
+## Phase 00–01 implementation evidence
+
+See [PHASE_00_01.md](PHASE_00_01.md) for the numbered source implementation checklist, remaining host/hardware verification and UI acceptance. The root now uses PTools' tab controller, real diagnostics remain available in Settings. No fake aquarium values or mock transport. The dependency revision stays unchanged until a verified reason to update it exists.

@@ -14,7 +14,7 @@ assert app["name"] == "NeonOcean_iOS"
 assert test["name"] == "NeonOceanTests" and test["test-host-target"] == app["name"]
 assert app["build-settings"]["SWIFT_VERSION"] == "6.0"
 assert app["build-settings"]["IPHONEOS_DEPLOYMENT_TARGET"] == "17.0"
-assert {p["product-name"] for p in app["package-product-members"]} == {"ptools", "PToolsBluetooth", "PooToolsMotion"}
+assert {p["product-name"] for p in app["package-product-members"]} == {"ptools", "PToolsBluetooth", "PooToolsMotion", "PToolsTheme", "PToolsConstraintLayout", "PToolsContentState", "PooToolsHud"}
 assert all(p["package"] == "PTools" for p in app["package-product-members"])
 assert "INFOPLIST_KEY_UIMainStoryboardFile" not in app["build-settings"]
 assert not (root / "NeonOcean_iOS/Base.lproj/Main.storyboard").exists()
@@ -23,7 +23,17 @@ assert info["NSBluetoothAlwaysUsageDescription"] and info["NSMotionUsageDescript
 assert "UISceneStoryboardFile" not in str(info)
 scheme = ET.parse(root / "NeonOcean_iOS.xcodeproj/xcshareddata/xcschemes/NeonOcean_iOS.xcscheme")
 assert {e.get("BlueprintIdentifier") for e in scheme.iter("BuildableReference")} == {app["id"], test["id"]}
-print("Static preflight checks passed.")
+assert project["localizations"]["supported"] == ["Base", "en", "zh-Hans", "zh-Hant"]
+import re
+languages = ["en", "zh-Hans", "zh-Hant"]
+keysets = []
+for lang in languages:
+    path = root / "NeonOcean_iOS/Resources" / (lang + ".lproj") / "Localizable.strings"
+    keys = re.findall(r'^"([^"]+)"\s*=', path.read_text(), flags=re.M)
+    assert len(keys) == len(set(keys)) and keys
+    keysets.append(set(keys))
+assert all(keys == keysets[0] for keys in keysets), "Localization key mismatch"
+print("Static preflight and localization checks passed.")
 PY
 xcodebuild -project "$project" -scheme "$scheme" -resolvePackageDependencies
 python3 - <<'PY'

@@ -7,7 +7,10 @@
   "localizations": {
     "development": "en",
     "supported": [
-      "Base"
+      "Base",
+      "en",
+      "zh-Hans",
+      "zh-Hant"
     ]
   },
   "packages": [
@@ -90,6 +93,34 @@
         {
           "package": "PTools",
           "product-name": "PooToolsMotion",
+          "build-phase": {
+            "build-phase": "frameworks"
+          }
+        },
+        {
+          "package": "PTools",
+          "product-name": "PToolsTheme",
+          "build-phase": {
+            "build-phase": "frameworks"
+          }
+        },
+        {
+          "package": "PTools",
+          "product-name": "PToolsConstraintLayout",
+          "build-phase": {
+            "build-phase": "frameworks"
+          }
+        },
+        {
+          "package": "PTools",
+          "product-name": "PToolsContentState",
+          "build-phase": {
+            "build-phase": "frameworks"
+          }
+        },
+        {
+          "package": "PTools",
+          "product-name": "PooToolsHud",
           "build-phase": {
             "build-phase": "frameworks"
           }
