@@ -1,4 +1,6 @@
 import Foundation
+import CryptoKit
+import Security
 import PToolsBluetooth
 
 /// One in-flight request across Device/other future owners, bounded waiting queue.
@@ -10,12 +12,19 @@ final class NOTransactionLane {
     private let writeLength: Int
     private let transport: NOAckTransport
     private var valid = true
+    private let lanSupported: Bool
+    private let routeChanged: @MainActor (Bool) -> Void
+    private var lan: NOLANClient?
+    private var lanExpiry: Date = .distantPast
+    private var retryLANAfter: Date = .distantPast
     private var owner: UUID?
     private var waiters: [(UUID, CheckedContinuation<Void, Error>)] = []
     private var lastRequestID: UInt32 = 0
     private var mailbox: NOReplyMailbox?
 
-    init(connection: PTBluetoothConnection, writeLength: Int, transport: NOAckTransport) {
+    init(connection: PTBluetoothConnection, writeLength: Int, transport: NOAckTransport, lanSupported: Bool = false, routeChanged: @escaping @MainActor (Bool) -> Void = { _ in }) {
+        self.lanSupported = lanSupported
+        self.routeChanged = routeChanged
         self.connection = connection
         self.writeLength = writeLength
         self.transport = transport
@@ -23,6 +32,8 @@ final class NOTransactionLane {
 
     func invalidate() {
         valid = false
+        lan?.close(); lan = nil
+        routeChanged(false)
         mailbox?.finish(Failure.disconnected)
         let pending = waiters
         waiters.removeAll()
@@ -58,19 +69,46 @@ final class NOTransactionLane {
     }
 
     func query(_ command: NODeviceCommand) async throws -> Data {
-        try await transact(payload: command.encoded(), endpoint: .device, expectedRevision: nil).bytes
+        try await transact(payload: command.encoded(), endpoint: .device, expectedRevision: nil, readOnly: true).bytes
     }
 
     func scene(_ command: NOSceneCommand) async throws -> NOTransactionReceipt {
-        try await transact(payload: command.encoded(), endpoint: .scene, expectedRevision: command.expectedRevision)
+        try await transact(payload: command.encoded(), endpoint: .scene, expectedRevision: command.expectedRevision, readOnly: !command.isMutation)
     }
 
-    private func transact(payload: Data, endpoint: NOTransactionEndpoint, expectedRevision: UInt32?) async throws -> NOTransactionReceipt {
+    private func transact(payload: Data, endpoint: NOTransactionEndpoint, expectedRevision: UInt32?, readOnly: Bool) async throws -> NOTransactionReceipt {
         let token = UUID()
         try await acquire(token)
         defer { release(token) }
         try Task.checkCancellation()
         guard valid else { throw Failure.disconnected }
+        // Only allowlisted reads may transparently fall back. Mutations never use LAN here.
+        if readOnly,lanSupported,Date.now >= retryLANAfter {
+            do {
+                if lan == nil || Date.now >= lanExpiry {
+                    lan?.close(); lan = nil
+                    let bytes = try await connection.read(service:.init(rawValue:NOLANTicket.service),
+                        characteristic:.init(rawValue:NOLANTicket.characteristic),timeout:5)
+                    let ticket = try NOLANTicket.decode(bytes)
+                    guard valid else { throw Failure.disconnected }
+                    lan = NOLANClient(ticket:ticket)
+                    lanExpiry = Date.now.addingTimeInterval(540)
+                }
+                guard let lan else { throw Failure.disconnected }
+                let receipt = try await lan.read(payload,endpoint:endpoint == .device ? "device" : "scene")
+                try Task.checkCancellation()
+                guard valid, await connection.currentInfo().state == .ready else { throw Failure.disconnected }
+                if endpoint == .device && receipt.revision != 0 { throw Failure.invalidRevision }
+                routeChanged(true)
+                return receipt
+            } catch {
+                lan?.close(); lan = nil
+                retryLANAfter = Date.now.addingTimeInterval(30)
+                routeChanged(false)
+                try Task.checkCancellation()
+                guard valid, await connection.currentInfo().state == .ready else { throw Failure.disconnected }
+            }
+        }
         var id = UInt32.random(in: 1...UInt32.max)
         while id == lastRequestID { id = UInt32.random(in: 1...UInt32.max) }
         lastRequestID = id
@@ -274,5 +312,81 @@ private final class NOReplyMailbox {
         let c = waiting?.1
         waiting = nil
         c?.resume(throwing: error)
+    }
+}
+
+
+/// The authenticated BLE ticket pins an ephemeral TLS certificate and a short-lived bearer.
+nonisolated struct NOLANTicket: Sendable {
+    static let service = "8d7e0080" + NOProtocolV1.suffix
+    static let characteristic = "8d7e0081" + NOProtocolV1.suffix
+    let host: String
+    let port: Int
+    let pin: Data
+    let token: String
+
+    static func decode(_ raw: Data) throws -> Self {
+        let b = Array(raw)
+        guard b.count == 71,b[0] == 1 else { throw NOTransactionV1.Failure.invalidFrame }
+        let port = Int(b[5]) * 256 + Int(b[6])
+        guard port > 0,b[1] != 0,b[1] != 127,b[1] < 224 else { throw NOTransactionV1.Failure.invalidFrame }
+        let host = b[1...4].map(String.init).joined(separator:".")
+        let token = b[39...70].map { String(format:"%02x",$0) }.joined()
+        return .init(host:host,port:port,pin:Data(b[7...38]),token:token)
+    }
+}
+
+nonisolated private final class NOLANPinDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    let pin: Data
+    init(pin: Data) { self.pin = pin }
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust,
+              let certificate = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first,
+              Data(SHA256.hash(data:SecCertificateCopyData(certificate) as Data)) == pin else {
+            completionHandler(.cancelAuthenticationChallenge,nil); return
+        }
+        completionHandler(.useCredential,URLCredential(trust:trust))
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+@MainActor
+private final class NOLANClient {
+    private let ticket: NOLANTicket
+    private let session: URLSession
+    init(ticket: NOLANTicket) {
+        self.ticket = ticket
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 5
+        config.timeoutIntervalForResource = 7
+        config.waitsForConnectivity = false
+        config.allowsCellularAccess = false
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        session = URLSession(configuration:config,delegate:NOLANPinDelegate(pin:ticket.pin),delegateQueue:nil)
+    }
+    func close() { session.invalidateAndCancel() }
+    func read(_ payload: Data,endpoint: String) async throws -> NOTransactionReceipt {
+        guard let url = URL(string:"https://\(ticket.host):\(ticket.port)/v1/\(endpoint)") else {
+            throw NOTransactionV1.Failure.invalidFrame
+        }
+        var request = URLRequest(url:url)
+        request.httpMethod = "POST"
+        request.httpBody = payload
+        request.setValue("application/json",forHTTPHeaderField:"Content-Type")
+        request.setValue("Bearer " + ticket.token,forHTTPHeaderField:"Authorization")
+        let (bytes,response) = try await session.data(for:request)
+        guard let http = response as? HTTPURLResponse,http.statusCode == 200,
+              bytes.count <= NOTransactionV1.maxReply,
+              let object = try JSONSerialization.jsonObject(with:bytes) as? [String:Any],
+              let revision = object["revision"] as? UInt32,let data = object["data"],
+              JSONSerialization.isValidJSONObject(data) else { throw NOTransactionV1.Failure.invalidFrame }
+        let body = try JSONSerialization.data(withJSONObject:data)
+        return .init(bytes:body,revision:revision)
     }
 }

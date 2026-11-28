@@ -702,3 +702,7 @@
 "software.block.authorization" = "Authorization operation in progress.";
 "software.block.feeding" = "Feeding is in progress.";
 "software.block.busy" = "Another aquarium operation is in progress.";
+
+"lan.nav.read" = "LAN read";
+"lan.detail.read" = "Last data read: local Wi-Fi + BLE authorization. Writes and feeding use Bluetooth.";
+"lan.detail.ble" = "Data route: Bluetooth (LAN unavailable or not used).";

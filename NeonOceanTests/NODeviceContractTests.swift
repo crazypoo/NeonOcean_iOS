@@ -203,3 +203,16 @@ extension NODeviceContractTests {
         XCTAssertTrue(state.canQuerySoftware)
     }
 }
+
+
+extension NODeviceContractTests {
+    func testLANTicketWire() throws {
+        let raw = Data([1,192,168,1,9,0x12,0x34] + Array(repeating:UInt8(0xAB),count:32) + Array(repeating:UInt8(0xCD),count:32))
+        let ticket = try NOLANTicket.decode(raw)
+        XCTAssertEqual(ticket.host,"192.168.1.9")
+        XCTAssertEqual(ticket.port,4660)
+        XCTAssertEqual(ticket.pin,Data(repeating:0xAB,count:32))
+        XCTAssertEqual(ticket.token,String(repeating:"cd",count:32))
+        XCTAssertThrowsError(try NOLANTicket.decode(Data(raw.dropLast())))
+    }
+}

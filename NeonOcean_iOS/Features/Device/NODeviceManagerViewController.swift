@@ -47,6 +47,7 @@ class NODeviceAwareViewController: NOBaseViewController {
         return button
     }()
     private var renderedConnectionPhase: NODevicePhase?
+    private var renderedLAN = false
 
     init(deviceSession: NODeviceSession) {
         self.deviceSession = deviceSession
@@ -74,14 +75,15 @@ class NODeviceAwareViewController: NOBaseViewController {
     private func updateConnectionNavigationItem(_ snapshot: NODeviceSnapshot) {
         let button = connectionButton
         button.accessibilityValue = NODevicePresentation.status(snapshot)
-        guard renderedConnectionPhase != snapshot.phase else { return }
+        guard renderedConnectionPhase != snapshot.phase || renderedLAN != snapshot.lanReadActive else { return }
         renderedConnectionPhase = snapshot.phase
+        renderedLAN = snapshot.lanReadActive
         let key: String
         let symbol: String
         let color: UIColor
         switch snapshot.phase {
         case .ready:
-            key = "ble.nav.connected"; symbol = "checkmark.circle.fill"; color = NOTheme.color(.success)
+            key = snapshot.lanReadActive ? "lan.nav.read" : "ble.nav.connected"; symbol = snapshot.lanReadActive ? "wifi" : "checkmark.circle.fill"; color = NOTheme.color(.success)
         case .scanning, .connecting, .pairing, .verifying, .stopping:
             key = "ble.nav.connecting"; symbol = "ellipsis.circle"; color = NOTheme.color(.warning)
         case .failed:
@@ -203,7 +205,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
 
     private func render(_ snapshot: NODeviceSnapshot) {
         if let last = rendered,
-           last.phase == snapshot.phase,last.radio == snapshot.radio,last.details == snapshot.details,
+           last.phase == snapshot.phase,last.radio == snapshot.radio,last.details == snapshot.details,last.lanReadActive == snapshot.lanReadActive,
            last.remembered == snapshot.remembered,last.devices == snapshot.devices,last.errorKey == snapshot.errorKey,
            last.storageWarning == snapshot.storageWarning,last.active == snapshot.active,
            last.autoReconnect == snapshot.autoReconnect,last.reconnectAttempt == snapshot.reconnectAttempt,
@@ -216,7 +218,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
         status.text = NODevicePresentation.status(snapshot)
         status.textColor = NOTheme.color(snapshot.phase == .ready ? .success : .textPrimary)
         radio.text = NODevicePresentation.radio(snapshot.radio)
-        descriptionLabel.text = NODevicePresentation.description(snapshot)
+        descriptionLabel.text = NODevicePresentation.description(snapshot) + (snapshot.phase == .ready ? "\n" + NOL10n.text(snapshot.lanReadActive ? "lan.detail.read" : "lan.detail.ble") : "")
         clear(actions)
         clear(results)
 

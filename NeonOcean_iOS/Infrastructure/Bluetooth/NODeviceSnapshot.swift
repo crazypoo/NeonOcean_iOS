@@ -38,6 +38,8 @@ nonisolated struct NODeviceSnapshot: Sendable {
     var feedingReserved = false
     var lifeBusy = false
     var connectionGeneration: UUID?
+    // Last successful read route; not a claim of independent Wi-Fi connectivity.
+    var lanReadActive = false
     var resourceProgress: NOResourceV1.Ack?
     var softwareStatus: NOSoftwareV1.Status?
     var softwarePending: NOSoftwareV1.Pending?

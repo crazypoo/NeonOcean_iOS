@@ -4,6 +4,8 @@
 <dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Connect to your NeonOcean aquarium to read its status and send feeding and scene commands.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Read aquarium information faster over the local network using your authenticated Bluetooth connection.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Use your phone's motion to control the virtual fish food container during feeding.</string>
 	<key>UIApplicationSceneManifest</key>

@@ -120,6 +120,7 @@ final class NODeviceSession {
             softwareMonitorID = nil
             softwareMonitor?.cancel()
             softwareMonitor = nil
+            snapshot.lanReadActive = false
             snapshot.connectionGeneration = nil
             snapshot.details = nil
             transactionLane?.invalidate()
@@ -377,7 +378,14 @@ final class NODeviceSession {
             operationID = nil
             candidate = nil
             if capabilities.contains(.device) || capabilities.contains(.scene) {
-                transactionLane = NOTransactionLane(connection: connection, writeLength: responseLength, transport: transport)
+                let lanSupported = binding && characteristics.contains {
+                    $0.service == NOLANTicket.service.uppercased() && $0.characteristic == NOLANTicket.characteristic.uppercased() && $0.properties & 0x02 != 0
+                }
+                transactionLane = NOTransactionLane(connection: connection, writeLength: responseLength, transport: transport, lanSupported:lanSupported) { [weak self] active in
+                    guard let self,self.linkID == id,self.snapshot.lanReadActive != active else { return }
+                    self.snapshot.lanReadActive = active
+                    self.publish()
+                }
             }
             snapshot.reconnectAttempt = 0
             phase(.ready)

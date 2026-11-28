@@ -702,3 +702,7 @@
 "software.block.authorization" = "正在處理裝置授權。";
 "software.block.feeding" = "正在餵食。";
 "software.block.busy" = "水族箱正在處理其他操作。";
+
+"lan.nav.read" = "區域網路讀取";
+"lan.detail.read" = "最近一次讀取：區域網路 + 藍牙授權。寫入與餵食仍使用藍牙。";
+"lan.detail.ble" = "資料通道：藍牙（區域網路不可用或未使用）。";
