@@ -376,7 +376,7 @@ final class NODeviceSession {
             if !cancelled { log(error) }
             let key = Self.errorKey(for: error)
             finishOperation(id, error: cancelled ? nil : key)
-            if automatic && !cancelled && (Self.retryable(error) || (snapshot.softwareExpectedBuild != nil && !Self.isSecurityError(error) && (error as? PTBluetoothError).map { if case .operationFailed = $0 { return true }; return false } == true)) { scheduleReconnect() }
+            if automatic && !cancelled && Self.retryable(error, softwareRestart: snapshot.softwareExpectedBuild != nil) { scheduleReconnect() }
             else if automatic && !cancelled { reconnectBudget = 0 }
             if reconnectTask == nil { snapshot.reconnectAttempt = 0; publish() }
         }
@@ -667,11 +667,12 @@ final class NODeviceSession {
         }
     }
 
-    private static func retryable(_ error: Error) -> Bool {
+    private static func retryable(_ error: Error, softwareRestart: Bool = false) -> Bool {
         // Never automatically retry an authorization, identity or malformed protocol error.
         guard let error = error as? PTBluetoothError else { return false }
         switch error {
         case .timeout, .peripheralNotFound: return true
+        case .operationFailed: return softwareRestart && !Self.isSecurityError(error)
         default: return false
         }
     }

@@ -158,7 +158,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
             actions.addArrangedSubview(NOComponents.label(NOL10n.text("software.waiting") + " \\(expected)", secondary: true))
         }
         if snapshot.reconnectAttempt > 0 {
-            actions.addArrangedSubview(NOComponents.label(NOL10n.text("binding.reconnectAttempt") + " \(snapshot.reconnectAttempt)/3", secondary: true))
+            actions.addArrangedSubview(NOComponents.label(NOL10n.text("binding.reconnectAttempt") + " \(snapshot.reconnectAttempt)/\(snapshot.softwareExpectedBuild == nil ? 3 : 8)", secondary: true))
         }
         if snapshot.remembered?.stableID != nil, snapshot.phase == .ready || snapshot.canStart {
             actions.addArrangedSubview(NOComponents.button(NOL10n.text(snapshot.autoReconnect ? "binding.autoOn" : "binding.autoOff")) { [weak self] in
