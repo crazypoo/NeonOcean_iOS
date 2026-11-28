@@ -1,3 +1,6 @@
 # Hybrid transport — read-only milestone
 
 Optional encrypted BLE 0080/0081 ticket (71 bytes) pins an ephemeral TLS certificate and bearer. Device and scene reads prefer the LAN endpoint while BLE is connected; on failure retry safe reads over original BLE lane. No mutation, feeding or OTA uses LAN yet. UI shows last successful read route, not independent Wi-Fi connectivity. Local network permission denial falls back to BLE. Bonjour, RSSI/proximity, Wi-Fi-only, write transactions, live push and OTA uploads remain pending.
+
+## Follow-up
+PTools connected readRSSI is pinned in the Xcode project and lockfile. Hybrid mode uses five-sample median, three strong confirmations (>= -65 dBm), two weak confirmations (<= -75 dBm), and 5 s freshness. Feeding remains BLE-only; app-side proximity is a UX policy, not physical proof. Optional 0082 negotiates owner scene writes on an already verified LAN route; mutations never automatically replay on BLE after an attempted network write. Remaining: active network health polling, independent Wi-Fi sessions, Bonjour, live push, graphics/ecology settings and bulk OTA migration, device validation.

@@ -385,7 +385,10 @@ final class NODeviceSession {
                 let lanSupported = binding && characteristics.contains {
                     $0.service == NOLANTicket.service.uppercased() && $0.characteristic == NOLANTicket.characteristic.uppercased() && $0.properties & 0x02 != 0
                 }
-                transactionLane = NOTransactionLane(connection: connection, writeLength: responseLength, transport: transport, lanSupported:lanSupported) { [weak self] active in
+                let lanWriteSupported = lanSupported && authorization?.role == .owner && characteristics.contains {
+                    $0.service == NOLANTicket.service.uppercased() && $0.characteristic == NOLANTicket.writeCharacteristic.uppercased() && $0.properties & 0x02 != 0
+                }
+                transactionLane = NOTransactionLane(connection: connection, writeLength: responseLength, transport: transport, lanSupported:lanSupported,lanWriteSupported:lanWriteSupported) { [weak self] active in
                     guard let self,self.linkID == id,self.snapshot.lanReadActive != active else { return }
                     self.snapshot.lanReadActive = active
                     if active { self.snapshot.proximity = .init() }

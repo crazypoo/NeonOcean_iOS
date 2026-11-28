@@ -136,7 +136,7 @@ nonisolated struct NOFeedingProximity: Sendable {
     private(set) var rssi: Int?
     private var samples: [Int] = []
     private var strong = 0
-    private var weak = 0
+    private var weakCount = 0
     private var near = false
     private var last: ContinuousClock.Instant?
     mutating func ingest(_ value: Int?,now: ContinuousClock.Instant) {
@@ -148,9 +148,9 @@ nonisolated struct NOFeedingProximity: Sendable {
         let sorted = samples.sorted()
         let median = sorted[sorted.count/2]
         strong = median >= -65 ? strong + 1 : 0
-        weak = median <= -75 ? weak + 1 : 0
+        weakCount = median <= -75 ? weakCount + 1 : 0
         if strong >= 3 { near = true; strong = 3 }
-        if weak >= 2 { near = false; weak = 2 }
+        if weakCount >= 2 { near = false; weakCount = 2 }
     }
     func isNear(now: ContinuousClock.Instant) -> Bool {
         guard let last, last.duration(to:now) <= .seconds(5) else { return false }

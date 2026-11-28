@@ -13,6 +13,7 @@ final class NOTransactionLane {
     private let transport: NOAckTransport
     private var valid = true
     private let lanSupported: Bool
+    private let lanWriteSupported: Bool
     private let routeChanged: @MainActor (Bool) -> Void
     private var lan: NOLANClient?
     private var lanExpiry: Date = .distantPast
@@ -22,8 +23,9 @@ final class NOTransactionLane {
     private var lastRequestID: UInt32 = 0
     private var mailbox: NOReplyMailbox?
 
-    init(connection: PTBluetoothConnection, writeLength: Int, transport: NOAckTransport, lanSupported: Bool = false, routeChanged: @escaping @MainActor (Bool) -> Void = { _ in }) {
+    init(connection: PTBluetoothConnection, writeLength: Int, transport: NOAckTransport, lanSupported: Bool = false, lanWriteSupported: Bool = false, routeChanged: @escaping @MainActor (Bool) -> Void = { _ in }) {
         self.lanSupported = lanSupported
+        self.lanWriteSupported = lanWriteSupported
         self.routeChanged = routeChanged
         self.connection = connection
         self.writeLength = writeLength
@@ -82,7 +84,23 @@ final class NOTransactionLane {
         defer { release(token) }
         try Task.checkCancellation()
         guard valid else { throw Failure.disconnected }
-        // Only allowlisted reads may transparently fall back. Mutations never use LAN here.
+        // Mutations only use a previously verified, explicitly negotiated LAN route.
+        // Once a write is attempted, its outcome can be ambiguous: never replay on BLE.
+        if !readOnly,endpoint == .scene,lanWriteSupported,let lan,Date.now < lanExpiry {
+            do {
+                let receipt = try await lan.writeScene(payload)
+                guard valid,await connection.currentInfo().state == .ready else { throw Failure.disconnected }
+                try NOSceneReceipt.check(receipt.revision,expected:expectedRevision)
+                routeChanged(true)
+                return receipt
+            } catch {
+                lan.close(); self.lan = nil
+                retryLANAfter = Date.now.addingTimeInterval(30)
+                routeChanged(false)
+                throw NOSceneFailure.uncertain
+            }
+        }
+        // Only allowlisted reads may transparently fall back.
         if readOnly,lanSupported,Date.now >= retryLANAfter {
             do {
                 if lan == nil || Date.now >= lanExpiry {
@@ -320,6 +338,7 @@ private final class NOReplyMailbox {
 nonisolated struct NOLANTicket: Sendable {
     static let service = "8d7e0080" + NOProtocolV1.suffix
     static let characteristic = "8d7e0081" + NOProtocolV1.suffix
+    static let writeCharacteristic = "8d7e0082" + NOProtocolV1.suffix
     let host: String
     let port: Int
     let pin: Data
@@ -372,6 +391,15 @@ private final class NOLANClient {
     }
     func close() { session.invalidateAndCancel() }
     func read(_ payload: Data,endpoint: String) async throws -> NOTransactionReceipt {
+        try await request(payload,endpoint:endpoint,requestID:nil)
+    }
+    func writeScene(_ payload: Data) async throws -> NOTransactionReceipt {
+        let id = UUID().uuidString.lowercased()
+        let command = try JSONSerialization.jsonObject(with:payload)
+        let body = try JSONSerialization.data(withJSONObject:["requestId":id,"command":command])
+        return try await request(body,endpoint:"scene-write",requestID:id)
+    }
+    private func request(_ payload: Data,endpoint: String,requestID: String?) async throws -> NOTransactionReceipt {
         guard let url = URL(string:"https://\(ticket.host):\(ticket.port)/v1/\(endpoint)") else {
             throw NOTransactionV1.Failure.invalidFrame
         }
@@ -386,6 +414,7 @@ private final class NOLANClient {
               let object = try JSONSerialization.jsonObject(with:bytes) as? [String:Any],
               let revision = object["revision"] as? UInt32,let data = object["data"],
               JSONSerialization.isValidJSONObject(data) else { throw NOTransactionV1.Failure.invalidFrame }
+        if let requestID,object["requestId"] as? String != requestID { throw NOTransactionV1.Failure.unexpectedReply }
         let body = try JSONSerialization.data(withJSONObject:data)
         return .init(bytes:body,revision:revision)
     }

@@ -704,7 +704,7 @@
 "software.block.busy" = "水族箱正在處理其他操作。";
 
 "lan.nav.read" = "區域網路讀取";
-"lan.detail.read" = "最近一次讀取：區域網路 + 藍牙授權。寫入與餵食仍使用藍牙。";
+"lan.detail.read" = "最近一次讀取：區域網路 + 藍牙授權。支援的場景寫入使用區域網路，餵食使用藍牙。";
 "lan.detail.ble" = "資料通道：藍牙（區域網路不可用或未使用）。";
 
 "feeding.nearRequired" = "混合通訊模式下，請靠近水族箱後再餵食。";
