@@ -36,14 +36,22 @@ nonisolated struct NODeviceSnapshot: Sendable {
     var feeding = NOFeedingSnapshot()
     var feedingReserved = false
     var lifeBusy = false
+    var softwareStatus: NOSoftwareV1.Status?
+    var softwareError: String?
+    var softwareExpectedBuild: UInt32?
+    var softwareBusy = false
+    var canManageSoftware: Bool {
+        active && phase == .ready && details?.authorization?.role == .owner && details?.capabilities.contains(.software) == true &&
+        !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy && !softwareBusy
+    }
     var connectionGeneration: UUID?
     var canQueryLife: Bool {
         active && phase == .ready && details?.capabilities.contains(.device) == true &&
-        !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
+        !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy && softwareExpectedBuild == nil
     }
     var canFeed: Bool {
         active && phase == .ready && details?.capabilities.contains(.feeding) == true &&
-        !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
+        !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy && softwareExpectedBuild == nil
     }
     var bindingInfo: NOBindingV1.Info?
     var members: [NOBindingV1.Slot] = []

@@ -54,6 +54,10 @@ nonisolated enum NODeviceContract {
             result.append(Requirement(service: uuid(prefixes[0]), characteristic: uuid(prefixes[2]), properties: write))
             result.append(Requirement(service: uuid(prefixes[0]), characteristic: uuid(prefixes[3]), properties: statusProperties))
         }
+        if capabilities.contains(.software) {
+            result.append(Requirement(service: NOSoftwareV1.service, characteristic: NOSoftwareV1.control, properties: write))
+            result.append(Requirement(service: NOSoftwareV1.service, characteristic: NOSoftwareV1.status, properties: read))
+        }
         return result
     }
 

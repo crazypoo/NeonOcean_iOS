@@ -377,3 +377,26 @@
 "eco.relation.school" = "Schooling";
 "eco.relation.rival" = "Rivalry";
 "eco.relation.predator" = "Predation";
+
+"software.title" = "Software update";
+"software.current" = "Installed build";
+"software.candidate" = "Candidate build";
+"software.errorCode" = "Error code";
+"software.note" = "The aquarium downloads a signed release using its Internet connection. Keep power connected.";
+"software.refresh" = "Refresh update status";
+"software.check" = "Check for updates";
+"software.install" = "Install update";
+"software.confirm" = "The aquarium will save its world, restart, and reconnect. Do not disconnect power.";
+"software.waiting" = "Waiting for restart and verification of build";
+"software.error" = "Could not read or request the update. Refresh status.";
+"software.unconfirmed" = "Update result not confirmed. Reconnect and refresh status.";
+"software.phase.0" = "Idle";
+"software.phase.1" = "Checking / downloading";
+"software.phase.2" = "Update available";
+"software.phase.3" = "Restart queued";
+"software.phase.4" = "Installing";
+"software.phase.5" = "Verifying new version";
+"software.phase.6" = "Installed";
+"software.phase.7" = "Failed";
+"software.phase.8" = "Rolled back";
+"software.phase.9" = "Up to date";

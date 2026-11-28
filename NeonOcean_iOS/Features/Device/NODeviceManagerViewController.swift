@@ -10,7 +10,7 @@ enum NODevicePresentation {
 
     static func capabilityNames(_ capabilities: NOProtocolV1.Capabilities) -> String {
         let names: [(NOProtocolV1.Capabilities, String)] = [
-            (.binding, "binding.capability"), (.feeding, "ble.cap.feeding"), (.ota, "ble.cap.ota"), (.scene, "ble.cap.scene"), (.device, "ble.cap.device")
+            (.binding, "binding.capability"), (.software, "software.title"), (.feeding, "ble.cap.feeding"), (.ota, "ble.cap.ota"), (.scene, "ble.cap.scene"), (.device, "ble.cap.device")
         ]
         return names.filter { capabilities.contains($0.0) }.map { NOL10n.text($0.1) }.joined(separator: " · ")
     }
@@ -154,6 +154,9 @@ final class NODeviceManagerViewController: NOBaseViewController {
         clear(actions)
         clear(results)
 
+        if let expected = snapshot.softwareExpectedBuild {
+            actions.addArrangedSubview(NOComponents.label(NOL10n.text("software.waiting") + " \\(expected)", secondary: true))
+        }
         if snapshot.reconnectAttempt > 0 {
             actions.addArrangedSubview(NOComponents.label(NOL10n.text("binding.reconnectAttempt") + " \(snapshot.reconnectAttempt)/3", secondary: true))
         }
@@ -182,6 +185,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
             actions.addArrangedSubview(NOComponents.card([NOComponents.label(info, secondary: true)]))
             actions.addArrangedSubview(NOComponents.label(NOL10n.text(details.transport == .readStatus ? "binding.transport.read" : "binding.transport.notify"), secondary: true))
             if let auth = details.authorization { renderAuthorization(auth, snapshot: snapshot) }
+            if details.capabilities.contains(.software), details.authorization?.role == .owner { renderSoftware(snapshot) }
             actions.addArrangedSubview(NOComponents.button(NOL10n.text("ble.disconnect")) { [weak self] in self?.deviceSession.disconnect() })
             return
         }
@@ -223,6 +227,38 @@ final class NODeviceManagerViewController: NOBaseViewController {
         }
     }
 
+    private func renderSoftware(_ snapshot: NODeviceSnapshot) {
+        var content: [UIView] = [NOComponents.label(NOL10n.text("software.title"), style: .headline)]
+        if let value = snapshot.softwareStatus {
+            content.append(NOComponents.label(NOL10n.text("software.phase.\(value.phase.rawValue)")))
+            content.append(NOComponents.label(NOL10n.text("software.current") + ": \(value.currentBuild)", secondary: true))
+            if value.candidateBuild > 0 {
+                content.append(NOComponents.label(NOL10n.text("software.candidate") + ": \(value.candidateBuild)", secondary: true))
+            }
+            if value.error > 0 {
+                content.append(NOComponents.label(NOL10n.text("software.errorCode") + ": \(value.error)", secondary: true))
+            }
+        }
+        if let error = snapshot.softwareError { content.append(NOComponents.label(NOL10n.text(error), secondary: true)) }
+        content.append(NOComponents.label(NOL10n.text("software.note"), secondary: true))
+        let refresh = NOComponents.button(NOL10n.text("software.refresh")) { [weak self] in self?.deviceSession.refreshSoftware() }
+        refresh.isEnabled = snapshot.canManageSoftware
+        content.append(refresh)
+        let check = NOComponents.button(NOL10n.text("software.check"), symbol: "arrow.clockwise") { [weak self] in self?.deviceSession.checkSoftware() }
+        check.isEnabled = snapshot.canManageSoftware && snapshot.softwareExpectedBuild == nil && snapshot.softwareStatus?.phase.busy != true
+        content.append(check)
+        if snapshot.softwareStatus?.phase == .available {
+            let install = NOComponents.button(NOL10n.text("software.install"), symbol: "arrow.down.circle") { [weak self] in
+                self?.confirm(title: NOL10n.text("software.install"), message: NOL10n.text("software.confirm")) { [weak self] in
+                    self?.deviceSession.installSoftware()
+                }
+            }
+            install.isEnabled = snapshot.canManageSoftware && snapshot.softwareExpectedBuild == nil
+            content.append(install)
+        }
+        actions.addArrangedSubview(NOComponents.card(content))
+    }
+
     private func renderAuthorization(_ auth: NOBindingV1.Authorization, snapshot: NODeviceSnapshot) {
         let role = NOL10n.text(auth.role == .owner ? "binding.role.owner" : "binding.role.member")
         let window = NOL10n.text(auth.windowOpen ? "binding.window.open" : "binding.window.closed")
@@ -235,7 +271,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
             NOComponents.label(window + "\n" + NOL10n.text("binding.window.note"), secondary: true)
         ]))
         if let error = snapshot.authorizationError { actions.addArrangedSubview(NOComponents.label(NOL10n.text(error), secondary: true)) }
-        let enabled = !snapshot.authorizationBusy && !snapshot.dashboard.loading && !snapshot.feedingReserved && !snapshot.lifeBusy && snapshot.active
+        let enabled = !snapshot.authorizationBusy && !snapshot.dashboard.loading && !snapshot.feedingReserved && !snapshot.lifeBusy && snapshot.softwareExpectedBuild == nil && snapshot.active
         let refresh = NOComponents.button(NOL10n.text("binding.refresh")) { [weak self] in self?.deviceSession.refreshAuthorization() }
         refresh.isEnabled = enabled
         actions.addArrangedSubview(refresh)

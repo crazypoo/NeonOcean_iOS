@@ -377,3 +377,26 @@
 "eco.relation.school" = "群游";
 "eco.relation.rival" = "競爭";
 "eco.relation.predator" = "捕食";
+
+"software.title" = "軟體更新";
+"software.current" = "已安裝建置號";
+"software.candidate" = "待安裝建置號";
+"software.errorCode" = "錯誤代碼";
+"software.note" = "海洋館透過自身網路下載簽署更新包，請保持電源連接。";
+"software.refresh" = "重新整理更新狀態";
+"software.check" = "檢查更新";
+"software.install" = "安裝更新";
+"software.confirm" = "海洋館會儲存世界、重新啟動並嘗試重新連線。請勿中斷電源。";
+"software.waiting" = "等待重新啟動並確認建置號";
+"software.error" = "無法讀取或要求更新，請重新整理狀態。";
+"software.unconfirmed" = "更新結果尚未確認，請重新連線並重新整理狀態。";
+"software.phase.0" = "閒置";
+"software.phase.1" = "檢查／下載中";
+"software.phase.2" = "發現更新";
+"software.phase.3" = "等待重新啟動";
+"software.phase.4" = "安裝中";
+"software.phase.5" = "驗證新版本";
+"software.phase.6" = "安裝成功";
+"software.phase.7" = "更新失敗";
+"software.phase.8" = "已回復舊版";
+"software.phase.9" = "已是最新";

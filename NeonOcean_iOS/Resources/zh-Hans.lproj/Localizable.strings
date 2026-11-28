@@ -377,3 +377,26 @@
 "eco.relation.school" = "群游";
 "eco.relation.rival" = "竞争";
 "eco.relation.predator" = "捕食";
+
+"software.title" = "软件更新";
+"software.current" = "已安装构建号";
+"software.candidate" = "待安装构建号";
+"software.errorCode" = "错误代码";
+"software.note" = "海洋馆通过自身网络下载签名更新包，请保持电源连接。";
+"software.refresh" = "刷新更新状态";
+"software.check" = "检查更新";
+"software.install" = "安装更新";
+"software.confirm" = "海洋馆会保存世界、重新启动并尝试重连。请勿断开电源。";
+"software.waiting" = "等待重启并确认构建号";
+"software.error" = "无法读取或请求更新，请刷新状态。";
+"software.unconfirmed" = "更新结果尚未确认，请重连并刷新状态。";
+"software.phase.0" = "空闲";
+"software.phase.1" = "检查／下载中";
+"software.phase.2" = "发现更新";
+"software.phase.3" = "等待重启";
+"software.phase.4" = "安装中";
+"software.phase.5" = "验证新版本";
+"software.phase.6" = "安装成功";
+"software.phase.7" = "更新失败";
+"software.phase.8" = "已回滚";
+"software.phase.9" = "已是最新";
