@@ -81,7 +81,7 @@ final class NOIndividualViewController: NODeviceAwareViewController {
             f.field("life.sex", f.term("sex", v.sex)), f.field("life.stage", f.term("stage", v.stage)),
             f.field("life.age", f.age(v.ageSeconds)), f.field("life.generation", String(v.generation)),
             f.field("life.protected", f.yes(v.protected)), f.field("life.brooding", f.yes(v.brooding)),
-            f.field("life.resting", f.yes(v.resting)), f.field("life.action", v.action),
+            f.field("life.resting", f.yes(v.resting)), f.field("life.action", f.behavior(v.action)),
             f.field("life.diet", v.spec.food.isEmpty ? NOL10n.text("life.none") : v.spec.food.map { f.term("food", $0) }.joined(separator: ", ")),
             f.field("life.school", f.yes(v.spec.school)),
             f.field("life.partner", v.partnerUUID.isEmpty ? NOL10n.text("life.none") : v.partnerUUID)

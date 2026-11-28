@@ -371,7 +371,8 @@ final class NODeviceSession {
             snapshot.connectionGeneration = id
             snapshot.details = .init(identifier: device.identifier, name: device.name, capabilities: capabilities,
                                      responseLength: responseLength, streamLength: streamLength, characteristicCount: characteristics.count,
-                                     stableID: stableID, authorization: authorization, transport: transport,\n                                     combatSupported: capabilities.contains(.ecology) && characteristics.contains { $0.service == NOCombatV1.service.uppercased() && $0.characteristic == NOCombatV1.characteristic.uppercased() && $0.properties & 0x0A == 0x0A })
+                                     stableID: stableID, authorization: authorization, transport: transport,
+                                     combatSupported: capabilities.contains(.ecology) && characteristics.contains { $0.service == NOCombatV1.service.uppercased() && $0.characteristic == NOCombatV1.characteristic.uppercased() && $0.properties & 0x0A == 0x0A })
             operation = nil
             operationID = nil
             candidate = nil

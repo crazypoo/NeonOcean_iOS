@@ -2,6 +2,11 @@ import UIKit
 
 @MainActor
 enum NOLifePresentation {
+    static func behavior(_ raw: String) -> String {
+        let key = "life.behavior." + raw
+        let name = NOL10n.text(key)
+        return name == key ? raw : name
+    }
     static func species(_ id: String) -> String {
         let key = "life.species." + id
         let name = NOL10n.text(key)
