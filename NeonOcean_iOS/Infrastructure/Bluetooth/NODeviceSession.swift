@@ -804,13 +804,17 @@ final class NODeviceSession {
         phase(.stopping)
         let storage = storage, key = recordKey
         operation = Task { [weak self] in
-            var error: String?
-            do { try await storage.removeValue(for: key) }
-            catch { error = "ble.error.storage" }
+            let errorKey: String?
+            do {
+                try await storage.removeValue(for: key)
+                errorKey = nil
+            } catch {
+                errorKey = "ble.error.storage"
+            }
             guard let self, self.owns(id) else { return }
-            if error == nil { self.snapshot.remembered = nil }
-            self.snapshot.storageWarning = error != nil
-            self.finishOperation(id, error: error)
+            if errorKey == nil { self.snapshot.remembered = nil }
+            self.snapshot.storageWarning = errorKey != nil
+            self.finishOperation(id, error: errorKey)
         }
     }
 
