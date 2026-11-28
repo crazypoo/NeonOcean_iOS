@@ -30,8 +30,22 @@ final class NOTabBarController: PTBaseTabBarViewController {
         let center = PTTabBarImageContent(normal: NOComponents.icon("fork.knife"))
         ptCustomBar.setup(configs: items, layoutStyle: .centerRaised, centerContent: center)
         centerRaisedSet = true
-        ptCustomBar.didTapCenter = { [weak self] in self?.openFeeding() }
+        // PTActionTask is Sendable but not MainActor-isolated. Capture only
+        // an actor-isolated bridge, never the UIKit controller itself.
+        let centerAction = CenterAction(owner: self)
+        ptCustomBar.didTapCenter = { [centerAction] in
+            Task { @MainActor in centerAction.invoke() }
+        }
         ptCustomBar.select(0)
+    }
+
+    @MainActor
+    private final class CenterAction {
+        private weak var owner: NOTabBarController?
+
+        init(owner: NOTabBarController) { self.owner = owner }
+
+        func invoke() { owner?.openFeeding() }
     }
 
     private func openFeeding() {
