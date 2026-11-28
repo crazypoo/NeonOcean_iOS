@@ -62,6 +62,10 @@ nonisolated enum NODeviceContract {
             result.append(Requirement(service:NOGraphicsV1.service,characteristic:NOGraphicsV1.control,properties:write))
             result.append(Requirement(service:NOGraphicsV1.service,characteristic:NOGraphicsV1.status,properties:read))
         }
+        if capabilities.contains([.binding,.ecology]) {
+            result.append(Requirement(service:NOEcologySettingsV1.service,characteristic:NOEcologySettingsV1.control,properties:write))
+            result.append(Requirement(service:NOEcologySettingsV1.service,characteristic:NOEcologySettingsV1.status,properties:read))
+        }
         return result
     }
 

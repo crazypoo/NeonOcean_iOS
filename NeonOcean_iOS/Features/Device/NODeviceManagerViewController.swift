@@ -11,7 +11,7 @@ enum NODevicePresentation {
 
     static func capabilityNames(_ capabilities: NOProtocolV1.Capabilities) -> String {
         let names: [(NOProtocolV1.Capabilities, String)] = [
-            (.binding, "binding.capability"), (.feeding, "ble.cap.feeding"), (.ota, "ble.cap.ota"), (.scene, "ble.cap.scene"), (.device, "ble.cap.device"), (.software, "software.title"), (.graphics, "graphics.title")
+            (.binding, "binding.capability"), (.feeding, "ble.cap.feeding"), (.ota, "ble.cap.ota"), (.scene, "ble.cap.scene"), (.device, "ble.cap.device"), (.software, "software.title"), (.graphics, "graphics.title"), (.ecology, "ecology.settings.title")
         ]
         return names.filter { capabilities.contains($0.0) }.map { NOL10n.text($0.1) }.joined(separator: " · ")
     }
@@ -207,6 +207,14 @@ final class NODeviceManagerViewController: NOBaseViewController {
                 }
                 graphicsButton.isEnabled = snapshot.canQueryGraphics
                 actions.addArrangedSubview(graphicsButton)
+            }
+            if snapshot.ecologyAuthorized {
+                let ecologyButton = NOComponents.button(NOL10n.text("ecology.settings.title"),symbol:"leaf") { [weak self] in
+                    guard let self else { return }
+                    self.navigationController?.pushViewController(NOEcologySettingsViewController(deviceSession:self.deviceSession),animated:true)
+                }
+                ecologyButton.isEnabled = snapshot.canQueryEcology
+                actions.addArrangedSubview(ecologyButton)
             }
             actions.addArrangedSubview(NOComponents.button(NOL10n.text("ble.disconnect")) { [weak self] in self?.deviceSession.disconnect() })
             return

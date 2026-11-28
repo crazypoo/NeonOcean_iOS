@@ -337,7 +337,7 @@ final class NODeviceSession {
             try check(id)
             let advertised = try NOProtocolV1.decodeInfo(bytes)
             guard advertised.contains(.binding) == binding else { throw NOBindingV1.Failure.invalidFrame }
-            let capabilities = authorization.map { NOBindingV1.effective(advertised, role: $0.role) } ?? advertised.subtracting([.software,.graphics])
+            let capabilities = authorization.map { NOBindingV1.effective(advertised, role: $0.role) } ?? advertised.subtracting([.software,.graphics,.ecology])
             let transport: NOAckTransport = binding ? .readStatus : .notification
             let responseLength = try await connection.maximumWriteValueLength(withResponse: true)
             let streamLength = try await connection.maximumWriteValueLength(withResponse: false)
@@ -551,6 +551,74 @@ final class NODeviceSession {
             }
         } while ContinuousClock().now < deadline
         guard let lastPersisted else { throw NOGraphicsV1.Failure.uncertain }
+        return .persisted(lastPersisted)
+    }
+
+    // MARK: - EcologySettings V1, owner-only shared business reservation
+    /// Read fresh state or explicitly apply one draft. The SET is never retried.
+    func queryEcologySettings(generation: UUID, draft: NOEcologySettingsV1.Settings? = nil,
+                       baseline: NOEcologySettingsV1.Status? = nil) async throws -> NOEcologySettingsV1.Result {
+        guard snapshot.ecologyAuthorized else { throw NOEcologySettingsV1.Failure.unsupported }
+        guard snapshot.canQueryEcology, linkID == generation, let connection = link,
+              lifeID == nil,feedingRun == nil,dashboardTask == nil,authorizationTask == nil else {
+            throw NOEcologySettingsV1.Failure.busy
+        }
+        let token = UUID()
+        lifeID = token; snapshot.lifeBusy = true; publish()
+        defer { if lifeID == token { lifeID = nil; snapshot.lifeBusy = false; publish() } }
+
+        func check() throws {
+            try Task.checkCancellation()
+            guard snapshot.active,snapshot.ecologyAuthorized,linkID == generation,lifeID == token else {
+                throw NOEcologySettingsV1.Failure.disconnected
+            }
+        }
+        func read() async throws -> NOEcologySettingsV1.Status {
+            try check()
+            let bytes = try await connection.read(service:.init(rawValue:NOEcologySettingsV1.service),
+                characteristic:.init(rawValue:NOEcologySettingsV1.status),timeout:5)
+            try check()
+            return try NOEcologySettingsV1.decode(bytes)
+        }
+
+        let before = try await read()
+        guard let draft else { return .read(before) }
+        guard let baseline else { throw NOEcologySettingsV1.Failure.invalidFrame }
+        guard before.revision == baseline.revision,before.requested == baseline.requested else { return .conflict(before) }
+        guard draft != before.requested else { return .read(before) }
+        let frame = try NOEcologySettingsV1.encode(draft,revision:before.revision)
+        try check()
+        var lastPersisted: NOEcologySettingsV1.Status?
+        // A failed write response may hide a successful persistence. Read back
+        // on this generation if possible; never send the SET twice.
+        do {
+            try await connection.write(frame,service:.init(rawValue:NOEcologySettingsV1.service),
+                characteristic:.init(rawValue:NOEcologySettingsV1.control),withResponse:true,timeout:5)
+        } catch {
+            guard let after = try? await read() else { throw NOEcologySettingsV1.Failure.uncertain }
+            let result = NOEcologySettingsV1.readBack(after,settings:draft,baseRevision:before.revision)
+            // If persisted, continue the same bounded application read-back.
+            if case .persisted(let status) = result { lastPersisted = status } else { return result }
+        }
+        let deadline = ContinuousClock().now.advanced(by:.seconds(12))
+        repeat {
+            do {
+                let after = try await read()
+                let result = NOEcologySettingsV1.readBack(after,settings:draft,baseRevision:before.revision)
+                if case .persisted(let status) = result { lastPersisted = status }
+                else { return result }
+                if ContinuousClock().now >= deadline { break }
+                try await Task.sleep(for:.seconds(1))
+            } catch {
+                // Only return a previously confirmed durable status while still on
+                // the same connection. Otherwise force an explicit refresh.
+                if let lastPersisted,linkID == generation,lifeID == token,snapshot.active, snapshot.ecologyAuthorized {
+                    return .persisted(lastPersisted)
+                }
+                throw NOEcologySettingsV1.Failure.uncertain
+            }
+        } while ContinuousClock().now < deadline
+        guard let lastPersisted else { throw NOEcologySettingsV1.Failure.uncertain }
         return .persisted(lastPersisted)
     }
 

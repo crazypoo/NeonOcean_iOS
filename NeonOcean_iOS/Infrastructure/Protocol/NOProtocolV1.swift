@@ -23,6 +23,7 @@ nonisolated enum NOProtocolV1 {
         static let binding = Self(rawValue: 16)
         static let software = Self(rawValue: 32)
         static let graphics = Self(rawValue: 64)
+        static let ecology = Self(rawValue: 128)
     }
 
     enum DecodeError: Error, Equatable, Sendable {
