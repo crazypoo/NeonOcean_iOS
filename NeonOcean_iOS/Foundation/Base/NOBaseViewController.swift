@@ -8,6 +8,10 @@ class NOBaseViewController: PTBaseViewController {
     let contentStack = UIStackView()
     private let scroll = UIScrollView()
     
+    open override func preferredNavigationBarStyle() -> PTNavigationBarStyle {
+        return .solid(.clear)
+    }
+    
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = NOTheme.color(.backgroundPrimary)
