@@ -22,10 +22,10 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
     private let spinner = UIActivityIndicatorView(style:.medium)
     private lazy var refresh = NOComponents.button(NOL10n.text("life.refresh"),symbol:"arrow.clockwise") { [weak self] in self?.load(reset:true) }
     private lazy var more = NOComponents.button(NOL10n.text(Row.collection == .events ? "eco.olderNetwork" : "eco.nextNetwork")) { [weak self] in self?.load(reset:false) }
-    private lazy var previous = NOComponents.button(NOL10n.text("life.previous")) { [weak self] in
+    private lazy var previousPageButton = NOComponents.button(NOL10n.text("life.previous")) { [weak self] in
         guard let self else { return }; self.displayOffset = max(0,self.displayOffset-20); self.draw(self.deviceSession.snapshot)
     }
-    private lazy var next = NOComponents.button(NOL10n.text("eco.nextLocal")) { [weak self] in
+    private lazy var nextPageButton = NOComponents.button(NOL10n.text("eco.nextLocal")) { [weak self] in
         guard let self else { return }; self.displayOffset += 20; self.draw(self.deviceSession.snapshot)
     }
     private var freshnessTask: Task<Void,Never>?
@@ -49,7 +49,7 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
         search.delegate = searchAdapter
         add(search); add(summary); add(refresh); add(spinner)
         body.axis = .vertical; body.spacing = 12; add(body)
-        add(previous); add(next); add(more)
+        add(previousPageButton); add(nextPageButton); add(more)
         built = true; renderDevice(deviceSession.snapshot)
     }
     override func viewWillAppear(_ animated: Bool) {
@@ -147,7 +147,7 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
         if loading { spinner.startAnimating() } else { spinner.stopAnimating() }
         spinner.isHidden = !loading
         NOLifePresentation.clear(body)
-        previous.isHidden = true; next.isHidden = true
+        previousPageButton.isHidden = true; nextPageButton.isHidden = true
         guard valid else { return }
         if changed { body.addArrangedSubview(NOComponents.label(NOL10n.text("life.snapshotChanged"),secondary:true)) }
         if let errorKey { body.addArrangedSubview(NOComponents.label(NOL10n.text(errorKey),secondary:true)) }
@@ -160,7 +160,7 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
         displayOffset = min(displayOffset,max(0,((max(1,filtered.count)-1)/20)*20))
         let end = min(filtered.count,displayOffset+20)
         if end > displayOffset { body.addArrangedSubview(NOLifePresentation.field("eco.visible","\(displayOffset+1)–\(end)/\(filtered.count)")) }
-        previous.isHidden = displayOffset == 0; next.isHidden = end >= filtered.count
+        previousPageButton.isHidden = displayOffset == 0; nextPageButton.isHidden = end >= filtered.count
         for record in filtered.dropFirst(displayOffset).prefix(20) {
             body.addArrangedSubview(NOEcologyPresentation.card(record) { [weak self] id in
                 guard let self,self.deviceSession.snapshot.connectionGeneration == self.generation else { return }
