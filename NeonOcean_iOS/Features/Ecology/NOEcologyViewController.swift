@@ -225,8 +225,8 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                     self.draw(); return
                 }
                 switch command {
-                case .catalog: self.catalog = result; self.selected = nil; self.detail = nil
-                case .list(let sid): self.selected = sid; self.detail = result
+                case .catalog,.catalogPage: self.catalog = result; self.selected = nil; self.detail = nil
+                case .list(let sid),.listPage(let sid,_): self.selected = sid; self.detail = result
                 case .add,.remove:
                     // No automatic mutation retry. Refresh authoritative state after success.
                     self.catalog = nil; self.detail = nil; self.selected = nil
@@ -260,6 +260,10 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                 button.isEnabled = canRun
                 body.addArrangedSubview(NOComponents.card([NOComponents.label(text,secondary:true),button]))
             }
+            if let next = detail.next.flatMap(UUID.init(uuidString:)) {
+                let button = NOComponents.button(NOL10n.text("eco.nextLocal")) { [weak self] in self?.run(.listPage(sid,next)) }
+                button.isEnabled = canRun; body.addArrangedSubview(button)
+            }
         } else if let catalog,let revision = catalog.revision,let capacity = catalog.capacity {
             body.addArrangedSubview(NOComponents.label(NOL10n.text("population.capacity") + ": \(capacity)",style:.headline))
             for item in catalog.species ?? [] {
@@ -270,6 +274,10 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                 }
                 add.isEnabled = canRun && item.available && capacity > 0
                 body.addArrangedSubview(NOComponents.card([open,add]))
+            }
+            if let next = catalog.next {
+                let button = NOComponents.button(NOL10n.text("eco.nextLocal")) { [weak self] in self?.run(.catalogPage(next)) }
+                button.isEnabled = canRun; body.addArrangedSubview(button)
             }
         }
     }

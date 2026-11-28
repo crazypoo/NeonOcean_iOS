@@ -272,7 +272,7 @@ nonisolated enum NOSceneReceipt {
 
 // The Scene framing/owner policy is reused; population revision is independent of scene revision.
 nonisolated enum NOPopulationCommand: Sendable {
-    case catalog, list(String)
+    case catalog, catalogPage(String), list(String), listPage(String, UUID)
     case add(species: String,count: Int,revision: Int,request: UUID)
     case remove(species: String,uuid: UUID,revision: Int,request: UUID)
     var isMutation: Bool {
@@ -286,11 +286,16 @@ nonisolated enum NOPopulationCommand: Sendable {
             var revision: Int? = nil
             var request: String? = nil
             var uuid: String? = nil
+            var after: String? = nil
         }
         let value: Request
         switch self {
         case .catalog: value = .init(op:"population_catalog")
+        case .catalogPage(let after):
+            guard NOSceneSchema.id(after) else { throw NOSceneFailure.invalid }
+            value = .init(op:"population_catalog",after:after)
         case .list(let id): value = .init(op:"population_list",speciesId:id)
+        case .listPage(let id,let after): value = .init(op:"population_list",speciesId:id,after:after.uuidString.lowercased())
         case .add(let id,let count,let rev,let req):
             guard (1...12).contains(count) else { throw NOSceneFailure.invalid }
             value = .init(op:"population_add",speciesId:id,count:count,revision:rev,request:req.uuidString.lowercased())
@@ -327,17 +332,20 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
     let species: [NOPopulationSpecies]?
     let individuals: [NOPopulationIndividual]?
     let affected: [UUID]?
+    let next: String?
     func validate(for command: NOPopulationCommand) throws {
         guard ok else { return }
         guard let revision,(0..<2147483647).contains(revision) else { throw NOSceneFailure.invalid }
         switch command {
-        case .catalog:
-            guard let capacity,(0...100).contains(capacity),let species,species.count <= 192,
+        case .catalog,.catalogPage:
+            guard let capacity,(0...100).contains(capacity),let species,species.count <= 12,
+                  next.map({ $0 == species.last?.id && NOSceneSchema.id($0) }) ?? true,
                   Set(species.map(\.id)).count == species.count,
                   species.allSatisfy({NOSceneSchema.id($0.id) && (0...100).contains($0.count)}),
                   species.reduce(0,{$0+$1.count}) <= 100 else { throw NOSceneFailure.invalid }
-        case .list:
-            guard let individuals,individuals.count <= 100,Set(individuals.map(\.uuid)).count == individuals.count,
+        case .list,.listPage:
+            guard let individuals,individuals.count <= 8,Set(individuals.map(\.uuid)).count == individuals.count,
+                  next.map({ UUID(uuidString:$0) == individuals.last?.uuid && UUID(uuidString:$0) != nil }) ?? true,
                   individuals.allSatisfy({ $0.age.isFinite && $0.age >= 0 &&
                       [$0.health,$0.energy,$0.satiety,$0.stress].allSatisfy({(0...100).contains($0)}) })
             else { throw NOSceneFailure.invalid }

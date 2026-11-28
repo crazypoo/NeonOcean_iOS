@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import CryptoKit
 @testable import NeonOcean_iOS
 
 nonisolated final class NODeviceContractTests: XCTestCase {
@@ -127,5 +128,51 @@ nonisolated final class NODeviceContractTests: XCTestCase {
         XCTAssertFalse(state.canQueryGraphics)
         state.details?.authorization = .init(slot:1,role:.owner,phoneCount:1,windowOpen:false)
         state.details?.transport = .notification; XCTAssertFalse(state.canQueryGraphics)
+    }
+}
+
+
+extension NODeviceContractTests {
+    func testPopulationCommandWireAndReceipt() throws {
+        let req = UUID(uuidString:"00000000-0000-4000-8000-000000000001")!
+        let command = NOPopulationCommand.add(species:"sea_turtle",count:2,revision:3,request:req)
+        let bytes = try NOSceneCommand.population(command).encoded()
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with:bytes) as? [String:Any])
+        XCTAssertEqual(json["op"] as? String,"population_add")
+        XCTAssertEqual(json["speciesId"] as? String,"sea_turtle")
+        XCTAssertEqual(json["count"] as? Int,2)
+        XCTAssertNil(NOSceneCommand.population(command).expectedRevision)
+        XCTAssertTrue(NOSceneCommand.population(command).isMutation)
+        XCTAssertThrowsError(try NOPopulationCommand.add(species:"sea_turtle",count:13,revision:3,request:req).encoded())
+        let page = try NOPopulationCommand.catalogPage("orca").encoded()
+        XCTAssertEqual((try JSONSerialization.jsonObject(with:page) as? [String:Any])?["after"] as? String,"orca")
+    }
+
+    @MainActor
+    func testCreatorBuildsSignedStoredZIP() throws {
+        let key = Curve25519.Signing.PrivateKey()
+        let text = """
+        {"id":"phone_fish","shape":"fish","color":"#00D9FF","scale":0.65,"speed":64,"food":["flake"],"count":0,"school":true,"min_y":130,"max_y":520}
+        """
+        let (name,archive) = try NOResourceCreator.build(payload:text,scene:false,version:"1.0.0",dependencies:"{}",key:key)
+        XCTAssertEqual(name,"phone_fish-1.0.0.neonpack")
+        func u16(_ i: Int) -> Int { Int(archive[i]) | (Int(archive[i+1]) << 8) }
+        func u32(_ i: Int) -> Int { u16(i) | (u16(i+2) << 16) }
+        var offset = 0, entries: [String:Data] = [:]
+        for _ in 0..<3 {
+            XCTAssertEqual(u32(offset),0x04034b50)
+            let size = u32(offset+18), nameLength = u16(offset+26), extra = u16(offset+28)
+            let filename = try XCTUnwrap(String(data:archive.subdata(in:(offset+30)..<(offset+30+nameLength)),encoding:.utf8))
+            let start = offset+30+nameLength+extra
+            entries[filename] = archive.subdata(in:start..<(start+size)); offset = start+size
+        }
+        XCTAssertEqual(u32(offset),0x02014b50)
+        let manifest = try XCTUnwrap(entries["manifest.json"])
+        let signature = try XCTUnwrap(entries["signature.bin"])
+        XCTAssertTrue(key.publicKey.isValidSignature(signature,for:manifest))
+        let payload = try XCTUnwrap(entries["creature.json"])
+        let manifestObject = try XCTUnwrap(JSONSerialization.jsonObject(with:manifest) as? [String:Any])
+        let hashes = try XCTUnwrap(manifestObject["files"] as? [String:String])
+        XCTAssertEqual(hashes["creature.json"],SHA256.hash(data:payload).map{String(format:"%02x",$0)}.joined())
     }
 }

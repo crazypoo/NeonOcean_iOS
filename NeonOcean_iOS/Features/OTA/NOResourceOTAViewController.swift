@@ -222,7 +222,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
 // Creator keys are distinct from binding credentials and software OTA signing keys.
 // The operator provisions only the exported public key on the Pi; no private key leaves Keychain.
 @MainActor
-private enum NOResourceCreator {
+enum NOResourceCreator {
     static func signingKey() throws -> Curve25519.Signing.PrivateKey {
         let base: [String:Any] = [kSecClass as String:kSecClassGenericPassword,
                                  kSecAttrService as String:"NeonOcean.ResourceCreator",
@@ -252,7 +252,7 @@ private enum NOResourceCreator {
         return "-----BEGIN PUBLIC KEY-----\n" + der.base64EncodedString() + "\n-----END PUBLIC KEY-----\n"
     }
 
-    static func build(payload: String,scene: Bool,version: String,dependencies: String) throws -> (String,Data) {
+    static func build(payload: String,scene: Bool,version: String,dependencies: String, key: Curve25519.Signing.PrivateKey? = nil) throws -> (String,Data) {
         let raw = Data(payload.utf8)
         guard raw.count <= 16*1024,
               let object = try JSONSerialization.jsonObject(with:raw) as? [String:Any],
@@ -267,6 +267,9 @@ private enum NOResourceCreator {
         let fields: Set<String> = scene ? ["schemaVersion","id","name","visual","environment","rules","population","decorations"] :
             ["id","shape","color","scale","speed","food","count","school","min_y","max_y"]
         guard Set(object.keys) == fields else { throw NOOTAError.invalid }
+        if scene {
+            _ = try NOScenePresentation.parseConfig(payload)
+        }
         let payloadName = scene ? "scene.json" : "creature.json"
         let body = try JSONSerialization.data(withJSONObject:object,options:[.sortedKeys])
         let digest = SHA256.hash(data:body).map { String(format:"%02x",$0) }.joined()
@@ -274,7 +277,8 @@ private enum NOResourceCreator {
             "speciesId":id,"packageVersion":version,"minEngineVersion":scene ? "1.2.0" : "1.1.0",
             "dependencies":deps,"files":[payloadName:digest]]
         let manifestBytes = try JSONSerialization.data(withJSONObject:manifest,options:[.sortedKeys])
-        let signature = try signingKey().signature(for:manifestBytes)
+        let signer = try key ?? signingKey()
+        let signature = try signer.signature(for:manifestBytes)
         let archive = try zip([("manifest.json",manifestBytes),(payloadName,body),("signature.bin",signature)])
         return ("\(id)-\(version).neonpack",archive)
     }
