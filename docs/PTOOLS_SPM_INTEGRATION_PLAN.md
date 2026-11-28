@@ -1,0 +1,25 @@
+# PTools SPM integration plan
+
+Pinned revision [feea06632856c93cdee8ec589d3ca5d387b70a7a](https://github.com/crazypoo/PTools/commit/feea06632856c93cdee8ec589d3ca5d387b70a7a) (5.69.0 development). Xcode package name PTools, product/import case-sensitive. Do not choose nonexistent 5.69.0 exact tag. Current Package.resolved is the prior real Xcode-generated lock; it remains intentionally unchanged until local Xcode resolves this revision, to preserve transitive pin preferences. Do not hand-edit originHash or claim resolved.
+
+| Product | Import | Phase / actual use |
+|---|---|---|
+| ptools | ptools | Linked; PTBaseViewController, PTBaseButton |
+| PToolsBluetooth | PToolsBluetooth | Linked; real scanResults and PTBluetoothCentral |
+| PooToolsMotion | PooToolsMotion | Linked; PTDeviceMotionSession |
+| PToolsConstraintLayout | PToolsConstraintLayout | Phase 01; native layout DSL |
+| PToolsTheme | PToolsTheme | Phase 01; theme |
+| PToolsContentState | PToolsContentState | Phase 01; empty/error/loading |
+| PooToolsHud | PooToolsHud | Phase 01; HUD |
+| PToolsLogging | PToolsLogging | Phase 02; diagnostics |
+| PToolsModelCore | PToolsModelCore | Phase 03; typed JSON |
+| PToolsStorage | PToolsStorage | Phase 02/08; known device and OTA resume |
+| PToolsFeedback | PToolsFeedback | Phase 04; feeding haptics |
+| PToolsForm | PToolsForm | Phase 07; scene parameters |
+| PooToolsProgressBar | PooToolsProgressBar | Phase 08; transfer progress |
+
+Remaining entries planned, not linked until actually consumed; recheck manifest and public APIs when adding. Do not use PooToolsAll. App Swift 6 with existing MainActor default; PTools owns its own module compiler configuration. PTDeviceMotionSession does not start pedometer, altimeter or AirPods. BLE and motion permission are user initiated; no background entitlement requested. On scene inactivity stop motion, on background/disconnect cancel scan and loading. Product import/link failures must be fixed upstream if they originate in PTools.
+
+## Validation
+
+Use `bash Scripts/validate_preflight.sh` on a Mac; set NEONOCEAN_TEST_DESTINATION to an available simulator (see xcodebuild -showdestinations). Script checks configuration, resolves packages, verifies PTools pin, runs Debug/Release builds and hosted XCTest if destination supplied. Without destination it exits nonzero after builds to avoid false sign-off. Commit Xcode-generated Package.resolved after resolution. Run hardware probes on an iPhone with Pi advertising feeding UUID, then record results. The previous Core-only build was confirmed by user, not evidence for these new modules. No new tag or PTools repo modification in this task.

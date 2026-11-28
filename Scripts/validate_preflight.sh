@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+project=NeonOcean_iOS.xcodeproj
+scheme=NeonOcean_iOS
+command -v xcodebuild >/dev/null || { echo "Xcode is required; full preflight NOT verified." >&2; exit 1; }
+xcodebuild -version
+python3 - <<'PY'
+import json, pathlib, plistlib, xml.etree.ElementTree as ET
+root = pathlib.Path(".")
+project = json.loads((root / "NeonOcean_iOS.xcodeproj/project.xcproj").read_text())
+app, test = project["targets"]
+assert app["name"] == "NeonOcean_iOS"
+assert test["name"] == "NeonOceanTests" and test["test-host-target"] == app["name"]
+assert app["build-settings"]["SWIFT_VERSION"] == "6.0"
+assert app["build-settings"]["IPHONEOS_DEPLOYMENT_TARGET"] == "17.0"
+assert {p["product-name"] for p in app["package-product-members"]} == {"ptools", "PToolsBluetooth", "PooToolsMotion"}
+assert all(p["package"] == "PTools" for p in app["package-product-members"])
+assert "INFOPLIST_KEY_UIMainStoryboardFile" not in app["build-settings"]
+assert not (root / "NeonOcean_iOS/Base.lproj/Main.storyboard").exists()
+info = plistlib.loads((root / "NeonOcean_iOS/Info.plist").read_bytes())
+assert info["NSBluetoothAlwaysUsageDescription"] and info["NSMotionUsageDescription"]
+assert "UISceneStoryboardFile" not in str(info)
+scheme = ET.parse(root / "NeonOcean_iOS.xcodeproj/xcshareddata/xcschemes/NeonOcean_iOS.xcscheme")
+assert {e.get("BlueprintIdentifier") for e in scheme.iter("BuildableReference")} == {app["id"], test["id"]}
+print("Static preflight checks passed.")
+PY
+xcodebuild -project "$project" -scheme "$scheme" -resolvePackageDependencies
+python3 - <<'PY'
+import json, pathlib
+root = pathlib.Path("NeonOcean_iOS.xcodeproj")
+p = json.loads((root / "project.xcproj").read_text())
+expected = p["packages"][0]["version"]["revision"]
+lock = json.loads((root / "project.xcworkspace/xcshareddata/swiftpm/Package.resolved").read_text())
+pins = [x for x in lock["pins"] if x["identity"] == "ptools"]
+assert len(pins) == 1 and pins[0]["state"]["revision"] == expected, "PTools lock does not match requested revision"
+print("Resolved PTools:", expected)
+PY
+for configuration in Debug Release; do
+  xcodebuild -project "$project" -scheme "$scheme" -configuration "$configuration" -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+done
+if [[ -z "${NEONOCEAN_TEST_DESTINATION:-}" ]]; then
+  echo "Builds finished; set NEONOCEAN_TEST_DESTINATION to run hosted XCTest. Preflight not closed." >&2
+  exit 2
+fi
+xcodebuild -project "$project" -scheme "$scheme" -configuration Debug -destination "$NEONOCEAN_TEST_DESTINATION" CODE_SIGNING_ALLOWED=NO test
+echo "Host build and XCTest gate passed. Device BLE and motion acceptance still required."

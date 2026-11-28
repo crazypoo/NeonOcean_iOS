@@ -1,40 +1,20 @@
 # PTools SwiftPM consumer validation
 
-NeonOcean is an independent UIKit application consumer of PTools, not its Example app. CocoaPods is no longer configured. The app retains its original Xcode 27.2 JSON project format, iOS 17 app target, signing, and Swift 5 host language mode. PTools builds with its own Swift 6 manifest.
+See [PTOOLS_SPM_INTEGRATION_PLAN.md](PTOOLS_SPM_INTEGRATION_PLAN.md) for current products and [NEONOCEAN_IOS_MASTER_PLAN.md](NEONOCEAN_IOS_MASTER_PLAN.md) for PRE-FLIGHT status. The app now uses PTools revision feea06632856c93cdee8ec589d3ca5d387b70a7a with ptools, PToolsBluetooth and PooToolsMotion. It uses Swift 6, programmatic UIKit and iOS 17 minimum.
 
-## Baseline
+Original Core-only revision d7e6bf1 was built successfully per user, and Package.resolved was committed at caf0e0d. The existing lock is intentionally retained as an input to the resolver, not a claim of resolution of the new revision. Xcode must regenerate it.
 
-- Package: https://github.com/crazypoo/PTools.git
-- Current experimental baseline: PTools 5.69.0 development code, pinned to immutable Git revision `d7e6bf1cd6b2c92cbfb409cd993266a5347c0f36` on master (VERSION and manifest verified). 5.69.0 is not a published Git tag; 5.65.7 remains the verified released fallback.
-- Xcode JSON package reference name: `PTools` (case-sensitive repository basename, without `.git`). Product and Swift import: `ptools` (Core).
-- A normal library is linked once in `package-product-members` in the frameworks phase; no duplicate explicit target dependency or manually assigned product ID.
-- Direct use: `PTBaseViewController` and `PTBaseButton.performAsync` in the existing root scene.
-- Do not add `PooToolsAll` or duplicate direct dependencies on Core's implementation dependencies.
-- Advance the development revision deliberately after host regression; switch to an exact semantic version when the corresponding tag is published.
-
-## Local verification
-
-Pull main, open `NeonOcean_iOS.xcodeproj` (not a CocoaPods workspace), let Xcode resolve dependencies. Verify the app target links the `ptools` product.
+## Local Mac gate
 
 ```sh
-xcodebuild -project NeonOcean_iOS.xcodeproj -scheme NeonOcean_iOS -resolvePackageDependencies
-xcodebuild -project NeonOcean_iOS.xcodeproj -scheme NeonOcean_iOS -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
-xcodebuild -project NeonOcean_iOS.xcodeproj -scheme NeonOcean_iOS -configuration Release -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project NeonOcean_iOS.xcodeproj -scheme NeonOcean_iOS -showdestinations
+NEONOCEAN_TEST_DESTINATION='platform=iOS Simulator,id=<available simulator UUID>' bash Scripts/validate_preflight.sh
 ```
 
-Run on simulator and device: launch the app, tap Test PTools loading, verify the indicator appears, input is restored and the label reports completion. Repeat the action, background/foreground the app, and check logs for failures. This is a smoke test, not proof of all PTools features. Commit Xcode-generated Package.resolved after successful resolution.
+Open the project and install on a real iPhone. Test PTools loading, scan actual Pi, start phone motion, stop, repeat, background/foreground. No mock device data. Scan does not yet pair/connect or send food; those are Phase 02/04. A valid scan response does not prove pairing or GATT communication. Actual iOS build/test/permissions/hardware status pending.
 
-## Evidence and next steps
+## Evidence
 
-- Project configuration and referenced public APIs checked against upstream sources; Xcode resolution, compilation, linking and device behavior are not yet run.
-- Xcode JSON schema: https://github.com/apple/xcode-project-format
-- Product/import guide: https://github.com/crazypoo/PTools/blob/5.65.7/docs/guides/SPM_PRODUCT_MODULE_IMPORT_MATRIX.md
-- Next add direct products when consumed by actual features: model, network, realtime, storage, theme, form, and others. Compile Debug and Release per feature and fix any package-boundary, resource or dependency issues in PTools itself rather than working around them in the host.
+Swift 6.2.1 Linux isolated package using byte-identical NOProtocolV1.swift (blob db2348c704da8e7ed55334fb7c27b46301a056e5) and NOProtocolV1Tests.swift (blob 11341f11848c26743cc327e4b8f3e2f41966f539), with default MainActor isolation: 3 XCTest passed, 0 failures. No UIKit/CoreBluetooth/CoreMotion linked by this isolated test. Full Xcode target not executed: Linux has no xcodebuild. Static checks of JSON, package products, shared scheme, purpose strings and removal of Main storyboard performed.
 
-## Project-open regression
-
-If Xcode reports that package name `ptools` does not uniquely refer to a package, the JSON project reference is using the manifest/product name rather than the repository basename. The target now refers to `PTools` and links `ptools` once. See the case-preserving package name extraction in https://github.com/tuist/XcodeProj/blob/main/Sources/XcodeProj/Objects/SwiftPackage/XCRemoteSwiftPackageReference.swift and normal library link decoding in https://github.com/tuist/XcodeProj/blob/main/Sources/XcodeProj/XCProj/XCProjDecoder.swift. Verify project opening with Xcode before resolving packages or building; the fix has been checked statically, not in Xcode.
-
-## Missing product regression
-
-Host commit `16a877c` selected the exact version 5.69.0, which is not a Git tag at the time of this check. Preserve the intended development version by pinning the verified master commit instead of selecting an unavailable version. The product remains `ptools` and the project reference remains `PTools`. Resolve dependencies before building; if resolution still fails, inspect the first resolver diagnostic rather than the downstream missing-product message. No Xcode resolution/build has been run in this environment.
+Historical regressions: Xcode JSON package reference is PTools (repository basename); product is ptools. Do not duplicate a normal library in explicit target dependencies. Exact tag 5.69.0 was unavailable; pin a real revision. If missing product recurs, inspect the first resolver error before changing the project.
