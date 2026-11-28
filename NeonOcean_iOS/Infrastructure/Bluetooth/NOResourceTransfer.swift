@@ -115,10 +115,12 @@ final class NOResourceTransfer {
     private let control = PTBluetoothUUID(rawValue:NOResourceV1.control)
     private let data = PTBluetoothUUID(rawValue:NOResourceV1.data)
     private let status = PTBluetoothUUID(rawValue:NOResourceV1.status)
+    typealias LANUpload = @MainActor (UInt32,Int,Data) async throws -> Data
+    private let lanUpload: LANUpload?
     private let progress: @MainActor (NOResourceV1.Ack)->Void
     private var deadline = ContinuousClock().now
-    init(connection: PTBluetoothConnection,transport: NOAckTransport,writeLength: Int,progress: @escaping @MainActor (NOResourceV1.Ack)->Void) {
-        self.connection = connection; self.transport = transport; self.writeLength = writeLength; self.progress = progress
+    init(connection: PTBluetoothConnection,transport: NOAckTransport,writeLength: Int,lanUpload: LANUpload? = nil,progress: @escaping @MainActor (NOResourceV1.Ack)->Void) {
+        self.connection = connection; self.transport = transport; self.writeLength = writeLength; self.progress = progress; self.lanUpload = lanUpload
     }
     func run(_ action: NOResourceAction) async throws -> NOResourceResult {
         let id = action.record?.id ?? UInt32.random(in:1...UInt32.max)
@@ -216,6 +218,28 @@ final class NOResourceTransfer {
             let size = record.archive.count
             var value = try await ack(NOResourceV1.begin(id:id,size:size),id:id,inbox:inbox,size:size)
             guard value.phase == .receiving else { return .transfer(value) }
+            // Only data bytes use LAN. Begin/query/verify/install remain the original BLE protocol.
+            // If a chunk response is lost, reconcile the durable offset before resuming over BLE.
+            if let lanUpload {
+                while value.offset < size {
+                    try Task.checkCancellation()
+                    guard ContinuousClock().now < deadline else { throw NOOTAError.timeout }
+                    let start = value.offset,end = min(size,start+65536)
+                    do {
+                        let raw = try await lanUpload(id,start,record.archive.subdata(in:start..<end))
+                        guard case .ack(let reply) = try NOResourceV1.decode(raw,id:id) else { throw NOOTAError.invalid }
+                        let received = try reply.checked(size:size)
+                        guard received.phase == .receiving,received.offset == end else { throw NOOTAError.invalid }
+                        value = received
+                        progress(value)
+                    } catch {
+                        try Task.checkCancellation()
+                        value = try await query(record,inbox:inbox)
+                        guard value.phase == .receiving,value.offset >= start,value.offset <= end else { throw NOOTAError.uncertain }
+                        break
+                    }
+                }
+            }
             let limit = try NOResourceV1.fragmentLimit(writeLength)
             while value.offset < size {
                 let start = value.offset,end = min(size,start+limit)

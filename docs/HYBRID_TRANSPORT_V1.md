@@ -4,3 +4,5 @@ Optional encrypted BLE 0080/0081 ticket (71 bytes) pins an ephemeral TLS certifi
 
 ## Follow-up
 PTools connected readRSSI is pinned in the Xcode project and lockfile. Hybrid mode uses five-sample median, three strong confirmations (>= -65 dBm), two weak confirmations (<= -75 dBm), and 5 s freshness. Feeding remains BLE-only; app-side proximity is a UX policy, not physical proof. Optional 0082 negotiates owner scene writes on an already verified LAN route; mutations never automatically replay on BLE after an attempted network write. Remaining: active network health polling, independent Wi-Fi sessions, Bonjour, live push, graphics/ecology settings and bulk OTA migration, device validation.
+
+0083 supports bulk resource data (64 KiB) with original BLE BEGIN and durable ID/offset, and query-before-BLE-fallback after lost LAN ACK. Signature verification and install commands remain unchanged BLE. This is not a software package upload.

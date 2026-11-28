@@ -388,7 +388,10 @@ final class NODeviceSession {
                 let lanWriteSupported = lanSupported && authorization?.role == .owner && characteristics.contains {
                     $0.service == NOLANTicket.service.uppercased() && $0.characteristic == NOLANTicket.writeCharacteristic.uppercased() && $0.properties & 0x02 != 0
                 }
-                transactionLane = NOTransactionLane(connection: connection, writeLength: responseLength, transport: transport, lanSupported:lanSupported,lanWriteSupported:lanWriteSupported) { [weak self] active in
+                let lanResourceSupported = lanSupported && authorization?.role == .owner && characteristics.contains {
+                    $0.service == NOLANTicket.service.uppercased() && $0.characteristic == NOLANTicket.resourceCharacteristic.uppercased() && $0.properties & 0x02 != 0
+                }
+                transactionLane = NOTransactionLane(connection: connection, writeLength: responseLength, transport: transport, lanSupported:lanSupported,lanWriteSupported:lanWriteSupported,lanResourceSupported:lanResourceSupported) { [weak self] active in
                     guard let self,self.linkID == id,self.snapshot.lanReadActive != active else { return }
                     self.snapshot.lanReadActive = active
                     if active { self.snapshot.proximity = .init() }
@@ -749,7 +752,11 @@ final class NODeviceSession {
         let token = UUID()
         lifeID = token; snapshot.lifeBusy = true; snapshot.resourceProgress = nil; lastResourceProgressAt = nil; publish()
         defer { if lifeID == token { lifeID = nil; snapshot.lifeBusy = false; publish() } }
-        let transfer = NOResourceTransfer(connection:connection,transport:details.transport,writeLength:details.responseLength) { [weak self] progress in
+        let uploader: NOResourceTransfer.LANUpload?
+        if let lane = transactionLane,lane.canUploadResourceOverLAN {
+            uploader = { id,offset,bytes in try await lane.uploadResourceChunk(id:id,offset:offset,bytes:bytes) }
+        } else { uploader = nil }
+        let transfer = NOResourceTransfer(connection:connection,transport:details.transport,writeLength:details.responseLength,lanUpload:uploader) { [weak self] progress in
             guard let self,self.lifeID == token,self.linkID == generation else { return }
             let now = ContinuousClock().now
             let elapsed = self.lastResourceProgressAt.map { $0.duration(to:now) } ?? .seconds(1)
