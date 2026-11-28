@@ -400,3 +400,20 @@
 "software.phase.7" = "更新失敗";
 "software.phase.8" = "已回復舊版";
 "software.phase.9" = "已是最新";
+
+"graphics.title" = "畫質設定";
+"graphics.refresh" = "重新整理畫質狀態";
+"graphics.quality" = "畫質";
+"graphics.quality.0" = "自動";
+"graphics.quality.1" = "低";
+"graphics.quality.2" = "中";
+"graphics.quality.3" = "高";
+"graphics.resolution" = "內部算繪解析度";
+"graphics.atlas" = "紋理圖集";
+"graphics.dynamic" = "動態解析度";
+"graphics.apply" = "套用設定";
+"graphics.actual" = "實際算繪";
+"graphics.applied" = "設定已套用";
+"graphics.pending" = "等待算繪器生效";
+"graphics.thermal" = "溫度保護優先於設定值";
+"graphics.error" = "無法確認設定，請重新整理後重試。";

@@ -104,6 +104,8 @@ final class NODeviceSession {
             snapshot.lifeBusy = false
             snapshot.connectionGeneration = nil
             snapshot.details = nil
+            snapshot.graphicsStatus = nil
+            snapshot.graphicsError = nil
             transactionLane?.invalidate()
             transactionLane = nil
             dashboardID = nil
@@ -315,7 +317,7 @@ final class NODeviceSession {
             try check(id)
             let advertised = try NOProtocolV1.decodeInfo(bytes)
             guard advertised.contains(.binding) == binding else { throw NOBindingV1.Failure.invalidFrame }
-            let capabilities = authorization.map { NOBindingV1.effective(advertised, role: $0.role) } ?? advertised.subtracting(.software)
+            let capabilities = authorization.map { NOBindingV1.effective(advertised, role: $0.role) } ?? advertised.subtracting([.software,.graphics])
             let transport: NOAckTransport = binding ? .readStatus : .notification
             let responseLength = try await connection.maximumWriteValueLength(withResponse: true)
             let streamLength = try await connection.maximumWriteValueLength(withResponse: false)
@@ -694,6 +696,53 @@ final class NODeviceSession {
     }
 
     // Reuse the authorization lane so feeding/dashboard/life and firmware commands never interleave.
+    func refreshGraphics() { manageGraphics(nil) }
+    func updateGraphics(_ settings: NOGraphicsV1.Settings) { manageGraphics(settings) }
+    private func manageGraphics(_ settings: NOGraphicsV1.Settings?) {
+        guard snapshot.canManageGraphics, authorizationTask == nil, feedingRun == nil, lifeID == nil, dashboardTask == nil,
+              let connection = link, let generation = linkID else { return }
+        let token = UUID()
+        authorizationID = token
+        snapshot.authorizationBusy = true
+        snapshot.graphicsError = nil
+        publish()
+        authorizationTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if self.authorizationID == token {
+                    self.authorizationTask = nil
+                    self.authorizationID = nil
+                    self.snapshot.authorizationBusy = false
+                    self.publish()
+                }
+            }
+            do {
+                let auth = try NOBindingV1.decodeAuthorization(await self.bindingRead(connection, NOBindingV1.status))
+                guard self.authorizationCurrent(token, generation), auth.role == .owner else { throw NOBindingV1.Failure.unauthorized }
+                if let settings {
+                    try await connection.write(settings.encode(), service: .init(rawValue: NOGraphicsV1.service), characteristic: .init(rawValue: NOGraphicsV1.control), withResponse: true, timeout: 10)
+                }
+                for attempt in 0..<12 {
+                    guard self.authorizationCurrent(token, generation) else { return }
+                    let value = try NOGraphicsV1.decode(await connection.read(service: .init(rawValue: NOGraphicsV1.service), characteristic: .init(rawValue: NOGraphicsV1.status), timeout: 10))
+                    guard self.authorizationCurrent(token, generation) else { return }
+                    self.snapshot.graphicsStatus = value
+                    if let settings {
+                        var expected = settings
+                        expected.revision += 1
+                        guard value.requested == expected else { throw NOGraphicsV1.Failure.unconfirmed }
+                        if value.applied { return }
+                    } else { return }
+                    if attempt == 11 { throw NOGraphicsV1.Failure.unconfirmed }
+                    try await Task.sleep(for: .milliseconds(500))
+                }
+            } catch {
+                guard self.authorizationCurrent(token, generation) else { return }
+                self.snapshot.graphicsError = "graphics.error"
+            }
+        }
+    }
+
     private enum SoftwareAction { case refresh, check, install }
     func refreshSoftware() { manageSoftware(.refresh) }
     func checkSoftware() { manageSoftware(.check) }

@@ -36,6 +36,12 @@ nonisolated struct NODeviceSnapshot: Sendable {
     var feeding = NOFeedingSnapshot()
     var feedingReserved = false
     var lifeBusy = false
+    var graphicsStatus: NOGraphicsV1.Status?
+    var graphicsError: String?
+    var canManageGraphics: Bool {
+        active && phase == .ready && details?.authorization?.role == .owner && details?.capabilities.contains(.graphics) == true &&
+        !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy && softwareExpectedBuild == nil
+    }
     var softwareStatus: NOSoftwareV1.Status?
     var softwareError: String?
     var softwareExpectedBuild: UInt32?

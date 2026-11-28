@@ -400,3 +400,20 @@
 "software.phase.7" = "Failed";
 "software.phase.8" = "Rolled back";
 "software.phase.9" = "Up to date";
+
+"graphics.title" = "Graphics";
+"graphics.refresh" = "Refresh graphics";
+"graphics.quality" = "Quality";
+"graphics.quality.0" = "Auto";
+"graphics.quality.1" = "Low";
+"graphics.quality.2" = "Medium";
+"graphics.quality.3" = "High";
+"graphics.resolution" = "Internal resolution";
+"graphics.atlas" = "Texture atlas";
+"graphics.dynamic" = "Dynamic resolution";
+"graphics.apply" = "Apply settings";
+"graphics.actual" = "Actual rendering";
+"graphics.applied" = "Settings applied";
+"graphics.pending" = "Waiting for renderer";
+"graphics.thermal" = "Thermal protection overrides requested settings";
+"graphics.error" = "Could not confirm settings. Refresh before retrying.";

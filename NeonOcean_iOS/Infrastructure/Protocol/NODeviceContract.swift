@@ -58,6 +58,10 @@ nonisolated enum NODeviceContract {
             result.append(Requirement(service: NOSoftwareV1.service, characteristic: NOSoftwareV1.control, properties: write))
             result.append(Requirement(service: NOSoftwareV1.service, characteristic: NOSoftwareV1.status, properties: read))
         }
+        if capabilities.contains(.graphics) {
+            result.append(Requirement(service: NOGraphicsV1.service, characteristic: NOGraphicsV1.control, properties: write))
+            result.append(Requirement(service: NOGraphicsV1.service, characteristic: NOGraphicsV1.status, properties: read))
+        }
         return result
     }
 

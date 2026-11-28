@@ -10,7 +10,7 @@ enum NODevicePresentation {
 
     static func capabilityNames(_ capabilities: NOProtocolV1.Capabilities) -> String {
         let names: [(NOProtocolV1.Capabilities, String)] = [
-            (.binding, "binding.capability"), (.software, "software.title"), (.feeding, "ble.cap.feeding"), (.ota, "ble.cap.ota"), (.scene, "ble.cap.scene"), (.device, "ble.cap.device")
+            (.binding, "binding.capability"), (.software, "software.title"), (.graphics, "graphics.title"), (.feeding, "ble.cap.feeding"), (.ota, "ble.cap.ota"), (.scene, "ble.cap.scene"), (.device, "ble.cap.device")
         ]
         return names.filter { capabilities.contains($0.0) }.map { NOL10n.text($0.1) }.joined(separator: " · ")
     }
@@ -185,6 +185,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
             actions.addArrangedSubview(NOComponents.card([NOComponents.label(info, secondary: true)]))
             actions.addArrangedSubview(NOComponents.label(NOL10n.text(details.transport == .readStatus ? "binding.transport.read" : "binding.transport.notify"), secondary: true))
             if let auth = details.authorization { renderAuthorization(auth, snapshot: snapshot) }
+            if details.capabilities.contains(.graphics), details.authorization?.role == .owner { renderGraphics(snapshot) }
             if details.capabilities.contains(.software), details.authorization?.role == .owner { renderSoftware(snapshot) }
             actions.addArrangedSubview(NOComponents.button(NOL10n.text("ble.disconnect")) { [weak self] in self?.deviceSession.disconnect() })
             return
@@ -225,6 +226,56 @@ final class NODeviceManagerViewController: NOBaseViewController {
                 results.addArrangedSubview(button)
             }
         }
+    }
+
+    private func renderGraphics(_ snapshot: NODeviceSnapshot) {
+        var content: [UIView] = [NOComponents.label(NOL10n.text("graphics.title"), style: .headline)]
+        let enabled = snapshot.canManageGraphics
+        let refresh = NOComponents.button(NOL10n.text("graphics.refresh")) { [weak self] in self?.deviceSession.refreshGraphics() }
+        refresh.isEnabled = enabled
+        content.append(refresh)
+        if let value = snapshot.graphicsStatus {
+            let settings = value.requested
+            let qualityNames = (0..<4).map { NOL10n.text("graphics.quality.\($0)") }
+            content.append(NOComponents.label(NOL10n.text("graphics.quality")))
+            let quality = UISegmentedControl(items: qualityNames)
+            quality.selectedSegmentIndex = Int(settings.quality)
+            content.append(quality)
+            content.append(NOComponents.label(NOL10n.text("graphics.resolution")))
+            let resolution = UISegmentedControl(items: NOGraphicsV1.resolutions)
+            resolution.selectedSegmentIndex = Int(settings.resolution)
+            content.append(resolution)
+            let atlas = UISwitch()
+            atlas.isOn = settings.atlas
+            let dynamic = UISwitch()
+            dynamic.isOn = settings.dynamic
+            for (label, toggle) in [("graphics.atlas",atlas),("graphics.dynamic",dynamic)] {
+                let row = UIStackView(arrangedSubviews: [NOComponents.label(NOL10n.text(label)),toggle])
+                row.axis = .horizontal
+                row.alignment = .center
+                content.append(row)
+            }
+            let apply = NOComponents.button(NOL10n.text("graphics.apply")) { [weak self, weak quality, weak resolution, weak atlas, weak dynamic] in
+                guard let quality, let resolution, let atlas, let dynamic,
+                      (0..<4).contains(quality.selectedSegmentIndex), (0..<4).contains(resolution.selectedSegmentIndex) else { return }
+                var draft = settings
+                draft.quality = UInt8(quality.selectedSegmentIndex)
+                draft.resolution = UInt8(resolution.selectedSegmentIndex)
+                draft.atlas = atlas.isOn
+                draft.dynamic = dynamic.isOn
+                self?.deviceSession.updateGraphics(draft)
+            }
+            for control in [quality,resolution,atlas,dynamic,apply] as [UIControl] { control.isEnabled = enabled }
+            content.append(apply)
+            let actualQuality = value.actualQuality.map { qualityNames[Int($0)] } ?? "—"
+            let actualResolution = value.actualScaleEighths.map { "\(Int($0)*160) × \(Int($0)*90)" } ?? "—"
+            let temperature = value.temperature.map { String(format:"%.1f°C",$0) } ?? "—"
+            content.append(NOComponents.label(NOL10n.text("graphics.actual") + ": " + actualQuality + " · " + actualResolution + " · " + String(format:"%.1f FPS",value.fps) + " · " + temperature, secondary: true))
+            content.append(NOComponents.label(NOL10n.text(value.applied ? "graphics.applied" : "graphics.pending"), secondary: true))
+            if value.thermal > 0 { content.append(NOComponents.label(NOL10n.text("graphics.thermal"), secondary: true)) }
+        }
+        if let error = snapshot.graphicsError { content.append(NOComponents.label(NOL10n.text(error), secondary: true)) }
+        actions.addArrangedSubview(NOComponents.card(content))
     }
 
     private func renderSoftware(_ snapshot: NODeviceSnapshot) {

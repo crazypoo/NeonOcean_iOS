@@ -400,3 +400,20 @@
 "software.phase.7" = "更新失败";
 "software.phase.8" = "已回滚";
 "software.phase.9" = "已是最新";
+
+"graphics.title" = "画质设置";
+"graphics.refresh" = "刷新画质状态";
+"graphics.quality" = "画质";
+"graphics.quality.0" = "自动";
+"graphics.quality.1" = "低";
+"graphics.quality.2" = "中";
+"graphics.quality.3" = "高";
+"graphics.resolution" = "内部渲染分辨率";
+"graphics.atlas" = "纹理图集";
+"graphics.dynamic" = "动态分辨率";
+"graphics.apply" = "应用设置";
+"graphics.actual" = "实际渲染";
+"graphics.applied" = "设置已应用";
+"graphics.pending" = "等待渲染器生效";
+"graphics.thermal" = "温度保护优先于设置值";
+"graphics.error" = "无法确认设置，请刷新后重试。";
