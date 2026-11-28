@@ -57,3 +57,7 @@ See [PHASE_06.md](PHASE_06.md): read-only ecosystem monitor, latest event histor
 ## Phase 07 update
 
 See [PHASE_07.md](PHASE_07.md): Scene V1 catalog, full-schema draft, visual preview, revisioned mutation, data-only config import/export and daily schedule. Pi reference 768d85a85337678307a06f9c9dc103c12949e446. Apple and physical acceptance pending.
+
+## Phase 08 update
+
+See [PHASE_08.md](PHASE_08.md): separate resource OTA upload and Software OTA V1 Pi-owned HTTPS CHECK/INSTALL, same-device recovery and Build verification. Pi reference 2ebe93e007e571d451c5e294a37a038399047e0f. Apple and physical acceptance pending.

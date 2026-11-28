@@ -1,0 +1,195 @@
+import Foundation
+
+nonisolated enum NOOTAError: Error, Equatable, Sendable {
+    case invalid, busy, unavailable, disconnected, uncertain, timeout, storage
+    case rejected(NOResourceV1.Status)
+}
+
+nonisolated enum NOResourceV1 {
+    static let maxArchive = 262_144
+    static let service = "8d7e0010" + NOProtocolV1.suffix
+    static let control = "8d7e0011" + NOProtocolV1.suffix
+    static let data = "8d7e0012" + NOProtocolV1.suffix
+    static let status = "8d7e0013" + NOProtocolV1.suffix
+    enum Opcode: UInt8, Sendable {
+        case begin = 16, data = 17, query = 18, verify = 19, install = 20, cancel = 21, select = 22, catalog = 23, selectCatalog = 24
+    }
+    enum Phase: UInt8, Codable, Sendable {
+        case empty, receiving, verifying, verified, installing, installed, failed, cancelled
+        var terminal: Bool { self == .installed || self == .cancelled }
+    }
+    enum Status: UInt8, Sendable { case ok, invalid, busy, offset, state, error, feeding }
+    struct Ack: Sendable, Equatable {
+        let id: UInt32
+        let status: Status
+        let phase: Phase
+        let offset: Int
+        let size: Int
+        func checked(size expected: Int) throws -> Ack {
+            guard status == .ok || (status == .error && phase == .failed) else { throw NOOTAError.rejected(status) }
+            guard size == expected else { throw NOOTAError.invalid }
+            return self
+        }
+    }
+    struct Page: Sendable {
+        let id: UInt32
+        let total: Int
+        let offset: Int
+        let bytes: Data
+    }
+    enum Reply: Sendable { case ack(Ack), page(Page) }
+    static func header(_ op: Opcode,_ id: UInt32) throws -> [UInt8] {
+        guard id != 0 else { throw NOOTAError.invalid }
+        var b: [UInt8] = [1,op.rawValue]; NOTransactionV1.append32(id,to:&b); return b
+    }
+    static func simple(_ op: Opcode,id: UInt32) throws -> Data {
+        guard [.query,.verify,.install,.cancel].contains(op) else { throw NOOTAError.invalid }
+        return Data(try header(op,id))
+    }
+    static func begin(id: UInt32,size: Int) throws -> Data {
+        guard (1...maxArchive).contains(size) else { throw NOOTAError.invalid }
+        var b = try header(.begin,id); NOTransactionV1.append32(UInt32(size),to:&b); return Data(b)
+    }
+    static func fragmentLimit(_ writeLength: Int) throws -> Int {
+        guard writeLength >= 11 else { throw NOOTAError.invalid }
+        return min(170,writeLength-10)
+    }
+    static func fragment(id: UInt32,offset: Int,bytes: Data,writeLength: Int) throws -> Data {
+        guard (0..<maxArchive).contains(offset), !bytes.isEmpty, bytes.count <= (try fragmentLimit(writeLength)),
+              bytes.count <= maxArchive-offset else { throw NOOTAError.invalid }
+        var b = try header(.data,id); NOTransactionV1.append32(UInt32(offset),to:&b); b.append(contentsOf:bytes); return Data(b)
+    }
+    static func catalog(id: UInt32,offset: Int) throws -> Data {
+        guard (0...65535).contains(offset) else { throw NOOTAError.invalid }
+        var b = try header(.catalog,id); NOTransactionV1.append16(offset,to:&b); return Data(b)
+    }
+    static func selectCatalog(id: UInt32,key: Data,version: NOResourceVersion?) throws -> Data {
+        guard key.count == 8 else { throw NOOTAError.invalid }
+        var b = try header(.selectCatalog,id); b.append(contentsOf:key)
+        for part in version?.parts ?? [65535,65535,65535] { NOTransactionV1.append16(Int(part),to:&b) }
+        return Data(b)
+    }
+    static func decode(_ bytes: Data,id: UInt32) throws -> Reply {
+        let b = Array(bytes)
+        guard id != 0,b.count >= 6,b[0] == 1,NOTransactionV1.read32(b,2) == id else { throw NOOTAError.invalid }
+        switch b[1] {
+        case 144:
+            guard b.count == 16,let status = Status(rawValue:b[6]),let phase = Phase(rawValue:b[7]) else { throw NOOTAError.invalid }
+            let offset = Int(NOTransactionV1.read32(b,8)),size = Int(NOTransactionV1.read32(b,12))
+            guard offset <= size,size <= maxArchive,(phase != .empty || (offset == 0 && size == 0)),
+                  (phase == .empty || size > 0),phase != .cancelled || offset == 0 else { throw NOOTAError.invalid }
+            if [.verifying,.verified,.installing,.installed].contains(phase),offset != size { throw NOOTAError.invalid }
+            return .ack(.init(id:id,status:status,phase:phase,offset:offset,size:size))
+        case 145:
+            guard (11...20).contains(b.count) else { throw NOOTAError.invalid }
+            let total = NOTransactionV1.read16(b,6),offset = NOTransactionV1.read16(b,8)
+            guard total > 0,offset < total,b.count-10 == min(10,total-offset) else { throw NOOTAError.invalid }
+            return .page(.init(id:id,total:total,offset:offset,bytes:Data(b.dropFirst(10))))
+        default: throw NOOTAError.invalid
+        }
+    }
+    struct CatalogAssembly: Sendable {
+        let id: UInt32
+        private(set) var total: Int?
+        private(set) var bytes = Data()
+        var complete: Bool { total == bytes.count }
+        mutating func append(_ reply: Reply) throws {
+            if case .ack(let ack) = reply { throw NOOTAError.rejected(ack.status) }
+            guard case .page(let page) = reply,page.id == id,page.offset == bytes.count,
+                  total == nil || total == page.total,!complete else { throw NOOTAError.invalid }
+            total = page.total; bytes.append(page.bytes)
+        }
+    }
+}
+nonisolated struct NOResourceVersion: Equatable, Comparable, Sendable {
+    let parts: [UInt16]
+    init(_ value: String) throws {
+        let pieces = value.split(separator:".",omittingEmptySubsequences:false)
+        guard pieces.count == 3 else { throw NOOTAError.invalid }
+        let values = try pieces.map { piece -> UInt16 in
+            guard !piece.isEmpty,piece.utf8.allSatisfy({(48...57).contains($0)}),
+                  piece.count <= 5,(piece.count == 1 || piece.first != "0"),let number = UInt16(piece) else { throw NOOTAError.invalid }
+            return number
+        }
+        guard values != [65535,65535,65535] else { throw NOOTAError.invalid }
+        parts = values
+    }
+    static func < (lhs: Self,rhs: Self) -> Bool { lhs.parts.lexicographicallyPrecedes(rhs.parts) }
+}
+nonisolated struct NOResourceEntry: Decodable, Sendable {
+    let id: String
+    let key: String
+    let active: String?
+    let versions: [String]
+    func keyBytes() throws -> Data {
+        let b = Array(key.utf8)
+        guard b.count == 16,b.allSatisfy({(48...57).contains($0)||(97...102).contains($0)}) else { throw NOOTAError.invalid }
+        return Data(stride(from:0,to:16,by:2).map { i in
+            func nibble(_ c: UInt8)->UInt8 { c <= 57 ? c-48 : c-87 }
+            return nibble(b[i])*16+nibble(b[i+1])
+        })
+    }
+    func validate() throws {
+        guard NOSceneSchema.id(id),(1...4).contains(versions.count),Set(versions).count == versions.count,
+              active.map({versions.contains($0)}) ?? true else { throw NOOTAError.invalid }
+        _ = try keyBytes()
+        for version in versions { _ = try NOResourceVersion(version) }
+    }
+}
+nonisolated struct NOResourceCatalog: Decodable, Sendable {
+    let revision: UInt64
+    let species: [NOResourceEntry]
+    let scenes: [NOResourceEntry]?
+    func validate() throws {
+        let groups = [species,scenes ?? []]
+        for group in groups {
+            guard group.count <= 64,Set(group.map(\.id)).count == group.count else { throw NOOTAError.invalid }
+            for entry in group { try entry.validate() }
+        }
+        let keys = groups.flatMap{$0.map(\.key)}
+        guard Set(keys).count == keys.count else { throw NOOTAError.invalid }
+    }
+}
+nonisolated enum NOSoftwareV1 {
+    static let service = "8d7e0050" + NOProtocolV1.suffix
+    static let control = "8d7e0051" + NOProtocolV1.suffix
+    static let status = "8d7e0052" + NOProtocolV1.suffix
+    static let check = Data([1,1])
+    static let install = Data([1,2])
+    enum Phase: UInt8, Sendable {
+        case idle, checking, available, queued, installing, trial, installed, failed, rolledBack, upToDate
+        var restarting: Bool { [.queued,.installing,.trial].contains(self) }
+    }
+    enum ErrorCode: UInt8, Sendable { case none, check, activation, rollback, interrupted }
+    struct Status: Sendable, Equatable {
+        let phase: Phase
+        let error: ErrorCode
+        let current: UInt32
+        let candidate: UInt32
+        let highest: UInt32
+        var canInstall: Bool { phase == .available && candidate > max(current,highest) && error == .none }
+    }
+    static func decode(_ raw: Data) throws -> Status {
+        let b = Array(raw)
+        guard b.count == 16,b[0] == 1,b[3] == 0,let phase = Phase(rawValue:b[1]),
+              let error = ErrorCode(rawValue:b[2]) else { throw NOOTAError.invalid }
+        let value = Status(phase:phase,error:error,current:NOTransactionV1.read32(b,4),
+                           candidate:NOTransactionV1.read32(b,8),highest:NOTransactionV1.read32(b,12))
+        if phase == .available && !value.canInstall { throw NOOTAError.invalid }
+        return value
+    }
+    struct Pending: Codable, Equatable, Sendable {
+        let deviceID: UUID
+        let oldBuild: UInt32
+        let targetBuild: UInt32
+        var deadline: Date
+        func outcome(_ status: Status) -> Outcome {
+            if status.phase == .installed,status.current == targetBuild,status.highest >= targetBuild,status.error == .none { return .installed }
+            if status.phase == .rolledBack,status.current == oldBuild,status.candidate == targetBuild,status.error == .rollback { return .rolledBack }
+            if status.phase == .failed,status.current == oldBuild { return .failed }
+            if status.phase.restarting { return .waiting }
+            return .uncertain
+        }
+    }
+    enum Outcome: String, Sendable { case installed, rolledBack, failed, waiting, uncertain }
+}

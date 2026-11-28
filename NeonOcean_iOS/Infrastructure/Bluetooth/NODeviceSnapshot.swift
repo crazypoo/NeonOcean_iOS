@@ -37,6 +37,26 @@ nonisolated struct NODeviceSnapshot: Sendable {
     var feedingReserved = false
     var lifeBusy = false
     var connectionGeneration: UUID?
+    var resourceProgress: NOResourceV1.Ack?
+    var softwareStatus: NOSoftwareV1.Status?
+    var softwarePending: NOSoftwareV1.Pending?
+    var softwareIntentFault = false
+    var softwareMessage: String?
+    var softwareAuthorized: Bool {
+        phase == .ready && details?.capabilities.contains([.binding,.software]) == true &&
+        details?.authorization?.role == .owner && details?.stableID != nil && details?.transport == .readStatus
+    }
+    var resourceAuthorized: Bool {
+        guard phase == .ready,let details,details.capabilities.contains(.ota) else { return false }
+        if details.capabilities.contains(.binding) { return details.authorization?.role == .owner }
+        return details.authorization == nil && details.transport == .notification
+    }
+    var canQueryResource: Bool {
+        active && resourceAuthorized && softwarePending == nil && !softwareIntentFault && !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
+    }
+    var canQuerySoftware: Bool {
+        active && softwareAuthorized && !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
+    }
     var sceneAuthorized: Bool {
         guard phase == .ready, let details, details.capabilities.contains(.scene) else { return false }
         if details.capabilities.contains(.binding) { return details.authorization?.role == .owner }
@@ -44,14 +64,14 @@ nonisolated struct NODeviceSnapshot: Sendable {
         return details.authorization == nil && details.transport == .notification
     }
     var canQueryScene: Bool {
-        active && sceneAuthorized && !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
+        active && sceneAuthorized && softwarePending == nil && !softwareIntentFault && !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
     }
     var canQueryLife: Bool {
-        active && phase == .ready && details?.capabilities.contains(.device) == true &&
+        active && softwarePending == nil && !softwareIntentFault && phase == .ready && details?.capabilities.contains(.device) == true &&
         !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
     }
     var canFeed: Bool {
-        active && phase == .ready && details?.capabilities.contains(.feeding) == true &&
+        active && softwarePending == nil && !softwareIntentFault && phase == .ready && details?.capabilities.contains(.feeding) == true &&
         !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
     }
     var bindingInfo: NOBindingV1.Info?

@@ -10,7 +10,7 @@ enum NODevicePresentation {
 
     static func capabilityNames(_ capabilities: NOProtocolV1.Capabilities) -> String {
         let names: [(NOProtocolV1.Capabilities, String)] = [
-            (.binding, "binding.capability"), (.feeding, "ble.cap.feeding"), (.ota, "ble.cap.ota"), (.scene, "ble.cap.scene"), (.device, "ble.cap.device")
+            (.binding, "binding.capability"), (.feeding, "ble.cap.feeding"), (.ota, "ble.cap.ota"), (.scene, "ble.cap.scene"), (.device, "ble.cap.device"), (.software, "software.title")
         ]
         return names.filter { capabilities.contains($0.0) }.map { NOL10n.text($0.1) }.joined(separator: " · ")
     }

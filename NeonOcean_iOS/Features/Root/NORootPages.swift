@@ -19,6 +19,16 @@ final class NOSettingsViewController: NODeviceAwareViewController {
         heading(NOL10n.text("tab.settings"))
         addDeviceStatus()
         add(NOComponents.card([
+            NOComponents.row(title:NOL10n.text("ota.title"),detail:NOL10n.text("ota.settingsHint"),symbol:"shippingbox") { [weak self] in
+                guard let self else { return }
+                self.navigationController?.pushViewController(NOResourceOTAViewController(deviceSession:self.deviceSession),animated:true)
+            },
+            NOComponents.row(title:NOL10n.text("software.title"),detail:NOL10n.text("software.settingsHint"),symbol:"arrow.triangle.2.circlepath") { [weak self] in
+                guard let self else { return }
+                self.navigationController?.pushViewController(NOSoftwareOTAViewController(deviceSession:self.deviceSession),animated:true)
+            }
+        ]))
+        add(NOComponents.card([
             NOComponents.row(title: NOL10n.text("settings.diagnostics"), detail: NOL10n.text("settings.diagnostics.detail"), symbol: "waveform.path.ecg", action: openDiagnostics),
             NOComponents.row(title: NOL10n.text("settings.language"), detail: NOL10n.text("settings.language.detail"), symbol: "globe") {
                 guard let url = URL(string: UIApplication.openSettingsURLString) else { return }

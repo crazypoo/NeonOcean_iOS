@@ -30,6 +30,10 @@ final class NODeviceSession {
     private var reconnectTask: Task<Void, Never>?
     private var reconnectID: UUID?
     private var reconnectBudget = 3
+    private var softwareMonitor: Task<Void,Never>?
+    private var softwareMonitorID: UUID?
+    private var softwareRecoveryEnabled = true
+    private var softwareReconnectAttempts = 0
     private let autoKey = "neonocean.ble.autoReconnect.v1"
     private var observers: [UUID: AsyncStream<NODeviceSnapshot>.Continuation] = [:]
     private var recordMutation = 0
@@ -37,6 +41,15 @@ final class NODeviceSession {
 
     init() {
         snapshot.autoReconnect = UserDefaults.standard.bool(forKey: autoKey)
+        do {
+            if let pending = try NOSoftwareIntentStore.load() {
+                snapshot.softwarePending = pending
+                snapshot.softwareMessage = "software.pending"
+            }
+        } catch {
+            snapshot.softwareIntentFault = true
+            snapshot.softwareMessage = "ota.storage"
+        }
         let storage = storage, key = recordKey
         Task { [weak self] in
             do {
@@ -62,6 +75,7 @@ final class NODeviceSession {
         dashboardTask?.cancel()
         authorizationTask?.cancel()
         reconnectTask?.cancel()
+        softwareMonitor?.cancel()
         for continuation in observers.values { continuation.finish() }
         if let link { Task { await link.disconnect() } }
     }
@@ -99,6 +113,11 @@ final class NODeviceSession {
             snapshot.feedingReserved = false
             lifeID = nil
             snapshot.lifeBusy = false
+            snapshot.resourceProgress = nil
+            snapshot.softwareStatus = nil
+            softwareMonitorID = nil
+            softwareMonitor?.cancel()
+            softwareMonitor = nil
             snapshot.connectionGeneration = nil
             snapshot.details = nil
             transactionLane?.invalidate()
@@ -123,6 +142,7 @@ final class NODeviceSession {
         snapshot.active = true
         if wasInactive { reconnectBudget = 3 }
         publish()
+        if snapshot.phase == .ready { startSoftwareMonitor() }
         scheduleReconnect()
     }
 
@@ -222,6 +242,7 @@ final class NODeviceSession {
     }
 
     func connect(to identifier: String) {
+        guard snapshot.softwarePending == nil || snapshot.remembered?.identifier.uuidString == identifier else { return }
         guard let item = snapshot.devices.first(where: { $0.identifier == identifier }),
               let uuid = UUID(uuidString: item.identifier) else { return }
         let name = item.name.flatMap { $0.isEmpty ? nil : $0 } ?? "NeonOcean"
@@ -232,7 +253,7 @@ final class NODeviceSession {
     }
 
     func reconnect() {
-        guard let record = snapshot.remembered else { return }
+        guard let record = snapshot.remembered, snapshot.softwarePending == nil || snapshot.softwarePending?.deviceID == record.stableID else { return }
         cancelReconnect()
         reconnectBudget = 3
         beginConnect(record, allowClaim: false, automatic: false)
@@ -311,7 +332,7 @@ final class NODeviceSession {
             try check(id)
             let advertised = try NOProtocolV1.decodeInfo(bytes)
             guard advertised.contains(.binding) == binding else { throw NOBindingV1.Failure.invalidFrame }
-            let capabilities = authorization.map { NOBindingV1.effective(advertised, role: $0.role) } ?? advertised
+            let capabilities = authorization.map { NOBindingV1.effective(advertised, role: $0.role) } ?? advertised.subtracting(.software)
             let transport: NOAckTransport = binding ? .readStatus : .notification
             let responseLength = try await connection.maximumWriteValueLength(withResponse: true)
             let streamLength = try await connection.maximumWriteValueLength(withResponse: false)
@@ -355,7 +376,7 @@ final class NODeviceSession {
             snapshot.reconnectAttempt = 0
             phase(.ready)
             watchLink(connection, id: id)
-            refreshDashboard()
+            if snapshot.softwarePending != nil { startSoftwareMonitor() } else if !snapshot.softwareIntentFault { refreshDashboard() }
         } catch {
             if let candidate { await candidate.disconnect() }
             guard owns(id) else { return }
@@ -364,7 +385,7 @@ final class NODeviceSession {
             let key = Self.errorKey(for: error)
             finishOperation(id, error: cancelled ? nil : key)
             if automatic && !cancelled && Self.retryable(error) { scheduleReconnect() }
-            else if automatic && !cancelled { reconnectBudget = 0 }
+            else if automatic && !cancelled { reconnectBudget = 0; softwareRecoveryEnabled = false }
             if reconnectTask == nil { snapshot.reconnectAttempt = 0; publish() }
         }
     }
@@ -421,7 +442,7 @@ final class NODeviceSession {
     /// Closed Device query surface for marine life and ecology. The generation fence prevents a
     /// result from a previous aquarium from entering the current screen.
     func queryLife(_ command: NODeviceCommand, generation: UUID) async throws -> Data {
-        guard snapshot.active, snapshot.phase == .ready, linkID == generation,
+        guard snapshot.active, snapshot.softwarePending == nil, !snapshot.softwareIntentFault, snapshot.phase == .ready, linkID == generation,
               let lane = transactionLane else { throw NOLifeFailure.disconnected }
         switch command {
         case .creatures, .individual, .lineage, .status, .events, .territories, .relations: break
@@ -443,7 +464,7 @@ final class NODeviceSession {
 
     /// Scene shares the existing reservation with life, feeding and authorization.
     func queryScene(_ command: NOSceneCommand, generation: UUID) async throws -> NOTransactionReceipt {
-        guard snapshot.active, snapshot.phase == .ready, linkID == generation,
+        guard snapshot.active, snapshot.softwarePending == nil, !snapshot.softwareIntentFault, snapshot.phase == .ready, linkID == generation,
               let lane = transactionLane else { throw NOLifeFailure.disconnected }
         guard snapshot.sceneAuthorized else { throw NOSceneFailure.unsupported }
         guard lifeID == nil, feedingRun == nil, dashboardTask == nil, authorizationTask == nil else { throw NOSceneFailure.busy }
@@ -460,9 +481,160 @@ final class NODeviceSession {
         return result
     }
 
+    // MARK: - OTA, shared business reservation
+    func queryResource(_ action: NOResourceAction,generation: UUID) async throws -> NOResourceResult {
+        guard snapshot.canQueryResource,linkID == generation,let connection = link,let details = snapshot.details,
+              lifeID == nil,feedingRun == nil,dashboardTask == nil,authorizationTask == nil else { throw NOOTAError.busy }
+        if let record = action.record {
+            guard record.device == (details.stableID ?? details.identifier),
+                  record.slot == (details.authorization?.slot ?? 0),
+                  let stored = try NOResourceStore.load(),stored.id == record.id,stored.digest == record.digest,
+                  stored.device == record.device,stored.slot == record.slot else { throw NOOTAError.storage }
+            if case .upload = action, stored.installAttempted || stored.terminal { throw NOOTAError.uncertain }
+            if case .install = action {
+                var durable = stored
+                durable.installAttempted = true
+                try NOResourceStore.save(durable)
+            }
+        }
+        let token = UUID()
+        lifeID = token; snapshot.lifeBusy = true; snapshot.resourceProgress = nil; publish()
+        defer { if lifeID == token { lifeID = nil; snapshot.lifeBusy = false; publish() } }
+        let transfer = NOResourceTransfer(connection:connection,transport:details.transport,writeLength:details.responseLength) { [weak self] progress in
+            guard let self,self.lifeID == token,self.linkID == generation else { return }
+            self.snapshot.resourceProgress = progress; self.publish()
+        }
+        let result = try await transfer.run(action)
+        guard lifeID == token,linkID == generation,snapshot.active else { throw NOOTAError.uncertain }
+        if case .transfer(let ack) = result,ack.phase.terminal,let record = action.record {
+            var stored = try NOResourceStore.load() ?? record
+            guard stored.id == record.id,stored.digest == record.digest else { throw NOOTAError.storage }
+            stored.terminal = true; try NOResourceStore.save(stored)
+        }
+        return result
+    }
+
+    private func readSoftware(_ connection: PTBluetoothConnection) async throws -> NOSoftwareV1.Status {
+        try NOSoftwareV1.decode(await connection.read(service:.init(rawValue:NOSoftwareV1.service),
+            characteristic:.init(rawValue:NOSoftwareV1.status),timeout:8))
+    }
+    private func writeSoftware(_ bytes: Data,connection: PTBluetoothConnection) async throws {
+        try await connection.write(bytes,service:.init(rawValue:NOSoftwareV1.service),
+            characteristic:.init(rawValue:NOSoftwareV1.control),withResponse:true,timeout:8)
+    }
+    private func persistSoftware(_ pending: NOSoftwareV1.Pending?) throws {
+        try NOSoftwareIntentStore.save(pending)
+        snapshot.softwarePending = pending
+        snapshot.softwareIntentFault = false
+    }
+
+    /// CHECK only requests the Pi's locally configured HTTPS release. No URL, ZIP or
+    /// private key is transmitted from the phone. INSTALL is never automatically replayed.
+    func softwareCheck() async throws {
+        guard snapshot.canQuerySoftware,snapshot.softwarePending == nil, !snapshot.softwareIntentFault,let connection = link,let generation = linkID,
+              lifeID == nil,feedingRun == nil,dashboardTask == nil,authorizationTask == nil else { throw NOOTAError.busy }
+        let token = UUID(); lifeID = token; snapshot.lifeBusy = true; snapshot.softwareMessage = nil; publish()
+        defer { if lifeID == token { lifeID = nil; snapshot.lifeBusy = false; publish() } }
+        let before = try await readSoftware(connection)
+        guard lifeID == token,linkID == generation,!before.phase.restarting else { throw NOOTAError.busy }
+        if before.phase != .checking { try await writeSoftware(NOSoftwareV1.check,connection:connection) }
+        let deadline = ContinuousClock().now.advanced(by:.seconds(180))
+        repeat {
+            try Task.checkCancellation()
+            let status = try await readSoftware(connection)
+            guard lifeID == token,linkID == generation,snapshot.active else { throw NOOTAError.disconnected }
+            snapshot.softwareStatus = status; publish()
+            if status.phase != .checking { return }
+            try await Task.sleep(for:.seconds(2))
+        } while ContinuousClock().now < deadline
+    }
+
+    func softwareRefresh() async throws {
+        guard snapshot.canQuerySoftware,let connection = link,let generation = linkID,lifeID == nil,
+              feedingRun == nil,dashboardTask == nil,authorizationTask == nil else { throw NOOTAError.busy }
+        if let pending = snapshot.softwarePending, pending.deviceID != snapshot.details?.stableID { throw NOOTAError.unavailable }
+        let token = UUID(); lifeID = token; snapshot.lifeBusy = true; publish()
+        defer { if lifeID == token { lifeID = nil; snapshot.lifeBusy = false; publish() } }
+        let status = try await readSoftware(connection)
+        guard lifeID == token,linkID == generation,snapshot.active else { throw NOOTAError.disconnected }
+        try updateSoftware(status); publish()
+    }
+
+    func softwareInstall(expected: NOSoftwareV1.Status) async throws {
+        guard snapshot.canQuerySoftware,snapshot.softwarePending == nil, !snapshot.softwareIntentFault,expected.canInstall,
+              let connection = link,let generation = linkID,let stable = snapshot.details?.stableID,
+              lifeID == nil,feedingRun == nil,dashboardTask == nil,authorizationTask == nil else { throw NOOTAError.busy }
+        let token = UUID(); lifeID = token; snapshot.lifeBusy = true; publish()
+        defer {
+            if lifeID == token { lifeID = nil; snapshot.lifeBusy = false; publish() }
+            startSoftwareMonitor()
+        }
+        let actual = try await readSoftware(connection)
+        guard lifeID == token,linkID == generation,snapshot.active,actual == expected,actual.canInstall else { throw NOOTAError.invalid }
+        try persistSoftware(.init(deviceID:stable,oldBuild:actual.current,targetBuild:actual.candidate,deadline:Date.now.addingTimeInterval(300)))
+        softwareRecoveryEnabled = true; softwareReconnectAttempts = 0
+        snapshot.softwareMessage = "software.pending"; publish()
+        do { try await writeSoftware(NOSoftwareV1.install,connection:connection) }
+        catch {
+            // Even a lost write response could hide a queued restart. Keep the intent
+            // and verify actual status; no second INSTALL on reconnect.
+            if linkID == generation { snapshot.softwareMessage = "software.uncertain"; publish() }
+            throw NOOTAError.uncertain
+        }
+    }
+
+    private func updateSoftware(_ status: NOSoftwareV1.Status) throws {
+        snapshot.softwareStatus = status
+        guard let pending = snapshot.softwarePending,pending.deviceID == snapshot.details?.stableID else { return }
+        let outcome = pending.outcome(status)
+        snapshot.softwareMessage = "software.outcome." + outcome.rawValue
+        if [.installed,.rolledBack,.failed].contains(outcome) {
+            try persistSoftware(nil); softwareReconnectAttempts = 0
+        }
+    }
+
+    private func startSoftwareMonitor() {
+        guard softwareMonitor == nil,snapshot.active,snapshot.softwarePending != nil,
+              snapshot.softwareAuthorized,snapshot.softwarePending?.deviceID == snapshot.details?.stableID else { return }
+        let id = UUID(); softwareMonitorID = id
+        softwareMonitor = Task { [weak self] in
+            defer { if self?.softwareMonitorID == id { self?.softwareMonitor = nil; self?.softwareMonitorID = nil } }
+            while !Task.isCancelled {
+                guard let self,self.softwareMonitorID == id,let pending = self.snapshot.softwarePending, self.snapshot.active,
+                      self.snapshot.softwareAuthorized,pending.deviceID == self.snapshot.details?.stableID,
+                      Date.now < pending.deadline else { return }
+                if self.snapshot.canQuerySoftware {
+                    do { try await self.softwareRefresh() }
+                    catch { return }
+                    if self.snapshot.softwarePending == nil { self.refreshDashboard(); return }
+                }
+                do { try await Task.sleep(for:.seconds(3)) } catch { return }
+            }
+        }
+    }
+
+    func resumeSoftwareRecovery() {
+        guard var pending = snapshot.softwarePending,pending.deviceID == snapshot.remembered?.stableID else { return }
+        pending.deadline = Date.now.addingTimeInterval(300)
+        do { try persistSoftware(pending) } catch { return }
+        softwareRecoveryEnabled = true; softwareReconnectAttempts = 0
+        snapshot.softwareMessage = "software.pending"; publish()
+        startSoftwareMonitor(); scheduleReconnect()
+    }
+
+    /// Explicitly stop monitoring only; this cannot cancel or roll back an update on Pi.
+    func stopSoftwareRecovery() {
+        guard !snapshot.lifeBusy, !snapshot.softwareIntentFault || (snapshot.softwareAuthorized && snapshot.softwareStatus != nil && snapshot.softwareStatus?.phase.restarting == false && snapshot.softwareStatus?.phase != .checking) else { return }
+        softwareMonitorID = nil; softwareMonitor?.cancel(); softwareMonitor = nil
+        softwareRecoveryEnabled = false; cancelReconnect()
+        do { try persistSoftware(nil) } catch { return }
+        snapshot.softwareMessage = "software.monitorStopped"; publish()
+        refreshDashboard()
+    }
+
     /// One shared transaction lane. Future features must extend this owner, not open a second central.
     func refreshDashboard() {
-        guard snapshot.active, snapshot.phase == .ready, feedingRun == nil, lifeID == nil, dashboardTask == nil, authorizationTask == nil,
+        guard snapshot.active, snapshot.softwarePending == nil, !snapshot.softwareIntentFault, snapshot.phase == .ready, snapshot.details?.capabilities.contains(.device) == true, feedingRun == nil, lifeID == nil, dashboardTask == nil, authorizationTask == nil,
               let lane = transactionLane, let connectionID = linkID else { return }
         let id = UUID()
         dashboardID = id
@@ -567,6 +739,7 @@ final class NODeviceSession {
     }
 
     func disconnect() {
+        softwareRecoveryEnabled = false
         setAutoReconnect(false)
         disconnectLink()
     }
@@ -596,7 +769,7 @@ final class NODeviceSession {
     }
 
     func forget() {
-        guard operation == nil, link == nil, !snapshot.phase.busy else { return }
+        guard snapshot.softwarePending == nil, !snapshot.softwareIntentFault, operation == nil, link == nil, !snapshot.phase.busy else { return }
         setAutoReconnect(false)
         let id = UUID()
         operationID = id
@@ -641,30 +814,34 @@ final class NODeviceSession {
         snapshot.reconnectAttempt = 0
     }
 
+    private var recoveringSoftware: Bool {
+        guard softwareRecoveryEnabled,let pending = snapshot.softwarePending,
+              pending.deviceID == snapshot.remembered?.stableID else { return false }
+        return Date.now < pending.deadline
+    }
+
     private func scheduleReconnect() {
-        guard snapshot.active, snapshot.autoReconnect, snapshot.canStart,
-              reconnectBudget > 0, operation == nil, reconnectTask == nil,
-              let device = snapshot.remembered, device.stableID != nil,
-              snapshot.radio != .unauthorized, snapshot.radio != .unsupported,
-              snapshot.radio != .poweredOff else { return }
-        let attempt = 4 - reconnectBudget
-        let delay = [2,5,10][attempt - 1]
+        let recovering = recoveringSoftware
+        guard snapshot.active, (recovering || (snapshot.softwarePending == nil && snapshot.autoReconnect)),
+              snapshot.canStart, (recovering || reconnectBudget > 0), operation == nil,reconnectTask == nil,
+              let device = snapshot.remembered,device.stableID != nil,
+              snapshot.radio != .unauthorized,snapshot.radio != .unsupported,snapshot.radio != .poweredOff else { return }
+        let attempt = recovering ? softwareReconnectAttempts + 1 : 4-reconnectBudget
+        let delays = [2,5,10,15,20,30]
+        let delay = recovering ? delays[min(attempt-1,delays.count-1)] : [2,5,10][attempt-1]
         let token = UUID()
-        reconnectID = token
-        snapshot.reconnectAttempt = attempt
-        publish()
+        reconnectID = token; snapshot.reconnectAttempt = attempt; publish()
         reconnectTask = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
-            guard let self, self.reconnectID == token else { return }
-            self.reconnectID = nil
-            self.reconnectTask = nil
-            guard self.snapshot.active, self.snapshot.autoReconnect, self.snapshot.canStart,
-                  self.operation == nil, self.snapshot.remembered == device,
-                  self.snapshot.radio != .poweredOff, self.snapshot.radio != .unauthorized, self.snapshot.radio != .unsupported else {
+            do { try await Task.sleep(for:.seconds(delay)) } catch { return }
+            guard let self,self.reconnectID == token else { return }
+            self.reconnectID = nil; self.reconnectTask = nil
+            guard self.snapshot.active,self.snapshot.canStart,self.operation == nil,self.snapshot.remembered == device,
+                  (recovering ? self.recoveringSoftware : self.snapshot.softwarePending == nil && self.snapshot.autoReconnect),
+                  self.snapshot.radio != .poweredOff,self.snapshot.radio != .unauthorized,self.snapshot.radio != .unsupported else {
                 self.snapshot.reconnectAttempt = 0; self.publish(); return
             }
-            self.reconnectBudget -= 1
-            self.beginConnect(device, allowClaim: false, automatic: true)
+            if recovering { self.softwareReconnectAttempts += 1 } else { self.reconnectBudget -= 1 }
+            self.beginConnect(device,allowClaim:false,automatic:true)
         }
     }
 
@@ -700,7 +877,7 @@ final class NODeviceSession {
     func removeAuthorization(slot: UInt8) { manageAuthorization(.remove(slot)) }
 
     private func manageAuthorization(_ action: AuthorizationAction) {
-        guard snapshot.active, snapshot.phase == .ready, feedingRun == nil, lifeID == nil, dashboardTask == nil,
+        guard snapshot.active, snapshot.softwarePending == nil, !snapshot.softwareIntentFault, snapshot.phase == .ready, feedingRun == nil, lifeID == nil, dashboardTask == nil,
               authorizationTask == nil, let connection = link, let generation = linkID,
               let auth = snapshot.details?.authorization else { return }
         switch action {

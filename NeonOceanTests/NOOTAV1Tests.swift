@@ -1,0 +1,92 @@
+import Foundation
+import XCTest
+@testable import NeonOcean_iOS
+
+nonisolated final class NOOTAV1Tests: XCTestCase {
+    let id: UInt32 = 0x12345678
+    func testResourceGoldenFrames() throws {
+        XCTAssertEqual(try NOResourceV1.begin(id:id,size:100),Data([1,16,0x78,0x56,0x34,0x12,100,0,0,0]))
+        XCTAssertEqual(try NOResourceV1.fragment(id:id,offset:0,bytes:Data([1,2,3]),writeLength:20),
+                       Data([1,17,0x78,0x56,0x34,0x12,0,0,0,0,1,2,3]))
+        XCTAssertEqual(try NOResourceV1.simple(.query,id:id),Data([1,18,0x78,0x56,0x34,0x12]))
+        for (op,raw) in [(NOResourceV1.Opcode.verify,19),(.install,20),(.cancel,21)] {
+            XCTAssertEqual(try NOResourceV1.simple(op,id:id),Data([1,UInt8(raw),0x78,0x56,0x34,0x12]))
+        }
+    }
+    func testFragmentLimits() throws {
+        XCTAssertEqual(try NOResourceV1.fragmentLimit(20),10)
+        XCTAssertEqual(try NOResourceV1.fragmentLimit(512),170)
+        XCTAssertThrowsError(try NOResourceV1.fragmentLimit(10))
+        XCTAssertThrowsError(try NOResourceV1.begin(id:id,size:262145))
+        XCTAssertThrowsError(try NOResourceV1.begin(id:0,size:1))
+        XCTAssertThrowsError(try NOResourceV1.fragment(id:id,offset:262143,bytes:Data([1,2]),writeLength:20))
+    }
+    func testAckAndDurableOffset() throws {
+        let raw = Data([1,144,0x78,0x56,0x34,0x12,0,1,3,0,0,0,100,0,0,0])
+        guard case .ack(let a) = try NOResourceV1.decode(raw,id:id) else { return XCTFail("ACK") }
+        XCTAssertEqual(a.offset,3); XCTAssertEqual(a.size,100); XCTAssertEqual(a.phase,.receiving)
+        XCTAssertNoThrow(try a.checked(size:100))
+        XCTAssertThrowsError(try a.checked(size:101))
+        XCTAssertThrowsError(try NOResourceV1.decode(raw,id:1))
+        var bad = raw; bad[8] = 101
+        XCTAssertThrowsError(try NOResourceV1.decode(bad,id:id))
+        bad = raw; bad[7] = 3
+        XCTAssertThrowsError(try NOResourceV1.decode(bad,id:id))
+    }
+    func testCatalogAssembly() throws {
+        var a = NOResourceV1.CatalogAssembly(id:id)
+        let first = Data([1,145,0x78,0x56,0x34,0x12,12,0,0,0] + Array(0..<10))
+        let last = Data([1,145,0x78,0x56,0x34,0x12,12,0,10,0,10,11])
+        try a.append(NOResourceV1.decode(first,id:id))
+        XCTAssertFalse(a.complete)
+        XCTAssertThrowsError(try a.append(NOResourceV1.decode(first,id:id)))
+        try a.append(NOResourceV1.decode(last,id:id))
+        XCTAssertTrue(a.complete); XCTAssertEqual(a.bytes,Data(0..<12))
+    }
+    func testVersionAndSelection() throws {
+        let key = Data([0,1,2,3,4,5,6,7])
+        let v = try NOResourceVersion("1.2.3")
+        XCTAssertTrue(try NOResourceVersion("1.10.0") > NOResourceVersion("1.2.9"))
+        XCTAssertEqual(try NOResourceV1.selectCatalog(id:id,key:key,version:v),
+                       Data([1,24,0x78,0x56,0x34,0x12,0,1,2,3,4,5,6,7,1,0,2,0,3,0]))
+        XCTAssertEqual(try NOResourceV1.selectCatalog(id:id,key:key,version:nil).suffix(6),Data(repeating:255,count:6))
+        for bad in ["01.0.0","1.2","1.0.65536","65535.65535.65535","1.-1.0","1.0.0\n"] {
+            XCTAssertThrowsError(try NOResourceVersion(bad))
+        }
+    }
+    func testCatalogNamespacesAndBounds() throws {
+        let bytes = Data(#"{"revision":3,"species":[{"id":"custom_a","key":"0123456789abcdef","active":"1.0.0","versions":["1.0.0"]}],"scenes":[{"id":"custom_a","key":"abcdef0123456789","active":null,"versions":["2.0.0"]}]}"#.utf8)
+        let c = try JSONDecoder().decode(NOResourceCatalog.self,from:bytes)
+        try c.validate()
+        XCTAssertEqual(try c.species[0].keyBytes(),Data([1,35,69,103,137,171,205,239]))
+        XCTAssertNil(c.scenes?.first?.active)
+        let duplicate = Data(String(decoding:bytes,as:UTF8.self).replacingOccurrences(of:"abcdef0123456789",with:"0123456789abcdef").utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode(NOResourceCatalog.self,from:duplicate).validate())
+    }
+    func testSoftwareGoldenStatusAndCommands() throws {
+        XCTAssertEqual(NOSoftwareV1.check,Data([1,1])); XCTAssertEqual(NOSoftwareV1.install,Data([1,2]))
+        let bytes = Data([1,2,0,0,0,0,0,0,5,0,0,0,3,0,0,0])
+        let status = try NOSoftwareV1.decode(bytes)
+        XCTAssertEqual(status.current,0); XCTAssertEqual(status.candidate,5); XCTAssertEqual(status.highest,3)
+        XCTAssertTrue(status.canInstall)
+        var bad = bytes; bad[3] = 1
+        XCTAssertThrowsError(try NOSoftwareV1.decode(bad))
+        bad = bytes; bad[8] = 3
+        XCTAssertThrowsError(try NOSoftwareV1.decode(bad))
+    }
+    func testSoftwareRecoveryOutcomes() {
+        let pending = NOSoftwareV1.Pending(deviceID:UUID(),oldBuild:2,targetBuild:5,deadline:.now)
+        XCTAssertEqual(pending.outcome(.init(phase:.trial,error:.none,current:2,candidate:5,highest:5)),.waiting)
+        XCTAssertEqual(pending.outcome(.init(phase:.installed,error:.none,current:5,candidate:0,highest:5)),.installed)
+        XCTAssertEqual(pending.outcome(.init(phase:.installed,error:.none,current:4,candidate:0,highest:5)),.uncertain)
+        XCTAssertEqual(pending.outcome(.init(phase:.rolledBack,error:.rollback,current:2,candidate:5,highest:5)),.rolledBack)
+        XCTAssertEqual(pending.outcome(.init(phase:.failed,error:.activation,current:2,candidate:5,highest:2)),.failed)
+        XCTAssertEqual(pending.outcome(.init(phase:.available,error:.none,current:2,candidate:5,highest:2)),.uncertain)
+    }
+    func testCapabilityBit() throws {
+        let c = try NOProtocolV1.decodeInfo(Data([1,63]))
+        XCTAssertTrue(c.contains([.software,.binding,.ota]))
+        XCTAssertEqual(NOProtocolV1.Capabilities.software.rawValue,32)
+        XCTAssertEqual(NOSoftwareV1.status,"8d7e0052-6b5a-4c99-a110-4e454f4e0001")
+    }
+}
