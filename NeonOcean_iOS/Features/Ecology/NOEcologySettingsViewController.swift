@@ -6,6 +6,10 @@ final class NOEcologySettingsViewController: NODeviceAwareViewController {
     private let activity = UISegmentedControl(items:(0..<3).map { NOL10n.text("ecology.settings.activity.\($0)") })
     private let breeding = UISegmentedControl(items:(0..<3).map { NOL10n.text("ecology.settings.breeding.\($0)") })
     private let competition = UISegmentedControl(items:(0..<3).map { NOL10n.text("ecology.settings.competition.\($0)") })
+    private lazy var combatButton = NOComponents.button(NOL10n.text("combat.title"),symbol:"bolt.shield") { [weak self] in
+        guard let self else { return }
+        self.navigationController?.pushViewController(NOCombatSettingsViewController(deviceSession:self.deviceSession),animated:true)
+    }
     private let stats = NOComponents.label("",secondary:true)
     private let saved = NOComponents.label("",secondary:true)
     private let feedback = NOComponents.label("",secondary:true)
@@ -33,6 +37,7 @@ final class NOEcologySettingsViewController: NODeviceAwareViewController {
             applyButton,reloadButton,spinner,feedback,saved
         ]))
         add(NOComponents.card([NOComponents.label(NOL10n.text("ecology.settings.statistics"),style:.headline),stats]))
+        add(combatButton)
         for (key,control) in [("activity",activity),("breeding",breeding),("competition",competition)] {
             control.accessibilityLabel = NOL10n.text("ecology.settings." + key)
             control.addAction(UIAction { [weak self] _ in
@@ -75,6 +80,8 @@ final class NOEcologySettingsViewController: NODeviceAwareViewController {
     }
     private func updateControls(_ snapshot: NODeviceSnapshot) {
         let available = visible && snapshot.canQueryEcology && generation != nil && generation == snapshot.connectionGeneration && token == nil
+        combatButton.isHidden = snapshot.details?.combatSupported != true
+        combatButton.isEnabled = available && snapshot.canQueryCombat
         let editable = available && baseline != nil && baseline?.revision != UInt32.max
         for control in [activity,breeding,competition] { control.isEnabled = editable }
         reloadButton.isEnabled = available

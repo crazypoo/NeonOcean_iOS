@@ -371,7 +371,7 @@ final class NODeviceSession {
             snapshot.connectionGeneration = id
             snapshot.details = .init(identifier: device.identifier, name: device.name, capabilities: capabilities,
                                      responseLength: responseLength, streamLength: streamLength, characteristicCount: characteristics.count,
-                                     stableID: stableID, authorization: authorization, transport: transport)
+                                     stableID: stableID, authorization: authorization, transport: transport,\n                                     combatSupported: capabilities.contains(.ecology) && characteristics.contains { $0.service == NOCombatV1.service.uppercased() && $0.characteristic == NOCombatV1.characteristic.uppercased() && $0.properties & 0x0A == 0x0A })
             operation = nil
             operationID = nil
             candidate = nil
@@ -619,6 +619,74 @@ final class NODeviceSession {
             }
         } while ContinuousClock().now < deadline
         guard let lastPersisted else { throw NOEcologySettingsV1.Failure.uncertain }
+        return .persisted(lastPersisted)
+    }
+
+    // MARK: - Combat V1, owner-only shared business reservation
+    /// Read fresh state or explicitly apply one draft. The SET is never retried.
+    func queryCombat(generation: UUID, draft: NOCombatV1.Settings? = nil,
+                       baseline: NOCombatV1.Status? = nil) async throws -> NOCombatV1.Result {
+        guard (snapshot.ecologyAuthorized && snapshot.details?.combatSupported == true) else { throw NOCombatV1.Failure.unsupported }
+        guard snapshot.canQueryCombat, linkID == generation, let connection = link,
+              lifeID == nil,feedingRun == nil,dashboardTask == nil,authorizationTask == nil else {
+            throw NOCombatV1.Failure.busy
+        }
+        let token = UUID()
+        lifeID = token; snapshot.lifeBusy = true; publish()
+        defer { if lifeID == token { lifeID = nil; snapshot.lifeBusy = false; publish() } }
+
+        func check() throws {
+            try Task.checkCancellation()
+            guard snapshot.active,(snapshot.ecologyAuthorized && snapshot.details?.combatSupported == true),linkID == generation,lifeID == token else {
+                throw NOCombatV1.Failure.disconnected
+            }
+        }
+        func read() async throws -> NOCombatV1.Status {
+            try check()
+            let bytes = try await connection.read(service:.init(rawValue:NOCombatV1.service),
+                characteristic:.init(rawValue:NOCombatV1.characteristic),timeout:5)
+            try check()
+            return try NOCombatV1.decode(bytes)
+        }
+
+        let before = try await read()
+        guard let draft else { return .read(before) }
+        guard let baseline else { throw NOCombatV1.Failure.invalidFrame }
+        guard before.revision == baseline.revision,before.requested == baseline.requested else { return .conflict(before) }
+        guard draft != before.requested else { return .read(before) }
+        let frame = try NOCombatV1.encode(draft,revision:before.revision)
+        try check()
+        var lastPersisted: NOCombatV1.Status?
+        // A failed write response may hide a successful persistence. Read back
+        // on this generation if possible; never send the SET twice.
+        do {
+            try await connection.write(frame,service:.init(rawValue:NOCombatV1.service),
+                characteristic:.init(rawValue:NOCombatV1.characteristic),withResponse:true,timeout:5)
+        } catch {
+            guard let after = try? await read() else { throw NOCombatV1.Failure.uncertain }
+            let result = NOCombatV1.readBack(after,settings:draft,baseRevision:before.revision)
+            // If persisted, continue the same bounded application read-back.
+            if case .persisted(let status) = result { lastPersisted = status } else { return result }
+        }
+        let deadline = ContinuousClock().now.advanced(by:.seconds(12))
+        repeat {
+            do {
+                let after = try await read()
+                let result = NOCombatV1.readBack(after,settings:draft,baseRevision:before.revision)
+                if case .persisted(let status) = result { lastPersisted = status }
+                else { return result }
+                if ContinuousClock().now >= deadline { break }
+                try await Task.sleep(for:.seconds(1))
+            } catch {
+                // Only return a previously confirmed durable status while still on
+                // the same connection. Otherwise force an explicit refresh.
+                if let lastPersisted,linkID == generation,lifeID == token,snapshot.active, (snapshot.ecologyAuthorized && snapshot.details?.combatSupported == true) {
+                    return .persisted(lastPersisted)
+                }
+                throw NOCombatV1.Failure.uncertain
+            }
+        } while ContinuousClock().now < deadline
+        guard let lastPersisted else { throw NOCombatV1.Failure.uncertain }
         return .persisted(lastPersisted)
     }
 

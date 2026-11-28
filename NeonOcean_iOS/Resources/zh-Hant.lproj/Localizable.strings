@@ -646,3 +646,24 @@
 "ble.nav.connected" = "已連接";
 "ble.nav.connecting" = "連接中";
 "ble.nav.offline" = "未連接";
+
+"combat.title" = "捕食與攻防";
+"combat.note" = "強度影響捕食和防禦，場景規則及寵物模式保護仍然有效。";
+"combat.intensity.0" = "關閉";
+"combat.intensity.1" = "低";
+"combat.intensity.2" = "標準";
+"combat.intensity.3" = "高";
+"combat.effective" = "實際攻防狀態";
+"combat.strikes" = "攻擊次數";
+"combat.defenses" = "防禦次數";
+"combat.interventions" = "干預次數";
+"life.species.humpback_whale" = "座頭鯨";
+"life.species.pilot_whale" = "領航鯨";
+"life.species.sperm_whale" = "抹香鯨";
+"eco.event.creature.eco.strike" = "攻擊";
+"eco.event.creature.eco.defense" = "防禦";
+"eco.event.creature.eco.combat_retreat" = "戰鬥撤退";
+"life.behavior.defend" = "防禦中";
+"life.behavior.intervene" = "干預中";
+"life.behavior.combat_retreat" = "撤退中";
+"life.behavior.combat_rest" = "恢復中";

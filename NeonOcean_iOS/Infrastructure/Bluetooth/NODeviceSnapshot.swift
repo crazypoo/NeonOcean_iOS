@@ -22,6 +22,7 @@ nonisolated struct NODeviceDetails: Sendable, Equatable {
     var stableID: UUID? = nil
     var authorization: NOBindingV1.Authorization? = nil
     var transport: NOAckTransport = .notification
+    var combatSupported = false
 }
 
 nonisolated struct NODeviceSnapshot: Sendable {
@@ -50,6 +51,7 @@ nonisolated struct NODeviceSnapshot: Sendable {
         active && ecologyAuthorized && softwarePending == nil && !softwareIntentFault &&
         !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
     }
+    var canQueryCombat: Bool { canQueryEcology && details?.combatSupported == true }
     var graphicsAuthorized: Bool {
         phase == .ready && details?.capabilities.contains([.binding,.graphics]) == true &&
         details?.authorization?.role == .owner && details?.stableID != nil && details?.transport == .readStatus

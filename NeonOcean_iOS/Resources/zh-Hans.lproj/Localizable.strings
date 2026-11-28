@@ -646,3 +646,24 @@
 "ble.nav.connected" = "已连接";
 "ble.nav.connecting" = "连接中";
 "ble.nav.offline" = "未连接";
+
+"combat.title" = "捕食与攻防";
+"combat.note" = "强度影响捕食和防御，场景规则及宠物模式保护仍然有效。";
+"combat.intensity.0" = "关闭";
+"combat.intensity.1" = "低";
+"combat.intensity.2" = "标准";
+"combat.intensity.3" = "高";
+"combat.effective" = "实际攻防状态";
+"combat.strikes" = "攻击次数";
+"combat.defenses" = "防御次数";
+"combat.interventions" = "干预次数";
+"life.species.humpback_whale" = "座头鲸";
+"life.species.pilot_whale" = "领航鲸";
+"life.species.sperm_whale" = "抹香鲸";
+"eco.event.creature.eco.strike" = "攻击";
+"eco.event.creature.eco.defense" = "防御";
+"eco.event.creature.eco.combat_retreat" = "战斗撤退";
+"life.behavior.defend" = "防御中";
+"life.behavior.intervene" = "干预中";
+"life.behavior.combat_retreat" = "撤退中";
+"life.behavior.combat_rest" = "恢复中";

@@ -646,3 +646,24 @@
 "ble.nav.connected" = "Connected";
 "ble.nav.connecting" = "Connecting";
 "ble.nav.offline" = "Offline";
+
+"combat.title" = "Predation and combat";
+"combat.note" = "Intensity controls hunting and defense; scene rules and pet-mode safety still apply.";
+"combat.intensity.0" = "Off";
+"combat.intensity.1" = "Low";
+"combat.intensity.2" = "Standard";
+"combat.intensity.3" = "High";
+"combat.effective" = "Effective combat";
+"combat.strikes" = "Strikes";
+"combat.defenses" = "Defenses";
+"combat.interventions" = "Interventions";
+"life.species.humpback_whale" = "Humpback whale";
+"life.species.pilot_whale" = "Pilot whale";
+"life.species.sperm_whale" = "Sperm whale";
+"eco.event.creature.eco.strike" = "Attack";
+"eco.event.creature.eco.defense" = "Defense";
+"eco.event.creature.eco.combat_retreat" = "Combat retreat";
+"life.behavior.defend" = "Defending";
+"life.behavior.intervene" = "Intervening";
+"life.behavior.combat_retreat" = "Retreating";
+"life.behavior.combat_rest" = "Recovering";
