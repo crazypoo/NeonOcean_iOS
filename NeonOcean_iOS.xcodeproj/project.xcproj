@@ -124,6 +124,20 @@
           "build-phase": {
             "build-phase": "frameworks"
           }
+        },
+        {
+          "package": "PTools",
+          "product-name": "PToolsLogging",
+          "build-phase": {
+            "build-phase": "frameworks"
+          }
+        },
+        {
+          "package": "PTools",
+          "product-name": "PToolsStorage",
+          "build-phase": {
+            "build-phase": "frameworks"
+          }
         }
       ],
       "build-settings": {

@@ -22,3 +22,7 @@ Historical regressions: Xcode JSON package reference is PTools (repository basen
 ## Phase 00–01 update
 
 Settings > Hardware diagnostics now hosts the earlier scan/motion probe. The main root is the four-tab UI; the center action is a disconnected feeding entry, not a working feeding session. The four additional products and updated tests need host validation; historical 3/3 codec evidence applies only to the original isolated protocol tests. No new XCTest run in this revision.
+
+## Phase 02 update
+
+The app uses nine direct products. NODeviceSession is the only BLE central owner; hardware diagnostics routes to the same connection manager and independently probes phone motion. Real scan/connection/verification source added. New NODeviceContractTests are authored, not executed in Xcode. Resolve/build/test and Pi/iPhone acceptance remain pending.

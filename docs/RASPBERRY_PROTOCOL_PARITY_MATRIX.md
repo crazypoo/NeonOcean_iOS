@@ -29,3 +29,7 @@ Pinned source: [NeonOcean_Raspberry 13675a78898e75241a2044191a62f1f356bd9320](ht
 | Permission, disconnect, lifecycle, timeout, subscribe barrier and maximum write length | PTools adapter | Source probe only, actual Pi pending |
 
 No mock transport. Byte fixtures validate codec contracts independently; they do not simulate a connected peripheral. Read-only queries and wire transactions will be implemented in Phase 02/03. The Pi owns authoritative simulation and durable state. Resource OTA is signed data-only, no OS updates or executable scripts.
+
+## Phase 02 update
+
+Actual BLE scan, explicit selection, connect, encrypted Info read, V1/mandatory feeding bit, advertised GATT property checks, both negotiated write limits, mandatory status notification subscribe/cancel barrier, generation-scoped disconnect and remembered UUID are implemented in the app. Device verification is not a guarantee of Pi operator provisioning or rendering; actual iPhone/Pi acceptance remains pending. No application write, no OTA, scene or device query, no feeding operation yet. The earlier status rows are historical preflight evidence; this section supersedes source status for connection-related rows only.

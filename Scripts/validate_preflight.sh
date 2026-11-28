@@ -14,7 +14,7 @@ assert app["name"] == "NeonOcean_iOS"
 assert test["name"] == "NeonOceanTests" and test["test-host-target"] == app["name"]
 assert app["build-settings"]["SWIFT_VERSION"] == "6.0"
 assert app["build-settings"]["IPHONEOS_DEPLOYMENT_TARGET"] == "17.0"
-assert {p["product-name"] for p in app["package-product-members"]} == {"ptools", "PToolsBluetooth", "PooToolsMotion", "PToolsTheme", "PToolsConstraintLayout", "PToolsContentState", "PooToolsHud"}
+assert {p["product-name"] for p in app["package-product-members"]} == {"ptools", "PToolsBluetooth", "PooToolsMotion", "PToolsTheme", "PToolsConstraintLayout", "PToolsContentState", "PooToolsHud", "PToolsLogging", "PToolsStorage"}
 assert all(p["package"] == "PTools" for p in app["package-product-members"])
 assert "INFOPLIST_KEY_UIMainStoryboardFile" not in app["build-settings"]
 assert not (root / "NeonOcean_iOS/Base.lproj/Main.storyboard").exists()

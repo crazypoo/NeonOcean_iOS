@@ -1,7 +1,6 @@
 import UIKit
 import PToolsTheme
 import ptools
-import PToolsBluetooth
 import PooToolsMotion
 import PooToolsHud
 
@@ -10,17 +9,22 @@ import PooToolsHud
 final class NOPreflightViewController: PTBaseViewController {
     private let hardware = NOHardwareSession()
     private let statusLabel = UILabel()
-    private let bleLabel = UILabel()
     private let motionLabel = UILabel()
     private let testButton = PTBaseButton(type: .custom)
-    private let scanButton = PTBaseButton(type: .custom)
     private let motionButton = PTBaseButton(type: .custom)
     private var loadingHUD: PTProgressHUD?
     private var loadingGeneration: UUID?
-    private var scanTask: Task<Void, Never>?
     private var motionTask: Task<Void, Never>?
-    private var scanGeneration: UUID?
     private var motionGeneration: UUID?
+
+    private let deviceSession: NODeviceSession
+
+    init(deviceSession: NODeviceSession) {
+        self.deviceSession = deviceSession
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { nil }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -31,23 +35,28 @@ final class NOPreflightViewController: PTBaseViewController {
         title.font = .preferredFont(forTextStyle: .largeTitle)
         title.adjustsFontForContentSizeCategory = true
         title.textAlignment = .center
-        for label in [statusLabel, bleLabel, motionLabel] {
+        for label in [statusLabel, motionLabel] {
             label.font = .preferredFont(forTextStyle: .body)
             label.adjustsFontForContentSizeCategory = true
             label.textAlignment = .center
             label.numberOfLines = 0
         }
         statusLabel.text = "PTools SwiftPM · Ready"
-        bleLabel.text = "Bluetooth: not started"
         motionLabel.text = "Motion: not started"
         configure(testButton, title: "Test PTools loading", action: #selector(runLoading))
-        configure(scanButton, title: "Scan real aquarium (8s)", action: #selector(runScan))
+        let devices = NOComponents.button(NOL10n.text("ble.manage")) { [weak self] in
+            guard let self, self.presentedViewController == nil else { return }
+            let manager = NODeviceManagerViewController(deviceSession: self.deviceSession)
+            let nav = NONavigationController(rootViewController: manager)
+            nav.modalPresentationStyle = .fullScreen
+            self.present(nav, animated: true)
+        }
         configure(motionButton, title: "Start phone motion", action: #selector(toggleMotion))
         let close = NOComponents.button(NOL10n.text("common.close")) { [weak self] in
             self?.stopHardware()
             self?.dismiss(animated: true)
         }
-        let stack = UIStackView(arrangedSubviews: [title, statusLabel, testButton, bleLabel, scanButton, motionLabel, motionButton, close])
+        let stack = UIStackView(arrangedSubviews: [title, statusLabel, testButton, devices, motionLabel, motionButton, close])
         stack.axis = .vertical
         stack.spacing = 16
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -91,35 +100,6 @@ final class NOPreflightViewController: PTBaseViewController {
             self?.loadingHUD = nil
             self?.statusLabel.text = success ? "PTools loading test completed" : "PTools loading test cancelled or failed"
         })
-    }
-
-    @objc private func runScan() {
-        guard scanTask == nil else { return }
-        let generation = UUID()
-        scanGeneration = generation
-        bleLabel.text = "Scanning for real NeonOcean BLE devices…"
-        scanButton.isEnabled = false
-        let hardware = hardware
-        scanTask = Task { [weak self] in
-            var devices: [String: String] = [:]
-            do {
-                let results = await hardware.scan()
-                for try await device in results {
-                    guard !Task.isCancelled, self?.scanGeneration == generation else { return }
-                    devices[device.identifier] = device.name ?? device.identifier
-                    self?.bleLabel.text = devices.values.sorted().joined(separator: "\n")
-                }
-                guard !Task.isCancelled, self?.scanGeneration == generation else { return }
-                self?.bleLabel.text = devices.isEmpty ? "No aquarium found. Check Pi BLE advertisement." : devices.values.sorted().joined(separator: "\n")
-            } catch {
-                guard !Task.isCancelled, self?.scanGeneration == generation else { return }
-                self?.bleLabel.text = "Bluetooth: " + error.localizedDescription
-            }
-            guard self?.scanGeneration == generation else { return }
-            self?.scanTask = nil
-            self?.scanGeneration = nil
-            self?.scanButton.isEnabled = true
-        }
     }
 
     @objc private func toggleMotion() {
@@ -170,11 +150,6 @@ final class NOPreflightViewController: PTBaseViewController {
 
     func stopHardware() {
         stopMotion()
-        scanGeneration = nil
-        scanTask?.cancel()
-        scanTask = nil
-        scanButton.isEnabled = true
-        bleLabel.text = "Bluetooth: stopped"
         loadingGeneration = nil
         testButton.cancelLoading()
         loadingHUD?.hide(animated: false)

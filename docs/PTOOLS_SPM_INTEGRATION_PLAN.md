@@ -11,9 +11,9 @@ Pinned revision [feea06632856c93cdee8ec589d3ca5d387b70a7a](https://github.com/cr
 | PToolsTheme | PToolsTheme | Linked; semantic palette |
 | PToolsContentState | PToolsContentState | Linked; typed display states and app-themed presentation |
 | PooToolsHud | PooToolsHud | Linked; scene-local diagnostic loading HUD |
-| PToolsLogging | PToolsLogging | Phase 02; diagnostics |
+| PToolsLogging | PToolsLogging | Linked; BLE phase/error-category diagnostics |
 | PToolsModelCore | PToolsModelCore | Phase 03; typed JSON |
-| PToolsStorage | PToolsStorage | Phase 02/08; known device and OTA resume |
+| PToolsStorage | PToolsStorage | Linked; verified device record via PTUserDefaultsStorage; OTA resume later |
 | PToolsFeedback | PToolsFeedback | Phase 04; feeding haptics |
 | PToolsForm | PToolsForm | Phase 07; scene parameters |
 | PooToolsProgressBar | PooToolsProgressBar | Phase 08; transfer progress |
@@ -25,3 +25,5 @@ Remaining entries planned, not linked until actually consumed; recheck manifest 
 Use `bash Scripts/validate_preflight.sh` on a Mac; set NEONOCEAN_TEST_DESTINATION to an available simulator (see xcodebuild -showdestinations). Script checks configuration, resolves packages, verifies PTools pin, runs Debug/Release builds and hosted XCTest if destination supplied. Without destination it exits nonzero after builds to avoid false sign-off. Commit Xcode-generated Package.resolved after resolution. Run hardware probes on an iPhone with Pi advertising feeding UUID, then record results. The previous Core-only build was confirmed by user, not evidence for these new modules. No new tag or PTools repo modification in this task.
 
 Phase 01 adds four direct products (Theme, ConstraintLayout, ContentState, Hud). Re-resolve from the existing real lock; no changes to dependency revision. Validate all seven products in the same host and do not equate static manifest inspection with linking.
+
+Phase 02 directly adds PToolsLogging and PToolsStorage. No revision change; prior genuine lock retained pending Xcode resolution. Device logs contain phase/error categories, not device names, identifiers or payloads. Storage holds one local last-verified CoreBluetooth UUID/name record, not pairing credentials.

@@ -53,3 +53,7 @@ A source commit is not a hardware sign-off. Use Scripts/validate_preflight.sh on
 ## Phase 00–01 implementation evidence
 
 See [PHASE_00_01.md](PHASE_00_01.md) for the numbered source implementation checklist, remaining host/hardware verification and UI acceptance. The root now uses PTools' tab controller, real diagnostics remain available in Settings. No fake aquarium values or mock transport. The dependency revision stays unchanged until a verified reason to update it exists.
+
+## Phase 02 implementation evidence
+
+See [PHASE_02.md](PHASE_02.md) for IOS-033–060, shared real BLE session, encrypted Info verification, device UI, storage, lifecycle, and the physical acceptance gate. Phase 03 owns the application transaction lane and codecs; Phase 02 exposes a validated generation-scoped PTools connection only, and sends no application writes.

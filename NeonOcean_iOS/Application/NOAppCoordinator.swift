@@ -16,6 +16,7 @@ final class NOAppCoordinator {
         window.makeKeyAndVisible()
     }
 
+    func resumeHardware() { root?.resumeHardware() }
     func stopMotion() { root?.stopMotion() }
     func stopHardware() { root?.stopHardware() }
 }

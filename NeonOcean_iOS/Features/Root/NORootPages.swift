@@ -3,12 +3,12 @@ import PToolsTheme
 import PToolsContentState
 
 @MainActor
-final class NODashboardViewController: NOBaseViewController {
+final class NODashboardViewController: NODeviceAwareViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         setTitle(NOL10n.text("tab.dashboard"))
         heading("NeonOcean", detail: NOL10n.text("dashboard.subtitle"))
-        add(NOComponents.status(.offline))
+        addDeviceStatus()
         add(NOComponents.card([
             NOComponents.label(NOL10n.text("dashboard.device"), style: .headline),
             NOComponents.label(NOL10n.text("dashboard.unavailable"), secondary: true)
@@ -21,32 +21,32 @@ final class NODashboardViewController: NOBaseViewController {
 }
 
 @MainActor
-final class NOMarineLifeViewController: NOBaseViewController {
+final class NOMarineLifeViewController: NODeviceAwareViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         setTitle(NOL10n.text("tab.life"))
         heading(NOL10n.text("life.heading"), detail: NOL10n.text("life.subtitle"))
-        add(NOComponents.status(.offline))
+        addDeviceStatus()
     }
 }
 
 @MainActor
-final class NOScenesViewController: NOBaseViewController {
+final class NOScenesViewController: NODeviceAwareViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         setTitle(NOL10n.text("tab.scenes"))
         heading(NOL10n.text("scenes.heading"), detail: NOL10n.text("scenes.subtitle"))
-        add(NOComponents.status(.offline))
+        addDeviceStatus()
     }
 }
 
 @MainActor
-final class NOSettingsViewController: NOBaseViewController {
+final class NOSettingsViewController: NODeviceAwareViewController {
     private let openDiagnostics: @MainActor () -> Void
 
-    init(openDiagnostics: @escaping @MainActor () -> Void) {
+    init(deviceSession: NODeviceSession, openDiagnostics: @escaping @MainActor () -> Void) {
         self.openDiagnostics = openDiagnostics
-        super.init(nibName: nil, bundle: nil)
+        super.init(deviceSession: deviceSession)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -55,6 +55,7 @@ final class NOSettingsViewController: NOBaseViewController {
         super.viewDidLoad()
         setTitle(NOL10n.text("tab.settings"))
         heading(NOL10n.text("tab.settings"))
+        addDeviceStatus()
         add(NOComponents.card([
             NOComponents.row(title: NOL10n.text("settings.diagnostics"), detail: NOL10n.text("settings.diagnostics.detail"), symbol: "waveform.path.ecg", action: openDiagnostics),
             NOComponents.row(title: NOL10n.text("settings.language"), detail: NOL10n.text("settings.language.detail"), symbol: "globe") {
@@ -84,15 +85,16 @@ final class NOAboutViewController: NOBaseViewController {
 }
 
 @MainActor
-final class NOFeedingEntryViewController: NOBaseViewController {
+final class NOFeedingEntryViewController: NODeviceAwareViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         setTitle(NOL10n.text("feeding.title"))
         heading(NOL10n.text("feeding.title"), detail: NOL10n.text("feeding.subtitle"))
-        add(NOComponents.status(.offline))
+        addDeviceStatus()
         let start = NOComponents.button(NOL10n.text("feeding.start"), symbol: "fork.knife") {}
         start.isEnabled = false
         add(start)
+        add(NOComponents.label(NOL10n.text("ble.feedingPending"), secondary: true))
         add(NOComponents.button(NOL10n.text("common.close")) { [weak self] in self?.dismiss(animated: true) })
     }
 }

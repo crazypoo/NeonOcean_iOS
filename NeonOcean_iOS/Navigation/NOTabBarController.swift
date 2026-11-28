@@ -5,14 +5,15 @@ import ptools
 @MainActor
 final class NOTabBarController: PTBaseTabBarViewController {
     private var diagnostics: NOPreflightViewController?
+    let deviceSession = NODeviceSession()
 
     override func viewDidLoad() {
         super.viewDidLoad()
         adaptiveBarPresentationPolicy = .legacyClassic
         view.backgroundColor = NOTheme.color(.backgroundPrimary)
         let pages: [UIViewController] = [
-            NODashboardViewController(), NOMarineLifeViewController(),
-            NOScenesViewController(), NOSettingsViewController(openDiagnostics: { [weak self] in self?.openDiagnostics() })
+            NODashboardViewController(deviceSession: deviceSession), NOMarineLifeViewController(deviceSession: deviceSession),
+            NOScenesViewController(deviceSession: deviceSession), NOSettingsViewController(deviceSession: deviceSession, openDiagnostics: { [weak self] in self?.openDiagnostics() })
         ]
         let items = zip(NOTab.allCases, pages).map { tab, page in
             let nav = NONavigationController(rootViewController: page)
@@ -34,7 +35,7 @@ final class NOTabBarController: PTBaseTabBarViewController {
 
     private func openFeeding() {
         guard presentedViewController == nil else { return }
-        let feeding = NOFeedingEntryViewController()
+        let feeding = NOFeedingEntryViewController(deviceSession: deviceSession)
         let nav = NONavigationController(rootViewController: feeding)
         nav.modalPresentationStyle = .fullScreen
         present(nav, animated: true)
@@ -42,7 +43,7 @@ final class NOTabBarController: PTBaseTabBarViewController {
 
     private func openDiagnostics() {
         guard presentedViewController == nil else { return }
-        let diagnostics = NOPreflightViewController()
+        let diagnostics = NOPreflightViewController(deviceSession: deviceSession)
         self.diagnostics = diagnostics
         let nav = NONavigationController(rootViewController: diagnostics)
         nav.modalPresentationStyle = .fullScreen
@@ -50,5 +51,10 @@ final class NOTabBarController: PTBaseTabBarViewController {
     }
 
     func stopMotion() { diagnostics?.stopMotion() }
-    func stopHardware() { diagnostics?.stopHardware() }
+    func stopHardware() {
+        diagnostics?.stopHardware()
+        deviceSession.suspend()
+    }
+
+    func resumeHardware() { deviceSession.activate() }
 }
