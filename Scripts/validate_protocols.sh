@@ -7,10 +7,10 @@ command -v swift >/dev/null || { echo "Swift 6.2+ required." >&2; exit 1; }
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/Sources/NeonOcean_iOS" "$work/Tests/NeonOceanTests"
-for name in NOProtocolV1 NOTransactionV1 NOSceneV1 NOOTAV1 NOFeedingV1 NODeviceCommand NOLifeModels NOEcologyModels NORecoveryPolicy; do
+for name in NOProtocolV1 NOTransactionV1 NOSceneV1 NOOTAV1 NOFeedingV1 NODeviceCommand NOLifeModels NOEcologyModels NORecoveryPolicy NOGraphicsV1; do
   cp "$root/NeonOcean_iOS/Infrastructure/Protocol/$name.swift" "$work/Sources/NeonOcean_iOS/"
 done
-for name in NOProtocolV1Tests NOTransactionV1Tests NOSceneV1Tests NOOTAV1Tests NOFeedingV1Tests NOLifeCommandTests NOLifeModelTests NOEcologyTests NORecoveryPolicyTests; do
+for name in NOProtocolV1Tests NOTransactionV1Tests NOSceneV1Tests NOOTAV1Tests NOFeedingV1Tests NOLifeCommandTests NOLifeModelTests NOEcologyTests NORecoveryPolicyTests NOGraphicsV1Tests; do
   cp "$root/NeonOceanTests/$name.swift" "$work/Tests/NeonOceanTests/"
 done
 cat > "$work/Package.swift" <<'EOF'

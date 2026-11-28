@@ -11,7 +11,7 @@ enum NODevicePresentation {
 
     static func capabilityNames(_ capabilities: NOProtocolV1.Capabilities) -> String {
         let names: [(NOProtocolV1.Capabilities, String)] = [
-            (.binding, "binding.capability"), (.feeding, "ble.cap.feeding"), (.ota, "ble.cap.ota"), (.scene, "ble.cap.scene"), (.device, "ble.cap.device"), (.software, "software.title")
+            (.binding, "binding.capability"), (.feeding, "ble.cap.feeding"), (.ota, "ble.cap.ota"), (.scene, "ble.cap.scene"), (.device, "ble.cap.device"), (.software, "software.title"), (.graphics, "graphics.title")
         ]
         return names.filter { capabilities.contains($0.0) }.map { NOL10n.text($0.1) }.joined(separator: " · ")
     }
@@ -200,6 +200,14 @@ final class NODeviceManagerViewController: NOBaseViewController {
             actions.addArrangedSubview(NOComponents.card([NOComponents.label(info, secondary: true)]))
             actions.addArrangedSubview(NOComponents.label(NOL10n.text(details.transport == .readStatus ? "binding.transport.read" : "binding.transport.notify"), secondary: true))
             if let auth = details.authorization { renderAuthorization(auth, snapshot: snapshot) }
+            if snapshot.graphicsAuthorized {
+                let graphicsButton = NOComponents.button(NOL10n.text("graphics.title"),symbol:"display") { [weak self] in
+                    guard let self else { return }
+                    self.navigationController?.pushViewController(NOGraphicsViewController(deviceSession:self.deviceSession),animated:true)
+                }
+                graphicsButton.isEnabled = snapshot.canQueryGraphics
+                actions.addArrangedSubview(graphicsButton)
+            }
             actions.addArrangedSubview(NOComponents.button(NOL10n.text("ble.disconnect")) { [weak self] in self?.deviceSession.disconnect() })
             return
         }

@@ -19,6 +19,12 @@ final class NOSettingsViewController: NODeviceAwareViewController {
         heading(NOL10n.text("tab.settings"))
         addDeviceStatus()
         add(NOComponents.card([
+            NOComponents.row(title:NOL10n.text("graphics.title"),detail:NOL10n.text("graphics.settingsHint"),symbol:"display") { [weak self] in
+                guard let self else { return }
+                self.navigationController?.pushViewController(NOGraphicsViewController(deviceSession:self.deviceSession),animated:true)
+            }
+        ]))
+        add(NOComponents.card([
             NOComponents.row(title:NOL10n.text("ota.title"),detail:NOL10n.text("ota.settingsHint"),symbol:"shippingbox") { [weak self] in
                 guard let self else { return }
                 self.navigationController?.pushViewController(NOResourceOTAViewController(deviceSession:self.deviceSession),animated:true)

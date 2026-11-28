@@ -42,6 +42,14 @@ nonisolated struct NODeviceSnapshot: Sendable {
     var softwarePending: NOSoftwareV1.Pending?
     var softwareIntentFault = false
     var softwareMessage: String?
+    var graphicsAuthorized: Bool {
+        phase == .ready && details?.capabilities.contains([.binding,.graphics]) == true &&
+        details?.authorization?.role == .owner && details?.stableID != nil && details?.transport == .readStatus
+    }
+    var canQueryGraphics: Bool {
+        active && graphicsAuthorized && softwarePending == nil && !softwareIntentFault &&
+        !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
+    }
     var softwareAuthorized: Bool {
         phase == .ready && details?.capabilities.contains([.binding,.software]) == true &&
         details?.authorization?.role == .owner && details?.stableID != nil && details?.transport == .readStatus

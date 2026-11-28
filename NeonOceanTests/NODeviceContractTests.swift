@@ -97,4 +97,35 @@ nonisolated final class NODeviceContractTests: XCTestCase {
         state.active = false
         XCTAssertFalse(state.canQuerySoftware)
     }
+
+    func testGraphicsRequiresBindingAndReadStatus() throws {
+        let caps: NOProtocolV1.Capabilities = [.feeding,.binding,.graphics]
+        let requirements = NODeviceContract.requirements(for:caps)
+        let values = requirements.map { NOCharacteristicDescription(service:$0.service,characteristic:$0.characteristic,properties:$0.properties) }
+        try NODeviceContract.validate(capabilities:caps,characteristics:values,responseLength:20,streamLength:20)
+        XCTAssertThrowsError(try NODeviceContract.validate(capabilities:caps,characteristics:values.filter{$0.characteristic != NOGraphicsV1.status.uppercased()},responseLength:20,streamLength:20))
+        XCTAssertFalse(NODeviceContract.requirements(for:[.feeding,.graphics]).contains{$0.service == NOGraphicsV1.service})
+        XCTAssertFalse(NOBindingV1.effective(caps,role:.member).contains(.graphics))
+    }
+    func testGraphicsBusinessGate() {
+        var state = NODeviceSnapshot()
+        let id = UUID()
+        state.phase = .ready
+        state.details = .init(identifier:id,name:"Aquarium",capabilities:[.feeding,.binding,.graphics],responseLength:20,streamLength:20,characteristicCount:6,
+            stableID:id,authorization:.init(slot:1,role:.owner,phoneCount:1,windowOpen:false),transport:.readStatus)
+        XCTAssertTrue(state.canQueryGraphics)
+        state.lifeBusy = true; XCTAssertFalse(state.canQueryGraphics)
+        state.lifeBusy = false; state.feedingReserved = true; XCTAssertFalse(state.canQueryGraphics)
+        state.feedingReserved = false; state.dashboard.loading = true; XCTAssertFalse(state.canQueryGraphics)
+        state.dashboard.loading = false; state.authorizationBusy = true; XCTAssertFalse(state.canQueryGraphics)
+        state.authorizationBusy = false; state.softwareIntentFault = true; XCTAssertFalse(state.canQueryGraphics)
+        state.softwareIntentFault = false
+        state.softwarePending = .init(deviceID:id,oldBuild:1,targetBuild:2,deadline:.now)
+        XCTAssertFalse(state.canQueryGraphics)
+        state.softwarePending = nil; state.active = false; XCTAssertFalse(state.canQueryGraphics)
+        state.active = true; state.details?.authorization = .init(slot:2,role:.member,phoneCount:2,windowOpen:false)
+        XCTAssertFalse(state.canQueryGraphics)
+        state.details?.authorization = .init(slot:1,role:.owner,phoneCount:1,windowOpen:false)
+        state.details?.transport = .notification; XCTAssertFalse(state.canQueryGraphics)
+    }
 }

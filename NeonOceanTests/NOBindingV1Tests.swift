@@ -32,7 +32,7 @@ nonisolated final class NOBindingV1Tests: XCTestCase {
         XCTAssertEqual(NOBindingV1.open, Data([1,2]))
         XCTAssertEqual(try NOBindingV1.remove(slot: 4), Data([1,3,4]))
         XCTAssertThrowsError(try NOBindingV1.remove(slot: 0))
-        let all = try NOProtocolV1.decodeInfo(Data([1,63]))
+        let all = try NOProtocolV1.decodeInfo(Data([1,127]))
         XCTAssertEqual(NOBindingV1.effective(all, role: .owner), all)
         XCTAssertEqual(NOBindingV1.effective(all, role: .member), [.feeding,.device,.binding])
         XCTAssertEqual(NOBindingV1.effective(all, role: .none), [])

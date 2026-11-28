@@ -337,7 +337,7 @@ final class NODeviceSession {
             try check(id)
             let advertised = try NOProtocolV1.decodeInfo(bytes)
             guard advertised.contains(.binding) == binding else { throw NOBindingV1.Failure.invalidFrame }
-            let capabilities = authorization.map { NOBindingV1.effective(advertised, role: $0.role) } ?? advertised.subtracting(.software)
+            let capabilities = authorization.map { NOBindingV1.effective(advertised, role: $0.role) } ?? advertised.subtracting([.software,.graphics])
             let transport: NOAckTransport = binding ? .readStatus : .notification
             let responseLength = try await connection.maximumWriteValueLength(withResponse: true)
             let streamLength = try await connection.maximumWriteValueLength(withResponse: false)
@@ -484,6 +484,74 @@ final class NODeviceSession {
             throw NOLifeFailure.disconnected
         }
         return result
+    }
+
+    // MARK: - Graphics V1, owner-only shared business reservation
+    /// Read fresh state or explicitly apply one draft. The SET is never retried.
+    func queryGraphics(generation: UUID, draft: NOGraphicsV1.Settings? = nil,
+                       baseline: NOGraphicsV1.Status? = nil) async throws -> NOGraphicsV1.Result {
+        guard snapshot.graphicsAuthorized else { throw NOGraphicsV1.Failure.unsupported }
+        guard snapshot.canQueryGraphics, linkID == generation, let connection = link,
+              lifeID == nil,feedingRun == nil,dashboardTask == nil,authorizationTask == nil else {
+            throw NOGraphicsV1.Failure.busy
+        }
+        let token = UUID()
+        lifeID = token; snapshot.lifeBusy = true; publish()
+        defer { if lifeID == token { lifeID = nil; snapshot.lifeBusy = false; publish() } }
+
+        func check() throws {
+            try Task.checkCancellation()
+            guard snapshot.active,snapshot.graphicsAuthorized,linkID == generation,lifeID == token else {
+                throw NOGraphicsV1.Failure.disconnected
+            }
+        }
+        func read() async throws -> NOGraphicsV1.Status {
+            try check()
+            let bytes = try await connection.read(service:.init(rawValue:NOGraphicsV1.service),
+                characteristic:.init(rawValue:NOGraphicsV1.status),timeout:5)
+            try check()
+            return try NOGraphicsV1.decode(bytes)
+        }
+
+        let before = try await read()
+        guard let draft else { return .read(before) }
+        guard let baseline else { throw NOGraphicsV1.Failure.invalidFrame }
+        guard before.revision == baseline.revision,before.requested == baseline.requested else { return .conflict(before) }
+        guard draft != before.requested else { return .read(before) }
+        let frame = try NOGraphicsV1.encode(draft,revision:before.revision)
+        try check()
+        var lastPersisted: NOGraphicsV1.Status?
+        // A failed write response may hide a successful persistence. Read back
+        // on this generation if possible; never send the SET twice.
+        do {
+            try await connection.write(frame,service:.init(rawValue:NOGraphicsV1.service),
+                characteristic:.init(rawValue:NOGraphicsV1.control),withResponse:true,timeout:5)
+        } catch {
+            guard let after = try? await read() else { throw NOGraphicsV1.Failure.uncertain }
+            let result = NOGraphicsV1.readBack(after,settings:draft,baseRevision:before.revision)
+            // If persisted, continue the same bounded application read-back.
+            if case .persisted(let status) = result { lastPersisted = status } else { return result }
+        }
+        let deadline = ContinuousClock().now.advanced(by:.seconds(12))
+        repeat {
+            do {
+                let after = try await read()
+                let result = NOGraphicsV1.readBack(after,settings:draft,baseRevision:before.revision)
+                if case .persisted(let status) = result { lastPersisted = status }
+                else { return result }
+                if ContinuousClock().now >= deadline { break }
+                try await Task.sleep(for:.seconds(1))
+            } catch {
+                // Only return a previously confirmed durable status while still on
+                // the same connection. Otherwise force an explicit refresh.
+                if let lastPersisted,linkID == generation,lifeID == token,snapshot.active, snapshot.graphicsAuthorized {
+                    return .persisted(lastPersisted)
+                }
+                throw NOGraphicsV1.Failure.uncertain
+            }
+        } while ContinuousClock().now < deadline
+        guard let lastPersisted else { throw NOGraphicsV1.Failure.uncertain }
+        return .persisted(lastPersisted)
     }
 
     // MARK: - OTA, shared business reservation

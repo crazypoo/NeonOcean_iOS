@@ -65,3 +65,7 @@ See [PHASE_08.md](PHASE_08.md): separate resource OTA upload and Software OTA V1
 ## Phase 09 hardening
 
 Reference remains Raspberry 2ebe93e007e571d451c5e294a37a038399047e0f. No wire changes; hardened same-device recovery and subscribe/receipt handling, no replay. See PHASE_09.md for remaining real acceptance. No Raspberry updates or releases.
+
+## Graphics Service V1
+
+Reference Raspberry 25438de59981d50da9514cfd95e1aa3b2ccc392b. Owner-only capability 64; read requested/effective graphics and revisioned SET, no legacy, no replay. See [GRAPHICS_V1_IOS.md](GRAPHICS_V1_IOS.md). Six protocol tests passed; Apple/physical acceptance pending.
