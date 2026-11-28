@@ -98,6 +98,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
     private let descriptionLabel = NOComponents.label("", secondary: true)
     private let actions = UIStackView()
     private let results = UIStackView()
+    private var graphicsReadGeneration: UUID?
     private var observation: Task<Void, Never>?
 
     init(deviceSession: NODeviceSession) {
@@ -155,7 +156,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
         clear(results)
 
         if let expected = snapshot.softwareExpectedBuild {
-            actions.addArrangedSubview(NOComponents.label(NOL10n.text("software.waiting") + " \\(expected)", secondary: true))
+            actions.addArrangedSubview(NOComponents.label(NOL10n.text("software.waiting") + " \(expected)", secondary: true))
         }
         if snapshot.reconnectAttempt > 0 {
             actions.addArrangedSubview(NOComponents.label(NOL10n.text("binding.reconnectAttempt") + " \(snapshot.reconnectAttempt)/\(snapshot.softwareExpectedBuild == nil ? 3 : 8)", secondary: true))
@@ -185,7 +186,14 @@ final class NODeviceManagerViewController: NOBaseViewController {
             actions.addArrangedSubview(NOComponents.card([NOComponents.label(info, secondary: true)]))
             actions.addArrangedSubview(NOComponents.label(NOL10n.text(details.transport == .readStatus ? "binding.transport.read" : "binding.transport.notify"), secondary: true))
             if let auth = details.authorization { renderAuthorization(auth, snapshot: snapshot) }
-            if details.capabilities.contains(.graphics), details.authorization?.role == .owner { renderGraphics(snapshot) }
+            if details.capabilities.contains(.graphics), details.authorization?.role == .owner {
+                renderGraphics(snapshot)
+                if snapshot.canManageGraphics, snapshot.graphicsStatus == nil,
+                   let generation = snapshot.connectionGeneration, graphicsReadGeneration != generation {
+                    graphicsReadGeneration = generation
+                    deviceSession.refreshGraphics()
+                }
+            }
             if details.capabilities.contains(.software), details.authorization?.role == .owner { renderSoftware(snapshot) }
             actions.addArrangedSubview(NOComponents.button(NOL10n.text("ble.disconnect")) { [weak self] in self?.deviceSession.disconnect() })
             return
@@ -271,6 +279,9 @@ final class NODeviceManagerViewController: NOBaseViewController {
             let actualResolution = value.actualScaleEighths.map { "\(Int($0)*160) × \(Int($0)*90)" } ?? "—"
             let temperature = value.temperature.map { String(format:"%.1f°C",$0) } ?? "—"
             content.append(NOComponents.label(NOL10n.text("graphics.actual") + ": " + actualQuality + " · " + actualResolution + " · " + String(format:"%.1f FPS",value.fps) + " · " + temperature, secondary: true))
+            let atlasActual = NOL10n.text(value.actualAtlas ? "graphics.on" : "graphics.off")
+            let dynamicActual = NOL10n.text(value.actualDynamic ? "graphics.on" : "graphics.off")
+            content.append(NOComponents.label(NOL10n.text("graphics.atlas") + ": " + atlasActual + " · " + NOL10n.text("graphics.dynamic") + ": " + dynamicActual, secondary: true))
             content.append(NOComponents.label(NOL10n.text(value.applied ? "graphics.applied" : "graphics.pending"), secondary: true))
             if value.thermal > 0 { content.append(NOComponents.label(NOL10n.text("graphics.thermal"), secondary: true)) }
         }

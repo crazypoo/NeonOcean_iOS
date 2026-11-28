@@ -417,3 +417,6 @@
 "graphics.pending" = "Waiting for renderer";
 "graphics.thermal" = "Thermal protection overrides requested settings";
 "graphics.error" = "Could not confirm settings. Refresh before retrying.";
+
+"graphics.on" = "On";
+"graphics.off" = "Off";

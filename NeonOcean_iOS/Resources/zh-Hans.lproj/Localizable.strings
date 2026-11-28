@@ -417,3 +417,6 @@
 "graphics.pending" = "等待渲染器生效";
 "graphics.thermal" = "温度保护优先于设置值";
 "graphics.error" = "无法确认设置，请刷新后重试。";
+
+"graphics.on" = "开启";
+"graphics.off" = "关闭";
