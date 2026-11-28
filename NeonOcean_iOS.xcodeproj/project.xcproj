@@ -14,7 +14,9 @@
     {
       "kind": "remote",
       "repository": "https://github.com/crazypoo/PTools.git",
-      "version": { "version": "5.65.7" },
+      "version": {
+        "version": "5.69.0",
+      },
     },
   ],
   "files": [
@@ -46,13 +48,17 @@
       "id": "55C390C330BB06C9004E73F4",
       "product": "Products/NeonOcean_iOS.app",
       "product-type": "application",
-      "package-product-members": [
-        { "package": "PTools", "product-name": "ptools", "build-phase": { "build-phase": "frameworks" } },
-      ],
       "build-phases": [
         "compile-sources",
         "frameworks",
         "resources",
+      ],
+      "package-product-members": [
+        {
+          "package": "PTools",
+          "product-name": "ptools",
+          "build-phase": { "build-phase": "frameworks" },
+        },
       ],
       "build-settings": {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
