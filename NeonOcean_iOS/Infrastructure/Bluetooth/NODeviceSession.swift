@@ -16,6 +16,7 @@ final class NODeviceSession {
     private var radioTask: Task<Void, Never>?
     private var radioID: UUID?
     private var linkTask: Task<Void, Never>?
+    private var proximityTask: Task<Void, Never>?
     private var link: PTBluetoothConnection?
     private var linkID: UUID?
     private var transactionLane: NOTransactionLane?
@@ -72,6 +73,7 @@ final class NODeviceSession {
         operation?.cancel()
         radioTask?.cancel()
         linkTask?.cancel()
+        proximityTask?.cancel()
         feedingTask?.cancel()
         dashboardTask?.cancel()
         authorizationTask?.cancel()
@@ -120,6 +122,8 @@ final class NODeviceSession {
             softwareMonitorID = nil
             softwareMonitor?.cancel()
             softwareMonitor = nil
+            proximityTask?.cancel(); proximityTask = nil
+            snapshot.proximity = .init()
             snapshot.lanReadActive = false
             snapshot.connectionGeneration = nil
             snapshot.details = nil
@@ -384,7 +388,9 @@ final class NODeviceSession {
                 transactionLane = NOTransactionLane(connection: connection, writeLength: responseLength, transport: transport, lanSupported:lanSupported) { [weak self] active in
                     guard let self,self.linkID == id,self.snapshot.lanReadActive != active else { return }
                     self.snapshot.lanReadActive = active
+                    if active { self.snapshot.proximity = .init() }
                     self.publish()
+                    if active { self.startProximityMonitor() }
                 }
             }
             snapshot.reconnectAttempt = 0
@@ -420,6 +426,25 @@ final class NODeviceSession {
         }
     }
 
+    private func startProximityMonitor() {
+        guard proximityTask == nil,let connection = link,let generation = linkID else { return }
+        proximityTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self,self.linkID == generation,self.snapshot.active else { return }
+                if self.snapshot.lanReadActive {
+                    let rssi = try? await connection.readRSSI(timeout: 2)
+                    guard !Task.isCancelled,self.linkID == generation else { return }
+                    if self.snapshot.lanReadActive {
+                        self.snapshot.proximity.ingest(rssi,now:ContinuousClock().now)
+                        if !self.snapshot.proximity.isNear(now:ContinuousClock().now) { self.feedingRun?.stop() }
+                        self.publish()
+                    }
+                }
+                do { try await Task.sleep(for:.seconds(1)) } catch { return }
+            }
+        }
+    }
+
     /// Exclusive feeding reservation across the existing business/authorization lanes.
     @discardableResult
     func startFeeding(food: NOFeedingV1.Food, telemetry: NOFeedingV1.Telemetry) -> Bool {
@@ -450,7 +475,10 @@ final class NODeviceSession {
     }
 
     func updateFeedingMotion(_ telemetry: NOFeedingV1.Telemetry) { feedingRun?.updateMotion(telemetry) }
-    func feedingParticleExited(x: Int) -> Bool { feedingRun?.particleExited(x: x) ?? false }
+    func feedingParticleExited(x: Int) -> Bool {
+        guard snapshot.feedingProximityAllowed else { feedingRun?.stop(); return false }
+        return feedingRun?.particleExited(x: x) ?? false
+    }
     func stopFeeding() { feedingRun?.stop() }
 
     /// Closed Device query surface for marine life and ecology. The generation fence prevents a

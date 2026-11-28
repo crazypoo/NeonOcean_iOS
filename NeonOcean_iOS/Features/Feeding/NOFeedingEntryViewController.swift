@@ -206,7 +206,7 @@ final class NOFeedingEntryViewController: NODeviceAwareViewController {
             NOL10n.text("feeding.notAccepted") + ": \(max(0, value.observed - value.accepted))",
             NOL10n.text("feeding.pending") + ": \(max(0, value.exited - value.observed))"
         ].joined(separator: "\n")
-        errorLabel.text = (localError ?? value.errorKey).map { NOL10n.text($0) }
+        errorLabel.text = (localError ?? value.errorKey ?? (snapshot.feedingProximityAllowed ? nil : "feeding.nearRequired")).map { NOL10n.text($0) }
         errorLabel.isHidden = errorLabel.text == nil
         startButton.isEnabled = snapshot.canFeed && !arming
         selector.isEnabled = !arming && !snapshot.feedingReserved

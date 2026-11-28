@@ -216,3 +216,24 @@ extension NODeviceContractTests {
         XCTAssertThrowsError(try NOLANTicket.decode(Data(raw.dropLast())))
     }
 }
+
+
+extension NODeviceContractTests {
+    func testHybridFeedingProximityHysteresisAndExpiry() {
+        var state = NODeviceSnapshot()
+        let now = ContinuousClock().now
+        XCTAssertTrue(state.feedingProximityAllowed)
+        state.lanReadActive = true
+        XCTAssertFalse(state.feedingProximityAllowed)
+        var filter = NOFeedingProximity()
+        for i in 0..<3 { filter.ingest(-60,now:now.advanced(by:.seconds(i))) }
+        XCTAssertTrue(filter.isNear(now:now.advanced(by:.seconds(2))))
+        XCTAssertFalse(filter.isNear(now:now.advanced(by:.seconds(8))))
+        for i in 3..<8 { filter.ingest(-85,now:now.advanced(by:.seconds(i))) }
+        XCTAssertFalse(filter.isNear(now:now.advanced(by:.seconds(7))))
+        filter.ingest(nil,now:now.advanced(by:.seconds(8)))
+        XCTAssertNil(filter.rssi)
+        state.lanReadActive = false
+        XCTAssertTrue(state.feedingProximityAllowed)
+    }
+}

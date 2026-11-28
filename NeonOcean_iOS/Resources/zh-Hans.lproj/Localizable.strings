@@ -706,3 +706,5 @@
 "lan.nav.read" = "局域网读取";
 "lan.detail.read" = "最近一次读取：局域网 + 蓝牙授权。写入与投喂仍使用蓝牙。";
 "lan.detail.ble" = "数据通道：蓝牙（局域网不可用或未使用）。";
+
+"feeding.nearRequired" = "混合通信模式下，请靠近水族箱后再投喂。";

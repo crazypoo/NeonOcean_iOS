@@ -706,3 +706,5 @@
 "lan.nav.read" = "LAN read";
 "lan.detail.read" = "Last data read: local Wi-Fi + BLE authorization. Writes and feeding use Bluetooth.";
 "lan.detail.ble" = "Data route: Bluetooth (LAN unavailable or not used).";
+
+"feeding.nearRequired" = "Move closer to the aquarium to feed in hybrid mode.";

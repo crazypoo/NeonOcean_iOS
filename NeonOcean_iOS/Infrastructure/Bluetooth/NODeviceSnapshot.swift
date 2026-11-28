@@ -40,6 +40,8 @@ nonisolated struct NODeviceSnapshot: Sendable {
     var connectionGeneration: UUID?
     // Last successful read route; not a claim of independent Wi-Fi connectivity.
     var lanReadActive = false
+    var proximity = NOFeedingProximity()
+    var feedingProximityAllowed: Bool { !lanReadActive || proximity.isNear(now:ContinuousClock().now) }
     var resourceProgress: NOResourceV1.Ack?
     var softwareStatus: NOSoftwareV1.Status?
     var softwarePending: NOSoftwareV1.Pending?
@@ -108,7 +110,7 @@ nonisolated struct NODeviceSnapshot: Sendable {
         !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
     }
     var canFeed: Bool {
-        active && softwarePending == nil && !softwareIntentFault && phase == .ready && details?.capabilities.contains(.feeding) == true &&
+        feedingProximityAllowed && active && softwarePending == nil && !softwareIntentFault && phase == .ready && details?.capabilities.contains(.feeding) == true &&
         !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
     }
     var bindingInfo: NOBindingV1.Info?
@@ -125,4 +127,33 @@ nonisolated struct NODeviceSnapshot: Sendable {
 nonisolated enum NOSoftwareBlock: String, Sendable, Equatable {
     case disconnected, legacy, owner, identity, notAdvertised, inactive, wrongDevice, dashboard, authorization, feeding, busy
     var localizationKey: String { "software.block." + rawValue }
+}
+
+
+/// Hysteresis on connected RSSI, not an estimate of physical metres.
+/// Three strong samples to enter; two weak samples to exit; stale samples fail closed.
+nonisolated struct NOFeedingProximity: Sendable {
+    private(set) var rssi: Int?
+    private var samples: [Int] = []
+    private var strong = 0
+    private var weak = 0
+    private var near = false
+    private var last: ContinuousClock.Instant?
+    mutating func ingest(_ value: Int?,now: ContinuousClock.Instant) {
+        guard let value,(-127...0).contains(value) else { self = .init(); return }
+        if let last,last.duration(to:now) > .seconds(5) { self = .init() }
+        last = now; rssi = value
+        samples.append(value)
+        if samples.count > 5 { samples.removeFirst() }
+        let sorted = samples.sorted()
+        let median = sorted[sorted.count/2]
+        strong = median >= -65 ? strong + 1 : 0
+        weak = median <= -75 ? weak + 1 : 0
+        if strong >= 3 { near = true; strong = 3 }
+        if weak >= 2 { near = false; weak = 2 }
+    }
+    func isNear(now: ContinuousClock.Instant) -> Bool {
+        guard let last, last.duration(to:now) <= .seconds(5) else { return false }
+        return near
+    }
 }
