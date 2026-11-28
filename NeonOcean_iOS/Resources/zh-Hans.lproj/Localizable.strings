@@ -674,3 +674,19 @@
 "creator.dependencies" = "依赖（JSON）";
 "creator.key" = "分享公钥（PEM）";
 "creator.stage" = "生成签名资源包";
+
+"population.title" = "生物种群管理";
+"population.hint" = "直接管理实时种群。手动管理的物种不再由场景默认数量自动补充。";
+"population.catalog" = "物种目录";
+"population.capacity" = "剩余容量";
+"population.add" = "添加生物";
+"population.remove" = "移除生物";
+"population.saved" = "已保存";
+"population.error.conflict" = "种群已变化，请先刷新。";
+"population.error.capacity_or_species" = "物种不可用或容量不足。";
+"population.error.reproduction_busy" = "生物正在繁殖，请稍后再操作。";
+"population.error.not_found" = "该生物已不存在。";
+"population.error.persistence_disabled" = "世界持久化未启用。";
+"population.error.save_uncertain" = "保存状态不确定，请先刷新。";
+"population.error.engine_uncertain" = "设备响应不确定，请先刷新。";
+"population.error.invalid" = "无效请求";

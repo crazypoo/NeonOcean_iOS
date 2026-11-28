@@ -674,3 +674,19 @@
 "creator.dependencies" = "相依性（JSON）";
 "creator.key" = "分享公鑰（PEM）";
 "creator.stage" = "產生簽章資源包";
+
+"population.title" = "生物族群管理";
+"population.hint" = "直接管理即時族群。手動管理的物種不再由場景預設數量自動補充。";
+"population.catalog" = "物種目錄";
+"population.capacity" = "剩餘容量";
+"population.add" = "新增生物";
+"population.remove" = "移除生物";
+"population.saved" = "已儲存";
+"population.error.conflict" = "族群已變化，請先重新整理。";
+"population.error.capacity_or_species" = "物種不可用或容量不足。";
+"population.error.reproduction_busy" = "生物正在繁殖，請稍後再操作。";
+"population.error.not_found" = "該生物已不存在。";
+"population.error.persistence_disabled" = "世界持久化未啟用。";
+"population.error.save_uncertain" = "儲存狀態不確定，請先重新整理。";
+"population.error.engine_uncertain" = "裝置回應不確定，請先重新整理。";
+"population.error.invalid" = "無效請求";

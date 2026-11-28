@@ -18,6 +18,10 @@ final class NOEcologyViewController: NODeviceAwareViewController {
     private var freshnessTask: Task<Void,Never>?
     private lazy var refresh = NOComponents.button(NOL10n.text("life.refresh"), symbol: "arrow.clockwise") { [weak self] in self?.load() }
     private var links: [UIView] = []
+    private lazy var populationButton = NOComponents.button(NOL10n.text("population.title"),symbol:"plus.minus") { [weak self] in
+        guard let self,self.deviceSession.snapshot.sceneAuthorized else { return }
+        self.navigationController?.pushViewController(NOPopulationViewController(deviceSession:self.deviceSession),animated:true)
+    }
 
 //    deinit { freshnessTask?.cancel() }
     override func viewDidLoad() {
@@ -37,7 +41,7 @@ final class NOEcologyViewController: NODeviceAwareViewController {
             self?.open(NOSocialRecord.self)
         }
         links = [events,territories,relations]
-        add(NOComponents.card(links))
+        add(NOComponents.card(links)); add(populationButton)
         built = true
         renderDevice(deviceSession.snapshot)
     }
@@ -109,6 +113,7 @@ final class NOEcologyViewController: NODeviceAwareViewController {
     private func draw(_ snapshot: NODeviceSnapshot) {
         updateStamp()
         refresh.isEnabled = snapshot.canQueryLife && !loading
+        populationButton.isEnabled = snapshot.sceneAuthorized && snapshot.details?.authorization?.role == .owner
         let capable = snapshot.phase == .ready && snapshot.details?.capabilities.contains(.device) == true
         for (index, collection) in NOEcologyCollection.allCases.enumerated() {
             links[index].isUserInteractionEnabled = capable && !loading && (snapshot.dashboard.info?.capabilities.contains(collection.rawValue) ?? true)
@@ -155,5 +160,137 @@ final class NOEcologyViewController: NODeviceAwareViewController {
         }
         meters.append(NOComponents.label(NOL10n.text("device.simulatedScores"),secondary:true))
         body.addArrangedSubview(NOComponents.card(meters))
+    }
+}
+
+
+@MainActor
+private final class NOPopulationViewController: NODeviceAwareViewController {
+    private let body = UIStackView()
+    private let status = NOComponents.label("",secondary:true)
+    private var catalog: NOPopulationReply?
+    private var selected: String?
+    private var detail: NOPopulationReply?
+    private var generation: UUID?
+    private var token: UUID?
+    private var built = false
+    private var busy: Bool { token != nil }
+    private lazy var refreshButton = NOComponents.button(NOL10n.text("life.refresh"),symbol:"arrow.clockwise") { [weak self] in
+        guard let self else { return }
+        self.run(self.selected.map(NOPopulationCommand.list) ?? .catalog)
+    }
+    private lazy var backButton = NOComponents.button(NOL10n.text("population.catalog")) { [weak self] in
+        guard let self,!self.busy else { return }
+        self.selected = nil; self.detail = nil; self.run(.catalog)
+    }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        titleSet(NOL10n.text("population.title"))
+        heading(NOL10n.text("population.title"),detail:NOL10n.text("population.hint"))
+        addDeviceStatus(); add(status); add(refreshButton); add(backButton)
+        body.axis = .vertical; body.spacing = 12; add(body)
+        built = true; renderDevice(deviceSession.snapshot)
+        run(.catalog)
+    }
+    override func renderDevice(_ snapshot: NODeviceSnapshot) {
+        super.renderDevice(snapshot)
+        guard built else { return }
+        if generation != snapshot.connectionGeneration {
+            if busy { status.text = NOL10n.text("scene.uncertain") }
+            generation = snapshot.connectionGeneration
+            token = nil; catalog = nil; detail = nil; selected = nil
+        }
+        draw()
+    }
+    private var canRun: Bool {
+        !busy && generation != nil && deviceSession.snapshot.canQueryScene &&
+            deviceSession.snapshot.details?.authorization?.role == .owner
+    }
+    private func run(_ command: NOPopulationCommand) {
+        guard canRun,let generation else { return }
+        let id = UUID(),session = deviceSession
+        token = id; status.text = NOL10n.text("state.loading"); draw()
+        Task { [weak self] in
+            do {
+                let receipt = try await session.queryScene(.population(command),generation:generation)
+                let result = try NODeviceDecoder.decode(NOPopulationReply.self,from:receipt.bytes)
+                try result.validate(for:command)
+                guard let self,self.token == id,self.generation == generation else { return }
+                self.token = nil
+                if !result.ok {
+                    let key = "population.error." + (result.error ?? "invalid")
+                    let localized = NOL10n.text(key)
+                    self.status.text = localized == key ? NOL10n.text("scene.uncertain") : localized
+                    if command.isMutation { self.catalog = nil; self.detail = nil; self.selected = nil }
+                    self.draw(); return
+                }
+                switch command {
+                case .catalog: self.catalog = result; self.selected = nil; self.detail = nil
+                case .list(let sid): self.selected = sid; self.detail = result
+                case .add,.remove:
+                    // No automatic mutation retry. Refresh authoritative state after success.
+                    self.catalog = nil; self.detail = nil; self.selected = nil
+                    self.status.text = NOL10n.text("population.saved"); self.run(.catalog); return
+                }
+                self.status.text = ""; self.draw()
+            } catch {
+                guard let self,self.token == id,self.generation == generation else { return }
+                self.token = nil
+                if command.isMutation {
+                    self.status.text = NOL10n.text("scene.uncertain")
+                    self.catalog = nil; self.detail = nil; self.selected = nil
+                } else { self.status.text = NOL10n.text(NOScenePresentation.key(error)) }
+                self.draw()
+            }
+        }
+    }
+    private func draw() {
+        refreshButton.isEnabled = canRun
+        backButton.isHidden = selected == nil; backButton.isEnabled = canRun
+        NOLifePresentation.clear(body)
+        if let sid = selected,let detail,let revision = detail.revision {
+            body.addArrangedSubview(NOComponents.label(sid,style:.headline))
+            for individual in detail.individuals ?? [] {
+                let text = "\(individual.sex) · \(individual.stage) · \(individual.action)\n" +
+                    "\(individual.uuid.uuidString)\n" +
+                    "HP \(Int(individual.health)) · Energy \(Int(individual.energy)) · Satiety \(Int(individual.satiety)) · Stress \(Int(individual.stress))"
+                let button = NOComponents.button(NOL10n.text("population.remove"),symbol:"minus.circle") { [weak self] in
+                    self?.confirmRemoval(sid,individual:individual,revision:revision)
+                }
+                button.isEnabled = canRun
+                body.addArrangedSubview(NOComponents.card([NOComponents.label(text,secondary:true),button]))
+            }
+        } else if let catalog,let revision = catalog.revision,let capacity = catalog.capacity {
+            body.addArrangedSubview(NOComponents.label(NOL10n.text("population.capacity") + ": \(capacity)",style:.headline))
+            for item in catalog.species ?? [] {
+                let open = NOComponents.button("\(item.id) · \(item.count)") { [weak self] in self?.run(.list(item.id)) }
+                open.isEnabled = canRun
+                let add = NOComponents.button(NOL10n.text("population.add"),symbol:"plus.circle") { [weak self] in
+                    self?.askCount(item.id,capacity:capacity,revision:revision)
+                }
+                add.isEnabled = canRun && item.available && capacity > 0
+                body.addArrangedSubview(NOComponents.card([open,add]))
+            }
+        }
+    }
+    private func askCount(_ species: String,capacity: Int,revision: Int) {
+        guard canRun else { return }
+        let dialog = UIAlertController(title:NOL10n.text("population.add"),message:species,preferredStyle:.alert)
+        dialog.addTextField { field in field.text = "1"; field.keyboardType = .numberPad }
+        dialog.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+        dialog.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.default) { [weak self,weak dialog] _ in
+            guard let self,self.canRun,let count = Int(dialog?.textFields?.first?.text ?? ""), (1...min(12,capacity)).contains(count) else { return }
+            self.run(.add(species:species,count:count,revision:revision,request:UUID()))
+        })
+        present(dialog,animated:true)
+    }
+    private func confirmRemoval(_ species: String,individual: NOPopulationIndividual,revision: Int) {
+        guard canRun else { return }
+        let dialog = UIAlertController(title:NOL10n.text("population.remove"),message:individual.uuid.uuidString,preferredStyle:.alert)
+        dialog.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+        dialog.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.destructive) { [weak self] _ in
+            self?.run(.remove(species:species,uuid:individual.uuid,revision:revision,request:UUID()))
+        })
+        present(dialog,animated:true)
     }
 }

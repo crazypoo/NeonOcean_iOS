@@ -155,6 +155,7 @@ nonisolated struct NOSceneMutation: Decodable, Sendable {
 }
 nonisolated enum NOSceneCommand: Sendable {
     case list, get(String), export(String)
+    case population(NOPopulationCommand)
     case clone(source: String, newID: String, name: String, revision: UInt32)
     case patch(NOSceneConfig, revision: UInt32)
     case save(NOSceneConfig, revision: UInt32)
@@ -165,9 +166,14 @@ nonisolated enum NOSceneCommand: Sendable {
     case delete(String, revision: UInt32)
     case schedule([NOSceneScheduleEntry], revision: UInt32)
 
+    var isMutation: Bool {
+        if case .population(let command) = self { return command.isMutation }
+        return expectedRevision != nil
+    }
+
     var expectedRevision: UInt32? {
         switch self {
-        case .list,.get,.export: nil
+        case .list,.get,.export,.population: nil
         case .clone(_,_,_,let r),.patch(_,let r),.save(_,let r),.importScene(_,let r),.preview(_,let r),
              .cancelPreview(let r),.activate(_,let r),.delete(_,let r),.schedule(_,let r): r
         }
@@ -195,6 +201,7 @@ nonisolated enum NOSceneCommand: Sendable {
         if expectedRevision == UInt32.max { throw NOSceneFailure.invalid }
         let request: Request
         switch self {
+        case .population(let command): return try command.encoded()
         case .list: request = .init(op:"list")
         case .get(let id): request = .init(op:"get",id:id)
         case .export(let id): request = .init(op:"export",id:id)
@@ -259,5 +266,85 @@ nonisolated enum NOSceneReceipt {
     }
     static func checkJSON(_ json: UInt32, receipt: UInt32) throws {
         guard json == receipt else { throw NOSceneFailure.invalid }
+    }
+}
+
+
+// The Scene framing/owner policy is reused; population revision is independent of scene revision.
+nonisolated enum NOPopulationCommand: Sendable {
+    case catalog, list(String)
+    case add(species: String,count: Int,revision: Int,request: UUID)
+    case remove(species: String,uuid: UUID,revision: Int,request: UUID)
+    var isMutation: Bool {
+        switch self { case .add,.remove: true; default: false }
+    }
+    func encoded() throws -> Data {
+        struct Request: Encodable {
+            let op: String
+            var speciesId: String? = nil
+            var count: Int? = nil
+            var revision: Int? = nil
+            var request: String? = nil
+            var uuid: String? = nil
+        }
+        let value: Request
+        switch self {
+        case .catalog: value = .init(op:"population_catalog")
+        case .list(let id): value = .init(op:"population_list",speciesId:id)
+        case .add(let id,let count,let rev,let req):
+            guard (1...12).contains(count) else { throw NOSceneFailure.invalid }
+            value = .init(op:"population_add",speciesId:id,count:count,revision:rev,request:req.uuidString.lowercased())
+        case .remove(let id,let uid,let rev,let req):
+            value = .init(op:"population_remove",speciesId:id,revision:rev,request:req.uuidString.lowercased(),uuid:uid.uuidString.lowercased())
+        }
+        guard value.speciesId.map(NOSceneSchema.id) ?? true,
+              value.revision.map({(0..<2147483647).contains($0)}) ?? true else { throw NOSceneFailure.invalid }
+        return try JSONEncoder().encode(value)
+    }
+}
+nonisolated struct NOPopulationSpecies: Decodable, Sendable {
+    let id: String
+    let count: Int
+    let available: Bool
+    let managed: Bool
+}
+nonisolated struct NOPopulationIndividual: Decodable, Sendable {
+    let uuid: UUID
+    let sex: String
+    let stage: String
+    let age: Double
+    let health: Double
+    let energy: Double
+    let satiety: Double
+    let stress: Double
+    let action: String
+}
+nonisolated struct NOPopulationReply: Decodable, Sendable {
+    let ok: Bool
+    let error: String?
+    let revision: Int?
+    let capacity: Int?
+    let species: [NOPopulationSpecies]?
+    let individuals: [NOPopulationIndividual]?
+    let affected: [UUID]?
+    func validate(for command: NOPopulationCommand) throws {
+        guard ok else { return }
+        guard let revision,(0..<2147483647).contains(revision) else { throw NOSceneFailure.invalid }
+        switch command {
+        case .catalog:
+            guard let capacity,(0...100).contains(capacity),let species,species.count <= 192,
+                  Set(species.map(\.id)).count == species.count,
+                  species.allSatisfy({NOSceneSchema.id($0.id) && (0...100).contains($0.count)}),
+                  species.reduce(0,{$0+$1.count}) <= 100 else { throw NOSceneFailure.invalid }
+        case .list:
+            guard let individuals,individuals.count <= 100,Set(individuals.map(\.uuid)).count == individuals.count,
+                  individuals.allSatisfy({ $0.age.isFinite && $0.age >= 0 &&
+                      [$0.health,$0.energy,$0.satiety,$0.stress].allSatisfy({(0...100).contains($0)}) })
+            else { throw NOSceneFailure.invalid }
+        case .add(_,let n,let old,_):
+            guard revision == old+1,let affected,affected.count == n,Set(affected).count == n else { throw NOSceneFailure.uncertain }
+        case .remove(_,let id,let old,_):
+            guard revision == old+1,affected == [id] else { throw NOSceneFailure.uncertain }
+        }
     }
 }

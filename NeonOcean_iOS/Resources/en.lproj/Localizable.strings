@@ -674,3 +674,19 @@
 "creator.dependencies" = "Dependencies (JSON)";
 "creator.key" = "Share public key (PEM)";
 "creator.stage" = "Create signed package";
+
+"population.title" = "Population";
+"population.hint" = "Manage the live population. Modified species are not automatically replenished by scene defaults.";
+"population.catalog" = "Species catalog";
+"population.capacity" = "Available slots";
+"population.add" = "Add creature";
+"population.remove" = "Remove creature";
+"population.saved" = "Saved";
+"population.error.conflict" = "Population changed; refresh first.";
+"population.error.capacity_or_species" = "Species unavailable or capacity reached.";
+"population.error.reproduction_busy" = "Creature is breeding; retry later.";
+"population.error.not_found" = "Creature no longer exists.";
+"population.error.persistence_disabled" = "World persistence is disabled.";
+"population.error.save_uncertain" = "Save uncertain; refresh before retrying.";
+"population.error.engine_uncertain" = "Device response uncertain; refresh before retrying.";
+"population.error.invalid" = "Invalid request";

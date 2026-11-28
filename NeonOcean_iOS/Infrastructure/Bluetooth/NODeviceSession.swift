@@ -481,7 +481,7 @@ final class NODeviceSession {
         }
         let result = try await lane.scene(command)
         guard snapshot.active, snapshot.phase == .ready, linkID == generation, lifeID == token else {
-            if command.expectedRevision != nil { throw NOSceneFailure.uncertain }
+            if command.isMutation { throw NOSceneFailure.uncertain }
             throw NOLifeFailure.disconnected
         }
         return result
