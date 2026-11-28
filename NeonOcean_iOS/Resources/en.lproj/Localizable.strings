@@ -667,3 +667,10 @@
 "life.behavior.intervene" = "Intervening";
 "life.behavior.combat_retreat" = "Retreating";
 "life.behavior.combat_rest" = "Recovering";
+
+"creator.title" = "Create NeonPack";
+"creator.hint" = "Edit data-only JSON. Provision the exported public key on the Pi before uploading. Full schema validation takes place on the Pi.";
+"creator.version" = "Version";
+"creator.dependencies" = "Dependencies (JSON)";
+"creator.key" = "Share public key (PEM)";
+"creator.stage" = "Create signed package";

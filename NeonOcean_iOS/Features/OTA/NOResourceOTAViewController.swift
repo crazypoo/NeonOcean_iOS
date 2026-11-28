@@ -1,5 +1,7 @@
 import UIKit
 import UniformTypeIdentifiers
+import CryptoKit
+import Security
 
 /// Local staging is exact signed bytes, not decoded/extracted package content.
 /// Every mutating action has an explicit user entry point and server receipt.
@@ -19,6 +21,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
     private let message = NOComponents.label("",secondary:true)
     private let transferLabel = NOComponents.label("",secondary:true)
     private let progress = UIProgressView(progressViewStyle:.default)
+    private lazy var createButton = NOComponents.button(NOL10n.text("creator.title"),symbol:"square.and.pencil") { [weak self] in self?.createPack() }
     private lazy var importButton = NOComponents.button(NOL10n.text("ota.import"),symbol:"doc.badge.plus") { [weak self] in self?.pick() }
     private lazy var upload = NOComponents.button(NOL10n.text("ota.upload")) { [weak self] in
         guard let self,let record = self.record else { return }; self.run(.upload(record))
@@ -45,7 +48,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         super.viewDidLoad()
         titleSet(NOL10n.text("ota.title")); heading(NOL10n.text("ota.title"),detail:NOL10n.text("ota.hint"))
         addDeviceStatus(); add(message)
-        add(NOComponents.card([transferLabel,progress,importButton,upload,query,verify,install,cancel,pause,remove]))
+        add(NOComponents.card([transferLabel,progress,createButton,importButton,upload,query,verify,install,cancel,pause,remove]))
         add(refresh); body.axis = .vertical; body.spacing = 12; add(body)
         reloadRecord()
         built = true; renderDevice(deviceSession.snapshot)
@@ -82,6 +85,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
             } else { progress.progress = 0; text += "\n" + NOL10n.text("ota.queryHint") }
             transferLabel.text = text
         } else { transferLabel.text = NOL10n.text("ota.noArchive"); progress.progress = 0 }
+        createButton.isEnabled = active && record == nil && snapshot.details?.authorization?.role == .owner
         importButton.isEnabled = active && record == nil
         upload.isEnabled = active && own && record?.terminal == false && record?.installAttempted == false &&
             (receipt == nil || receipt?.phase == .receiving)
@@ -93,6 +97,25 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         remove.isEnabled = task == nil && !snapshot.lifeBusy && record != nil && !loadFailed
         refresh.isEnabled = active
         drawCatalog()
+    }
+    private func createPack() {
+        guard canRun,record == nil,let details = deviceSession.snapshot.details,
+              details.authorization?.role == .owner else { return }
+        let device = details.stableID ?? details.identifier
+        let slot = details.authorization?.slot ?? 0
+        let originalGeneration = generation
+        let creator = NOResourceCreatorViewController { [weak self] name,archive in
+            guard let self,self.canRun,self.record == nil,self.generation == originalGeneration,
+                  let current = self.deviceSession.snapshot.details,
+                  (current.stableID ?? current.identifier) == device,
+                  current.authorization?.slot == slot,current.authorization?.role == .owner else { throw NOOTAError.uncertain }
+            let value = try NOResourceRecord(device:device,slot:slot,name:name,archive:archive)
+            try NOResourceStore.save(value)
+            self.record = value; self.receipt = nil
+            self.message.text = NOL10n.text("ota.staged")
+            self.renderDevice(self.deviceSession.snapshot)
+        }
+        present(UINavigationController(rootViewController:creator),animated:true)
     }
     private func pick() {
         guard canRun,record == nil else { return }
@@ -192,5 +215,214 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         NOOTAPresentation.confirm(self,key:version == nil ? "ota.deactivateConfirm" : "ota.selectConfirm",destructive:version == nil) { [weak self] in
             self?.run(.select(entry,version:version))
         }
+    }
+}
+
+
+// Creator keys are distinct from binding credentials and software OTA signing keys.
+// The operator provisions only the exported public key on the Pi; no private key leaves Keychain.
+@MainActor
+private enum NOResourceCreator {
+    static func signingKey() throws -> Curve25519.Signing.PrivateKey {
+        let base: [String:Any] = [kSecClass as String:kSecClassGenericPassword,
+                                 kSecAttrService as String:"NeonOcean.ResourceCreator",
+                                 kSecAttrAccount as String:"ed25519-v1"]
+        var lookup = base
+        lookup[kSecReturnData as String] = true
+        lookup[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(lookup as CFDictionary,&item)
+        if status == errSecSuccess {
+            guard let raw = item as? Data else { throw NOOTAError.storage }
+            return try Curve25519.Signing.PrivateKey(rawRepresentation:raw)
+        }
+        guard status == errSecItemNotFound else { throw NOOTAError.storage }
+        let key = Curve25519.Signing.PrivateKey()
+        var add = base
+        add[kSecValueData as String] = key.rawRepresentation
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        guard SecItemAdd(add as CFDictionary,nil) == errSecSuccess else { throw NOOTAError.storage }
+        return key
+    }
+
+    static func publicPEM() throws -> String {
+        let key = try signingKey()
+        var der = Data([0x30,0x2a,0x30,0x05,0x06,0x03,0x2b,0x65,0x70,0x03,0x21,0x00])
+        der.append(key.publicKey.rawRepresentation)
+        return "-----BEGIN PUBLIC KEY-----\n" + der.base64EncodedString() + "\n-----END PUBLIC KEY-----\n"
+    }
+
+    static func build(payload: String,scene: Bool,version: String,dependencies: String) throws -> (String,Data) {
+        let raw = Data(payload.utf8)
+        guard raw.count <= 16*1024,
+              let object = try JSONSerialization.jsonObject(with:raw) as? [String:Any],
+              let id = object["id"] as? String,
+              id.range(of:"^[a-z][a-z0-9_]{0,47}$",options:.regularExpression) != nil,
+              validVersion(version),
+              dependencies.utf8.count <= 16*1024,
+              let deps = try JSONSerialization.jsonObject(with:Data(dependencies.utf8)) as? [String:String],
+              deps.count <= 16,
+              deps.allSatisfy({ $0.key != id && $0.key.range(of:"^[a-z][a-z0-9_]{0,47}$",options:.regularExpression) != nil && validVersion($0.value) })
+        else { throw NOOTAError.invalid }
+        let fields: Set<String> = scene ? ["schemaVersion","id","name","visual","environment","rules","population","decorations"] :
+            ["id","shape","color","scale","speed","food","count","school","min_y","max_y"]
+        guard Set(object.keys) == fields else { throw NOOTAError.invalid }
+        let payloadName = scene ? "scene.json" : "creature.json"
+        let body = try JSONSerialization.data(withJSONObject:object,options:[.sortedKeys])
+        let digest = SHA256.hash(data:body).map { String(format:"%02x",$0) }.joined()
+        let manifest: [String:Any] = ["schemaVersion":1,"packageType":scene ? "scene" : "creature",
+            "speciesId":id,"packageVersion":version,"minEngineVersion":scene ? "1.2.0" : "1.1.0",
+            "dependencies":deps,"files":[payloadName:digest]]
+        let manifestBytes = try JSONSerialization.data(withJSONObject:manifest,options:[.sortedKeys])
+        let signature = try signingKey().signature(for:manifestBytes)
+        let archive = try zip([("manifest.json",manifestBytes),(payloadName,body),("signature.bin",signature)])
+        return ("\(id)-\(version).neonpack",archive)
+    }
+
+    private static func validVersion(_ text: String) -> Bool {
+        let parts = text.split(separator:".",omittingEmptySubsequences:false)
+        return parts.count == 3 && parts.allSatisfy {
+            $0.range(of:"^(0|[1-9][0-9]{0,4})$",options:.regularExpression) != nil && (Int($0) ?? 65536) <= 65535
+        } && text != "65535.65535.65535"
+    }
+
+    // Three bounded, stored ZIP entries. No external library or compression needed.
+    private static func zip(_ entries: [(String,Data)]) throws -> Data {
+        var archive = Data(), directory = Data()
+        for (name,bytes) in entries {
+            let n = Data(name.utf8)
+            guard !bytes.isEmpty,bytes.count <= 16*1024,n.count <= 64 else { throw NOOTAError.invalid }
+            let checksum = crc32(bytes), size = UInt32(bytes.count), offset = UInt32(archive.count)
+            put32(0x04034b50,&archive); put16(20,&archive)
+            put16(0,&archive); put16(0,&archive); put16(0,&archive); put16(0x21,&archive)
+            put32(checksum,&archive); put32(size,&archive); put32(size,&archive)
+            put16(UInt16(n.count),&archive); put16(0,&archive); archive.append(n); archive.append(bytes)
+            put32(0x02014b50,&directory); put16(20,&directory); put16(20,&directory)
+            put16(0,&directory); put16(0,&directory); put16(0,&directory); put16(0x21,&directory)
+            put32(checksum,&directory); put32(size,&directory); put32(size,&directory)
+            put16(UInt16(n.count),&directory); put16(0,&directory); put16(0,&directory)
+            put16(0,&directory); put16(0,&directory); put32(0,&directory); put32(offset,&directory)
+            directory.append(n)
+        }
+        let start = UInt32(archive.count)
+        archive.append(directory)
+        put32(0x06054b50,&archive); put16(0,&archive); put16(0,&archive)
+        put16(UInt16(entries.count),&archive); put16(UInt16(entries.count),&archive)
+        put32(UInt32(directory.count),&archive); put32(start,&archive); put16(0,&archive)
+        guard archive.count <= NOResourceV1.maxArchive else { throw NOOTAError.invalid }
+        return archive
+    }
+    private static func put16(_ n: UInt16,_ d: inout Data) {
+        d.append(UInt8(truncatingIfNeeded:n)); d.append(UInt8(truncatingIfNeeded:n >> 8))
+    }
+    private static func put32(_ n: UInt32,_ d: inout Data) {
+        put16(UInt16(truncatingIfNeeded:n),&d); put16(UInt16(truncatingIfNeeded:n >> 16),&d)
+    }
+    private static func crc32(_ data: Data) -> UInt32 {
+        var crc: UInt32 = 0xffffffff
+        for byte in data {
+            crc ^= UInt32(byte)
+            for _ in 0..<8 { crc = (crc >> 1) ^ ((crc & 1) == 1 ? 0xedb88320 : 0) }
+        }
+        return crc ^ 0xffffffff
+    }
+}
+
+@MainActor
+private final class NOResourceCreatorViewController: UIViewController {
+    private let stage: @MainActor (String,Data) throws -> Void
+    private let kind = UISegmentedControl(items:[NOL10n.text("ota.creature"),NOL10n.text("ota.scene")])
+    private let payload = UITextView()
+    private let version = UITextField()
+    private let dependencies = UITextField()
+    private let message = NOComponents.label("",secondary:true)
+    init(stage: @escaping @MainActor (String,Data) throws -> Void) {
+        self.stage = stage
+        super.init(nibName:nil,bundle:nil)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = NOL10n.text("creator.title")
+        view.backgroundColor = .systemBackground
+        navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem:.close,target:self,action:#selector(close))
+        let scroll = UIScrollView()
+        let stack = UIStackView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.axis = .vertical; stack.spacing = 12
+        view.addSubview(scroll); scroll.addSubview(stack)
+        NSLayoutConstraint.activate([
+            scroll.leadingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo:view.safeAreaLayoutGuide.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo:view.keyboardLayoutGuide.topAnchor),
+            stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:16),
+            stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-16),
+            stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:16),
+            stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-16),
+            stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-32),
+            payload.heightAnchor.constraint(equalToConstant:360)
+        ])
+        kind.selectedSegmentIndex = 0
+        kind.addTarget(self,action:#selector(changeKind),for:.valueChanged)
+        payload.font = .monospacedSystemFont(ofSize:13,weight:.regular)
+        payload.backgroundColor = .secondarySystemBackground
+        payload.autocorrectionType = .no; payload.autocapitalizationType = .none
+        payload.smartQuotesType = .no; payload.smartDashesType = .no
+        for field in [version,dependencies] {
+            field.borderStyle = .roundedRect; field.autocorrectionType = .no; field.autocapitalizationType = .none
+            field.smartQuotesType = .no; field.smartDashesType = .no
+        }
+        version.text = "1.0.0"; dependencies.text = "{}"
+        for v in [NOComponents.label(NOL10n.text("creator.hint"),secondary:true),kind,
+                  NOComponents.label(NOL10n.text("creator.version")),version,
+                  NOComponents.label(NOL10n.text("creator.dependencies")),dependencies,payload,
+                  NOComponents.button(NOL10n.text("creator.key")) { [weak self] in self?.shareKey() },
+                  NOComponents.button(NOL10n.text("creator.stage")) { [weak self] in self?.make() },message] as [UIView] {
+            stack.addArrangedSubview(v)
+        }
+        resetTemplate()
+    }
+    @objc private func close() { dismiss(animated:true) }
+    @objc private func changeKind() { resetTemplate() }
+    private func resetTemplate() {
+        if kind.selectedSegmentIndex == 1 {
+            payload.text = """
+            {
+              "schemaVersion": 1, "id": "my_scene", "name": "My Scene",
+              "visual": {"background":"#080418","glow":1.3,"brightness":1,"bubbles":12,"seaweed":2,"scale":0,"dayNight":false,"expressions":["feeding","life","territory","eco","other"]},
+              "environment": {"currentX":0,"currentY":0,"temperature":24,"salinity":35,"aeration":0.7,"light":0.25},
+              "rules": {"mode":"pet","breeding":true,"genetics":true,"predation":true,"lethal":false,"territory":true,"symbiosis":true,"environment":true},
+              "population": {"squid":4,"jellyfish":6}, "decorations":[]
+            }
+            """
+        } else {
+            payload.text = """
+            {
+              "id": "my_neon_fish", "shape": "fish", "color": "#FF85D4",
+              "scale": 0.65, "speed": 64, "food": ["flake"],
+              "count": 0, "school": true, "min_y": 130, "max_y": 520
+            }
+            """
+        }
+        dependencies.text = "{}"
+    }
+    private func shareKey() {
+        do {
+            let pem = try NOResourceCreator.publicPEM()
+            let share = UIActivityViewController(activityItems:[pem],applicationActivities:nil)
+            share.popoverPresentationController?.sourceView = view
+            share.popoverPresentationController?.sourceRect = CGRect(x:view.bounds.midX,y:view.bounds.midY,width:1,height:1)
+            present(share,animated:true)
+        } catch { message.text = NOL10n.text(NOOTAPresentation.error(error)) }
+    }
+    private func make() {
+        do {
+            let result = try NOResourceCreator.build(payload:payload.text ?? "",scene:kind.selectedSegmentIndex == 1,
+                version:version.text ?? "",dependencies:dependencies.text ?? "{}")
+            try stage(result.0,result.1)
+            dismiss(animated:true)
+        } catch { message.text = NOL10n.text(NOOTAPresentation.error(error)) }
     }
 }

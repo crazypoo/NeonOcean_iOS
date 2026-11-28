@@ -667,3 +667,10 @@
 "life.behavior.intervene" = "干预中";
 "life.behavior.combat_retreat" = "撤退中";
 "life.behavior.combat_rest" = "恢复中";
+
+"creator.title" = "创建 NeonPack";
+"creator.hint" = "编辑纯数据 JSON。上传前先在树莓派配置导出的公钥；完整 Schema 校验由树莓派执行。";
+"creator.version" = "版本";
+"creator.dependencies" = "依赖（JSON）";
+"creator.key" = "分享公钥（PEM）";
+"creator.stage" = "生成签名资源包";
