@@ -1,0 +1,38 @@
+import Foundation
+
+/// Closed read-only command set. No arbitrary JSON or mutation API.
+nonisolated enum NODeviceCommand: Sendable {
+    case info, status, diagnostics
+    case creatures(offset: Int, limit: Int)
+    case individual(uuid: String)
+    case lineage(uuid: String)
+    var rawValue: String {
+        switch self {
+        case .info: "info"
+        case .status: "status"
+        case .diagnostics: "diagnostics"
+        case .creatures: "creatures"
+        case .individual: "individual"
+        case .lineage: "lineage"
+        }
+    }
+    func encoded() throws -> Data {
+        struct Request: Encodable {
+            let op: String
+            var offset: Int? = nil
+            var limit: Int? = nil
+            var uuid: String? = nil
+        }
+        var request = Request(op: rawValue)
+        switch self {
+        case .creatures(let offset, let limit):
+            guard (0...100).contains(offset), (1...20).contains(limit) else { throw NOLifeFailure.invalid }
+            request.offset = offset; request.limit = limit
+        case .individual(let uuid), .lineage(let uuid):
+            guard NOLifeValidation.validID(uuid) else { throw NOLifeFailure.invalid }
+            request.uuid = uuid // preserve exact server key casing
+        default: break
+        }
+        return try JSONEncoder().encode(request)
+    }
+}

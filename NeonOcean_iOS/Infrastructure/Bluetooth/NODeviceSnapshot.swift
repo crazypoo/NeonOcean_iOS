@@ -35,9 +35,15 @@ nonisolated struct NODeviceSnapshot: Sendable {
     var dashboard = NODashboardSnapshot()
     var feeding = NOFeedingSnapshot()
     var feedingReserved = false
+    var lifeBusy = false
+    var connectionGeneration: UUID?
+    var canQueryLife: Bool {
+        active && phase == .ready && details?.capabilities.contains(.device) == true &&
+        !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
+    }
     var canFeed: Bool {
         active && phase == .ready && details?.capabilities.contains(.feeding) == true &&
-        !dashboard.loading && !authorizationBusy && !feedingReserved
+        !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
     }
     var bindingInfo: NOBindingV1.Info?
     var members: [NOBindingV1.Slot] = []

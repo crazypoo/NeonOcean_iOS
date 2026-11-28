@@ -1,14 +1,6 @@
 import Foundation
 import PToolsModelCore
 
-/// Closed read-only command set. No arbitrary JSON or mutation API.
-nonisolated enum NODeviceCommand: String, Sendable {
-    case info, status, diagnostics
-    func encoded() throws -> Data {
-        try JSONEncoder().encode(["op": rawValue])
-    }
-}
-
 nonisolated struct NODeviceInfo: Decodable, Sendable {
     let device: String
     let protocolVersion: Int

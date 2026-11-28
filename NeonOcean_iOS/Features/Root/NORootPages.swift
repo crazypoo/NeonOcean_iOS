@@ -3,16 +3,6 @@ import PToolsTheme
 import PToolsContentState
 
 @MainActor
-final class NOMarineLifeViewController: NODeviceAwareViewController {
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        setTitle(NOL10n.text("tab.life"))
-        heading(NOL10n.text("life.heading"), detail: NOL10n.text("life.subtitle"))
-        addDeviceStatus()
-    }
-}
-
-@MainActor
 final class NOScenesViewController: NODeviceAwareViewController {
     override func viewDidLoad() {
         super.viewDidLoad()

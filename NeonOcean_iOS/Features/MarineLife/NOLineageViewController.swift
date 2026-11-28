@@ -1,0 +1,123 @@
+import UIKit
+
+/// A bounded, navigable family tree. Each root contains the server's actual
+/// direct edges from one snapshot. Relative records are fetched on selection;
+/// no joining data from different snapshots into a single graph.
+@MainActor
+final class NOLineageViewController: NODeviceAwareViewController {
+    private let generation: UUID
+    private let uuid: String
+    private let path: [String]
+    private var record: NOLineageRecord?
+    private var stamp: NOLifeStamp?
+    private var available: Bool?
+    private var errorKey: String?
+    private var loading = false
+    private var attempted = false
+    private var built = false
+    private var childOffset = 0
+    private let body = UIStackView()
+    private lazy var refresh = NOComponents.button(NOL10n.text("life.refresh")) { [weak self] in self?.load() }
+
+    init(deviceSession: NODeviceSession, generation: UUID, uuid: String, path: [String]) {
+        self.generation = generation; self.uuid = uuid; self.path = path
+        super.init(deviceSession: deviceSession)
+    }
+    required init?(coder: NSCoder) { nil }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        setTitle(NOL10n.text("life.lineage"))
+        heading(NOL10n.text("life.lineage"), detail: NOL10n.text("life.treeHint"))
+        add(refresh); body.axis = .vertical; body.spacing = 12; add(body)
+        built = true; renderDevice(deviceSession.snapshot)
+    }
+    override func renderDevice(_ snapshot: NODeviceSnapshot) {
+        super.renderDevice(snapshot)
+        guard built else { return }
+        let valid = generation == snapshot.connectionGeneration
+        if !valid { record = nil; stamp = nil; available = nil }
+        refresh.isEnabled = valid && snapshot.canQueryLife && !loading
+        if valid && snapshot.canQueryLife && !attempted { load(); return }
+        draw(valid: valid)
+    }
+    private func load() {
+        guard !loading, deviceSession.snapshot.canQueryLife, generation == deviceSession.snapshot.connectionGeneration else { return }
+        attempted = true; loading = true; errorKey = nil; record = nil; stamp = nil; available = nil; childOffset = 0
+        renderDevice(deviceSession.snapshot)
+        let session = deviceSession, generation = generation, uuid = uuid
+        Task { [weak self] in
+            do {
+                let raw = try await session.queryLife(.lineage(uuid: uuid), generation: generation)
+                let envelope = try NODeviceDecoder.decode(NOLifeRecordEnvelope<NOLineageRecord>.self, from: raw)
+                let stamp = try envelope.stamp()
+                if envelope.available { try envelope.record?.validate(id: uuid) }
+                guard let self, session.snapshot.connectionGeneration == generation else { return }
+                self.record = envelope.available ? envelope.record : nil
+                self.stamp = stamp; self.available = envelope.available
+            } catch {
+                guard let self, session.snapshot.connectionGeneration == generation else { return }
+                self.errorKey = NOLifePresentation.error(error)
+            }
+            guard let self, session.snapshot.connectionGeneration == generation else { return }
+            self.loading = false; self.renderDevice(session.snapshot)
+        }
+    }
+    private func relative(_ id: String) -> UIView {
+        let visited = (path + [uuid]).contains { $0.lowercased() == id.lowercased() }
+        if visited || path.count >= 12 {
+            return NOComponents.label(id + "\n" + NOL10n.text(visited ? "life.visited" : "life.depthLimit"), secondary: true)
+        }
+        return NOComponents.row(title: id, detail: NOL10n.text("life.openRelative"), symbol: "arrow.turn.down.right") { [weak self] in
+            guard let self, self.deviceSession.snapshot.connectionGeneration == self.generation else { return }
+            self.navigationController?.pushViewController(NOLineageViewController(deviceSession: self.deviceSession,
+                generation: self.generation, uuid: id, path: self.path + [self.uuid]), animated: true)
+        }
+    }
+    private func draw(valid: Bool) {
+        NOLifePresentation.clear(body)
+        func message(_ key: String) { body.addArrangedSubview(NOComponents.label(NOL10n.text(key), secondary: true)) }
+        guard valid else { message("life.connectionChanged"); return }
+        if loading { message("state.loading"); return }
+        if let errorKey { message(errorKey); return }
+        if let stamp { body.addArrangedSubview(NOComponents.label(NOLifePresentation.stamp(stamp), secondary: true)) }
+        guard let r = record else {
+            body.addArrangedSubview(NOComponents.label(uuid, style: .headline))
+            message(available == false ? "device.noSnapshot" : available == true ? "life.lineageMissing" : "life.loadHint")
+            return
+        }
+        let f = NOLifePresentation.self
+        var parents: [UIView] = [NOComponents.label(NOL10n.text("life.parents") + " · \(r.parents.count)", style: .headline)]
+        parents += r.parents.isEmpty ? [NOComponents.label(NOL10n.text("life.noRecordedParents"), secondary: true)] : r.parents.map(relative)
+        body.addArrangedSubview(NOComponents.card(parents))
+        body.addArrangedSubview(NOComponents.label("↓", style: .title2))
+        body.addArrangedSubview(NOComponents.card([
+            NOComponents.label(f.species(r.speciesID), style: .title2),
+            NOComponents.label(r.uuid, secondary: true),
+            f.field("life.sex", f.term("sex", r.sex)),
+            f.field("life.generation", String(r.generation)),
+            f.field("life.bornAt", r.bornAt.map(f.age) ?? NOL10n.text("life.unknown")),
+            f.field("life.deathAt", r.deathAt.map(f.age) ?? NOL10n.text("life.noRecordedDeath")),
+            f.field("life.deathCause", r.deathCause ?? NOL10n.text("life.unknown"))
+        ]))
+        body.addArrangedSubview(NOComponents.label("↓", style: .title2))
+        var children: [UIView] = [NOComponents.label(NOL10n.text("life.children") + " · \(r.children.count)", style: .headline)]
+        children += r.children.isEmpty ? [NOComponents.label(NOL10n.text("life.none"), secondary: true)] : r.children.dropFirst(childOffset).prefix(20).map(relative)
+        if childOffset > 0 {
+            children.append(NOComponents.button(NOL10n.text("life.previous")) { [weak self] in
+                guard let self else { return }
+                self.childOffset = max(0, self.childOffset - 20)
+                self.draw(valid: self.deviceSession.snapshot.connectionGeneration == self.generation)
+            })
+        }
+        if childOffset + 20 < r.children.count {
+            children.append(NOComponents.button(NOL10n.text("life.more")) { [weak self] in
+                guard let self else { return }
+                self.childOffset += 20
+                self.draw(valid: self.deviceSession.snapshot.connectionGeneration == self.generation)
+            })
+        }
+        body.addArrangedSubview(NOComponents.card(children))
+        body.addArrangedSubview(f.genome(r.genome))
+        message("life.simulation")
+    }
+}

@@ -1,0 +1,79 @@
+import Foundation
+import XCTest
+@testable import NeonOcean_iOS
+
+nonisolated final class NOLifeModelTests: XCTestCase {
+    let first = "12345678-1234-4567-89ab-123456789abc"
+    let second = "12345678-1234-4567-89ab-123456789abd"
+
+    private func page(_ snapshot: Int, offset: Int, total: Int, ids: [String]) throws -> NOCreaturePage {
+        let rows = ids.map { #"{"uuid":"\#($0)","species":"neon_fish","sex":"male","age":12.5,"stage":"juvenile","health":99,"generation":0,"protected":false}"# }.joined(separator: ",")
+        return try JSONDecoder().decode(NOCreaturePage.self, from: Data(#"{"available":true,"snapshotId":\#(snapshot),"savedAt":1000.0,"recovered":false,"offset":\#(offset),"total":\#(total),"items":[\#(rows)]}"#.utf8))
+    }
+    func testConsistentPages() throws {
+        var list = NOCreatureList()
+        try list.append(page(1, offset: 0,total: 2,ids:[first]), requestedOffset: 0, limit: 1)
+        XCTAssertTrue(list.hasMore)
+        try list.append(page(1,offset:1,total:2,ids:[second]), requestedOffset: 1, limit: 1)
+        XCTAssertEqual(list.rows.map(\.uuid), [first,second])
+        XCTAssertFalse(list.hasMore)
+    }
+    func testSnapshotChangedDoesNotMixPages() throws {
+        var list = NOCreatureList()
+        try list.append(page(1,offset:0,total:2,ids:[first]),requestedOffset:0,limit:1)
+        XCTAssertThrowsError(try list.append(page(2,offset:1,total:2,ids:[second]),requestedOffset:1,limit:1)) {
+            XCTAssertEqual($0 as? NOLifeFailure,.snapshotChanged)
+        }
+        XCTAssertEqual(list.rows.count,1)
+        XCTAssertEqual(list.stamp?.id,1)
+    }
+    func testDuplicateAndWrongOffsetRejected() throws {
+        var list = NOCreatureList()
+        try list.append(page(1,offset:0,total:2,ids:[first]),requestedOffset:0,limit:1)
+        XCTAssertThrowsError(try list.append(page(1,offset:1,total:2,ids:[first.uppercased()]),requestedOffset:1,limit:1))
+        XCTAssertThrowsError(try list.append(page(1,offset:0,total:2,ids:[second]),requestedOffset:1,limit:1))
+        XCTAssertEqual(list.rows.count,1)
+    }
+    func testUnavailableVersusEmpty() throws {
+        var list = NOCreatureList()
+        let missing = try JSONDecoder().decode(NOCreaturePage.self,from:Data(#"{"available":false}"#.utf8))
+        try list.append(missing,requestedOffset:0,limit:10)
+        XCTAssertTrue(list.unavailable)
+        XCTAssertNil(list.total)
+        try list.append(page(1,offset:0,total:0,ids:[]),requestedOffset:0,limit:10)
+        XCTAssertFalse(list.unavailable)
+        XCTAssertEqual(list.total,0)
+    }
+    func testLineageNullAndSimulationClock() throws {
+        let json = #"{"available":true,"snapshotId":1,"savedAt":1000,"recovered":false,"record":{"uuid":"\#(first)","species_id":"neon_fish","parents":[],"children":["\#(second)"],"generation":0,"born_at":null,"death_at":12,"death_cause":"age","sex":"male","genome":{"hue":0,"size":1,"speed":1,"boldness":0.5,"mutated":false}}}"#
+        let env = try JSONDecoder().decode(NOLifeRecordEnvelope<NOLineageRecord>.self,from:Data(json.utf8))
+        let record = try XCTUnwrap(env.record)
+        try record.validate(id:first)
+        XCTAssertNil(record.bornAt)
+        XCTAssertEqual(record.deathAt,12)
+        XCTAssertEqual(record.children,[second])
+        XCTAssertThrowsError(try record.validate(id:second))
+        let missing = try JSONDecoder().decode(NOLifeRecordEnvelope<NOLineageRecord>.self,from:Data(#"{"available":true,"snapshotId":1,"savedAt":1000,"recovered":false,"record":null}"#.utf8))
+        XCTAssertNil(missing.record)
+        XCTAssertNotNil(try missing.stamp())
+    }
+    func testSelfReferenceAndMalformedUUID() {
+        XCTAssertFalse(NOLifeValidation.ids([first.uppercased()],max:2,excluding:first))
+        XCTAssertFalse(NOLifeValidation.ids([second,second.uppercased()],max:2,excluding:first))
+        XCTAssertFalse(NOLifeValidation.validID("not-a-uuid"))
+        XCTAssertFalse(NOLifeValidation.score(101))
+        XCTAssertFalse(NOLifeValidation.time(-1))
+    }
+
+    func testIndividualWireKeysAndValidation() throws {
+        let json = #"{"uuid":"\#(first)","spec":{"id":"neon_fish","shape":"fish","food":["flake"],"school":true},"sex":"male","age_seconds":12.5,"stage":"juvenile","health":99,"generation":1,"protected":false,"energy":80,"stress":4,"satiety":60,"parents":["\#(second)"],"genome":{"hue":0,"size":1,"speed":1,"boldness":0.5,"mutated":false},"personality":{"aggression":0.2,"territoriality":0.1,"sociability":0.8,"parental_care":0.2},"partner_uuid":"","brooding":false,"resting":false,"action":"cruise","pos":{"$vec2":[120.5,300]}}"#
+        let record = try JSONDecoder().decode(NOIndividual.self, from: Data(json.utf8))
+        try record.validate(id: first)
+        XCTAssertEqual(record.ageSeconds, 12.5)
+        XCTAssertEqual(record.personality.parentalCare, 0.2)
+        XCTAssertEqual(record.pos.coordinates, [120.5,300])
+        XCTAssertThrowsError(try record.validate(id: second))
+        let invalid = try JSONDecoder().decode(NOIndividual.self, from: Data(json.replacingOccurrences(of: "\"health\":99", with: "\"health\":101").utf8))
+        XCTAssertThrowsError(try invalid.validate(id: first))
+    }
+}

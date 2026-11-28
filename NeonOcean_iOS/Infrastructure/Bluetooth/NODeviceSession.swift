@@ -19,6 +19,7 @@ final class NODeviceSession {
     private var link: PTBluetoothConnection?
     private var linkID: UUID?
     private var transactionLane: NOTransactionLane?
+    private var lifeID: UUID?
     private var feedingRun: NOFeedingRun?
     private var feedingTask: Task<Void, Never>?
     private var feedingID: UUID?
@@ -96,6 +97,9 @@ final class NODeviceSession {
             feedingTask = nil
             feedingRun = nil
             snapshot.feedingReserved = false
+            lifeID = nil
+            snapshot.lifeBusy = false
+            snapshot.connectionGeneration = nil
             snapshot.details = nil
             transactionLane?.invalidate()
             transactionLane = nil
@@ -338,6 +342,7 @@ final class NODeviceSession {
             try check(id)
             link = connection
             linkID = id
+            snapshot.connectionGeneration = id
             snapshot.details = .init(identifier: device.identifier, name: device.name, capabilities: capabilities,
                                      responseLength: responseLength, streamLength: streamLength, characteristicCount: characteristics.count,
                                      stableID: stableID, authorization: authorization, transport: transport)
@@ -383,7 +388,7 @@ final class NODeviceSession {
     /// Exclusive feeding reservation across the existing business/authorization lanes.
     @discardableResult
     func startFeeding(food: NOFeedingV1.Food, telemetry: NOFeedingV1.Telemetry) -> Bool {
-        guard snapshot.canFeed, feedingRun == nil, dashboardTask == nil, authorizationTask == nil,
+        guard snapshot.canFeed, feedingRun == nil, lifeID == nil, dashboardTask == nil, authorizationTask == nil,
               let connection = link, let generation = linkID, let details = snapshot.details,
               details.responseLength >= 14, details.streamLength >= 14 else { return false }
         let id = UUID()
@@ -413,9 +418,32 @@ final class NODeviceSession {
     func feedingParticleExited(x: Int) -> Bool { feedingRun?.particleExited(x: x) ?? false }
     func stopFeeding() { feedingRun?.stop() }
 
+    /// Closed Device query surface for Phase 05. The generation fence prevents a
+    /// result from a previous aquarium from entering the current screen.
+    func queryLife(_ command: NODeviceCommand, generation: UUID) async throws -> Data {
+        guard snapshot.active, snapshot.phase == .ready, linkID == generation,
+              let lane = transactionLane else { throw NOLifeFailure.disconnected }
+        switch command {
+        case .creatures, .individual, .lineage: break
+        default: throw NOLifeFailure.unsupported
+        }
+        if let info = snapshot.dashboard.info, !info.capabilities.contains(command.rawValue) {
+            throw NOLifeFailure.unsupported
+        }
+        guard lifeID == nil, feedingRun == nil, dashboardTask == nil, authorizationTask == nil else { throw NOLifeFailure.busy }
+        let token = UUID()
+        lifeID = token; snapshot.lifeBusy = true; publish()
+        defer {
+            if lifeID == token { lifeID = nil; snapshot.lifeBusy = false; publish() }
+        }
+        let raw = try await lane.query(command)
+        guard snapshot.active, snapshot.phase == .ready, linkID == generation, lifeID == token else { throw NOLifeFailure.disconnected }
+        return raw
+    }
+
     /// One shared read-only lane. Future features must extend this owner, not open a second central.
     func refreshDashboard() {
-        guard snapshot.active, snapshot.phase == .ready, feedingRun == nil, dashboardTask == nil, authorizationTask == nil,
+        guard snapshot.active, snapshot.phase == .ready, feedingRun == nil, lifeID == nil, dashboardTask == nil, authorizationTask == nil,
               let lane = transactionLane, let connectionID = linkID else { return }
         let id = UUID()
         dashboardID = id
@@ -653,7 +681,7 @@ final class NODeviceSession {
     func removeAuthorization(slot: UInt8) { manageAuthorization(.remove(slot)) }
 
     private func manageAuthorization(_ action: AuthorizationAction) {
-        guard snapshot.active, snapshot.phase == .ready, feedingRun == nil, dashboardTask == nil,
+        guard snapshot.active, snapshot.phase == .ready, feedingRun == nil, lifeID == nil, dashboardTask == nil,
               authorizationTask == nil, let connection = link, let generation = linkID,
               let auth = snapshot.details?.authorization else { return }
         switch action {

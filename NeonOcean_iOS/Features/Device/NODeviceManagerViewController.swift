@@ -235,7 +235,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
             NOComponents.label(window + "\n" + NOL10n.text("binding.window.note"), secondary: true)
         ]))
         if let error = snapshot.authorizationError { actions.addArrangedSubview(NOComponents.label(NOL10n.text(error), secondary: true)) }
-        let enabled = !snapshot.authorizationBusy && !snapshot.dashboard.loading && !snapshot.feedingReserved && snapshot.active
+        let enabled = !snapshot.authorizationBusy && !snapshot.dashboard.loading && !snapshot.feedingReserved && !snapshot.lifeBusy && snapshot.active
         let refresh = NOComponents.button(NOL10n.text("binding.refresh")) { [weak self] in self?.deviceSession.refreshAuthorization() }
         refresh.isEnabled = enabled
         actions.addArrangedSubview(refresh)

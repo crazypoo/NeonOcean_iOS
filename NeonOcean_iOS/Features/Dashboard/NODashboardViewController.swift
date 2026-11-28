@@ -61,7 +61,7 @@ final class NODashboardViewController: NODeviceAwareViewController {
         lastSnapshot = snapshot
         guard isViewLoaded else { return }
         let supported = snapshot.phase == .ready && snapshot.details?.capabilities.contains(.device) == true
-        refreshButton.isEnabled = supported && snapshot.active && !snapshot.dashboard.loading && !snapshot.authorizationBusy && !snapshot.feedingReserved
+        refreshButton.isEnabled = supported && snapshot.active && !snapshot.dashboard.loading && !snapshot.authorizationBusy && !snapshot.feedingReserved && !snapshot.lifeBusy
         if snapshot.dashboard.loading { progress.startAnimating() } else { progress.stopAnimating() }
         progress.isHidden = !snapshot.dashboard.loading
         renderFreshness(snapshot.dashboard)
