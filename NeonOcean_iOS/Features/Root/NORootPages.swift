@@ -66,17 +66,3 @@ final class NOAboutViewController: NOBaseViewController {
     }
 }
 
-@MainActor
-final class NOFeedingEntryViewController: NODeviceAwareViewController {
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        setTitle(NOL10n.text("feeding.title"))
-        heading(NOL10n.text("feeding.title"), detail: NOL10n.text("feeding.subtitle"))
-        addDeviceStatus()
-        let start = NOComponents.button(NOL10n.text("feeding.start"), symbol: "fork.knife") {}
-        start.isEnabled = false
-        add(start)
-        add(NOComponents.label(NOL10n.text("ble.feedingPending"), secondary: true))
-        add(NOComponents.button(NOL10n.text("common.close")) { [weak self] in self?.dismiss(animated: true) })
-    }
-}

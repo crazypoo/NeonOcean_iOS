@@ -33,6 +33,12 @@ nonisolated struct NODeviceSnapshot: Sendable {
     var errorKey: String?
     var storageWarning = false
     var dashboard = NODashboardSnapshot()
+    var feeding = NOFeedingSnapshot()
+    var feedingReserved = false
+    var canFeed: Bool {
+        active && phase == .ready && details?.capabilities.contains(.feeding) == true &&
+        !dashboard.loading && !authorizationBusy && !feedingReserved
+    }
     var bindingInfo: NOBindingV1.Info?
     var members: [NOBindingV1.Slot] = []
     var authorizationBusy = false

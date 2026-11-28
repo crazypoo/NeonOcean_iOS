@@ -36,3 +36,9 @@ Phase 03 executed isolated Swift 6.2.1 codec XCTest: 6/6 passed, byte-identical 
 ## Binding protocol update
 
 Current Pi baseline is a4448a9db4087bfdc62c51c80739ed1d3dc26676. See [BINDING_SYNC.md](BINDING_SYNC.md) for the superseding consumer Binding Service, role/identity verification, opt-in foreground automatic reconnect and negotiated read-status vs legacy-notify ACK transport. Earlier sections describe historical baselines; manual MAC trust and notify-only assumptions no longer apply to consumer mode. Physical acceptance remains pending.
+
+## Phase 04 update
+
+See [PHASE_04.md](PHASE_04.md): real motion feeding and physical exit ledger, negotiated read-status/legacy-notify ACK, exclusive foreground session and no replay. Source implemented; actual Apple build, SpriteKit and Pi latency validation pending. Earlier statements deferring feeding are historical.
+
+Phase 04 isolated Swift 6.2.1 regression: 7/7 passing, exact blob hashes in PHASE_04.md. No Apple SDK or physical execution.

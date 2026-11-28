@@ -50,7 +50,10 @@ final class NOTabBarController: PTBaseTabBarViewController {
         present(nav, animated: true)
     }
 
-    func stopMotion() { diagnostics?.stopMotion() }
+    func stopMotion() {
+        diagnostics?.stopMotion()
+        deviceSession.stopFeeding()
+    }
     func stopHardware() {
         diagnostics?.stopHardware()
         deviceSession.suspend()

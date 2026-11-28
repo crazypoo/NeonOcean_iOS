@@ -19,6 +19,9 @@ final class NODeviceSession {
     private var link: PTBluetoothConnection?
     private var linkID: UUID?
     private var transactionLane: NOTransactionLane?
+    private var feedingRun: NOFeedingRun?
+    private var feedingTask: Task<Void, Never>?
+    private var feedingID: UUID?
     private var dashboardTask: Task<Void, Never>?
     private var dashboardID: UUID?
     private var authorizationTask: Task<Void, Never>?
@@ -54,6 +57,7 @@ final class NODeviceSession {
         operation?.cancel()
         radioTask?.cancel()
         linkTask?.cancel()
+        feedingTask?.cancel()
         dashboardTask?.cancel()
         authorizationTask?.cancel()
         reconnectTask?.cancel()
@@ -83,6 +87,15 @@ final class NODeviceSession {
         snapshot.phase = phase
         snapshot.errorKey = error
         if phase != .ready {
+            if snapshot.feeding.phase.busy {
+                snapshot.feeding.phase = .uncertain
+                snapshot.feeding.errorKey = "feeding.error.uncertain"
+            }
+            feedingID = nil
+            feedingTask?.cancel()
+            feedingTask = nil
+            feedingRun = nil
+            snapshot.feedingReserved = false
             snapshot.details = nil
             transactionLane?.invalidate()
             transactionLane = nil
@@ -367,9 +380,42 @@ final class NODeviceSession {
         }
     }
 
+    /// Exclusive feeding reservation across the existing business/authorization lanes.
+    @discardableResult
+    func startFeeding(food: NOFeedingV1.Food, telemetry: NOFeedingV1.Telemetry) -> Bool {
+        guard snapshot.canFeed, feedingRun == nil, dashboardTask == nil, authorizationTask == nil,
+              let connection = link, let generation = linkID, let details = snapshot.details,
+              details.responseLength >= 14, details.streamLength >= 14 else { return false }
+        let id = UUID()
+        feedingID = id
+        snapshot.feeding = .init(phase: .starting, food: food)
+        snapshot.feedingReserved = true
+        let run = NOFeedingRun(connection: connection, transport: details.transport, food: food, telemetry: telemetry) { [weak self] value in
+            guard let self, self.feedingID == id, self.linkID == generation else { return }
+            self.snapshot.feeding = value
+            self.publish()
+        }
+        feedingRun = run
+        publish()
+        feedingTask = Task { [weak self] in
+            await run.run()
+            guard let self, self.feedingID == id, self.linkID == generation else { return }
+            self.feedingID = nil
+            self.feedingRun = nil
+            self.feedingTask = nil
+            self.snapshot.feedingReserved = false
+            self.publish()
+        }
+        return true
+    }
+
+    func updateFeedingMotion(_ telemetry: NOFeedingV1.Telemetry) { feedingRun?.updateMotion(telemetry) }
+    func feedingParticleExited(x: Int) -> Bool { feedingRun?.particleExited(x: x) ?? false }
+    func stopFeeding() { feedingRun?.stop() }
+
     /// One shared read-only lane. Future features must extend this owner, not open a second central.
     func refreshDashboard() {
-        guard snapshot.active, snapshot.phase == .ready, dashboardTask == nil, authorizationTask == nil,
+        guard snapshot.active, snapshot.phase == .ready, feedingRun == nil, dashboardTask == nil, authorizationTask == nil,
               let lane = transactionLane, let connectionID = linkID else { return }
         let id = UUID()
         dashboardID = id
@@ -607,7 +653,7 @@ final class NODeviceSession {
     func removeAuthorization(slot: UInt8) { manageAuthorization(.remove(slot)) }
 
     private func manageAuthorization(_ action: AuthorizationAction) {
-        guard snapshot.active, snapshot.phase == .ready, dashboardTask == nil,
+        guard snapshot.active, snapshot.phase == .ready, feedingRun == nil, dashboardTask == nil,
               authorizationTask == nil, let connection = link, let generation = linkID,
               let auth = snapshot.details?.authorization else { return }
         switch action {

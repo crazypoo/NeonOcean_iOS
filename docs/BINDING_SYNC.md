@@ -22,3 +22,7 @@ The single business lease can reject a second phone even if bound; the current a
 
 ## Acceptance
 Use latest Pi consumer mode (unset NEONOCEAN_PHONE_ADDRESS), verify real iPhone prompt and six-digit passkey, owner first binding, close/expire/full window, member binding, wrong/stale bond, read-only status ACK for BEGIN/DATA/EXECUTE/READ_REPLY, legacy notifications, dual phone lease conflict, owner list/open/remove, member self-removal with possible lost receipt, owner local reset, reconnect after foreground/radio cycle/out-of-range, wrong UUID refusal, no auto CLAIM, no duplicate central. Six new binding fixture tests authored; full Xcode build/tests and real Pi/iPhone pairing/latency pending. PTools driver aborts a link on read errors; failed authentication requires explicit correction and scan. No Apple SDK or physical hardware in current authoring environment. Preserve genuine Package.resolved until Xcode resolves.
+
+## Phase 04 update
+
+See [PHASE_04.md](PHASE_04.md): real motion feeding and physical exit ledger, negotiated read-status/legacy-notify ACK, exclusive foreground session and no replay. Source implemented; actual Apple build, SpriteKit and Pi latency validation pending. Earlier statements deferring feeding are historical.
