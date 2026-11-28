@@ -69,6 +69,12 @@
               ],
             }, {
               "kind": "group",
+              "path": "Graphics",
+              "children": [
+                { "path": "NOGraphicsViewController.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
+              ],
+            }, {
+              "kind": "group",
               "path": "MarineLife",
               "children": [
                 { "path": "NOIndividualViewController.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
@@ -166,6 +172,7 @@
                 { "path": "NODeviceModels.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NOEcologyModels.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NOFeedingV1.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
+                { "path": "NOGraphicsV1.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NOLifeModels.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NOOTAV1.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NOProtocolV1.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
@@ -244,6 +251,7 @@
         { "path": "NOEcologyTests.swift", "target-membership": [ "NeonOceanTests/compile-sources" ] },
         { "path": "NOFeedingV1Tests.swift", "target-membership": [ "NeonOceanTests/compile-sources" ] },
         { "path": "NOFoundationTests.swift", "target-membership": [ "NeonOceanTests/compile-sources" ] },
+        { "path": "NOGraphicsV1Tests.swift", "target-membership": [ "NeonOceanTests/compile-sources" ] },
         { "path": "NOLifeCommandTests.swift", "target-membership": [ "NeonOceanTests/compile-sources" ] },
         { "path": "NOLifeModelTests.swift", "target-membership": [ "NeonOceanTests/compile-sources" ] },
         { "path": "NOOTAV1Tests.swift", "target-membership": [ "NeonOceanTests/compile-sources" ] },
