@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import NeonOcean_iOS
 
-final class NOTransactionV1Tests: XCTestCase {
+nonisolated final class NOTransactionV1Tests: XCTestCase {
     private let rid: UInt32 = 0x12345678
 
     func testGoldenRequestFrames() throws {

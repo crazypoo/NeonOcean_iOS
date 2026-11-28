@@ -2,7 +2,7 @@ import Foundation
 import PToolsBluetooth
 
 /// One in-flight request across Device/other future owners, bounded waiting queue.
-/// Only Device read-only commands are exposed at this stage.
+/// Device and Scene share framing and one owner; service-specific status UUIDs and revisions remain separate.
 @MainActor
 final class NOTransactionLane {
     private typealias Failure = NOTransactionV1.Failure
@@ -58,23 +58,31 @@ final class NOTransactionLane {
     }
 
     func query(_ command: NODeviceCommand) async throws -> Data {
+        try await transact(payload: command.encoded(), endpoint: .device, expectedRevision: nil).bytes
+    }
+
+    func scene(_ command: NOSceneCommand) async throws -> NOTransactionReceipt {
+        try await transact(payload: command.encoded(), endpoint: .scene, expectedRevision: command.expectedRevision)
+    }
+
+    private func transact(payload: Data, endpoint: NOTransactionEndpoint, expectedRevision: UInt32?) async throws -> NOTransactionReceipt {
         let token = UUID()
         try await acquire(token)
         defer { release(token) }
         try Task.checkCancellation()
         guard valid else { throw Failure.disconnected }
-        let payload = try command.encoded()
         var id = UInt32.random(in: 1...UInt32.max)
         while id == lastRequestID { id = UInt32.random(in: 1...UInt32.max) }
         lastRequestID = id
-        return try await perform(payload: payload, id: id)
+        return try await perform(payload: payload, id: id, endpoint: endpoint, expectedRevision: expectedRevision)
     }
 
-    private func perform(payload: Data, id: UInt32) async throws -> Data {
-        let service = PTBluetoothUUID(rawValue: NOProtocolV1.deviceService)
-        let control = PTBluetoothUUID(rawValue: NODeviceContract.uuid("8d7e0031"))
-        let data = PTBluetoothUUID(rawValue: NODeviceContract.uuid("8d7e0032"))
-        let status = PTBluetoothUUID(rawValue: NODeviceContract.uuid("8d7e0033"))
+    private func perform(payload: Data, id: UInt32, endpoint: NOTransactionEndpoint, expectedRevision: UInt32?) async throws -> NOTransactionReceipt {
+        let p = endpoint.prefixes
+        let service = PTBluetoothUUID(rawValue: NODeviceContract.uuid(p[0]))
+        let control = PTBluetoothUUID(rawValue: NODeviceContract.uuid(p[1]))
+        let data = PTBluetoothUUID(rawValue: NODeviceContract.uuid(p[2]))
+        let status = PTBluetoothUUID(rawValue: NODeviceContract.uuid(p[3]))
         let limit = try NOTransactionV1.fragmentLimit(writeLength: writeLength)
         let subscription = transport == .notification ? try await connection.subscribe(service: service, characteristic: status, timeout: 8) : nil
         let inbox = NOReplyMailbox(requestID: id)
@@ -96,34 +104,38 @@ final class NOTransactionLane {
         var completed = false
         do {
             try Task.checkCancellation()
-            let begin = try await exchange(try NOTransactionV1.begin(id: id, length: payload.count), service: service, characteristic: control, inbox: inbox, deadline: deadline)
-            _ = try NOTransactionV1.checkedAck(begin, id: id, offset: 0)
+            let begin = try await exchange(try NOTransactionV1.begin(id: id, length: payload.count), service: service, characteristic: control, status: status, inbox: inbox, deadline: deadline)
+            let first = try NOTransactionV1.checkedAck(begin, id: id, offset: 0, revision: endpoint.fixedRevision)
             acceptedBegin = true
             stage = .data
             var offset = 0
             while offset < payload.count {
                 let end = min(payload.count, offset + limit)
                 let fragment = try NOTransactionV1.fragment(id: id, offset: offset, bytes: payload.subdata(in: offset..<end), writeLength: writeLength)
-                let reply = try await exchange(fragment, service: service, characteristic: data, inbox: inbox, deadline: deadline)
-                _ = try NOTransactionV1.checkedAck(reply, id: id, offset: end)
+                let reply = try await exchange(fragment, service: service, characteristic: data, status: status, inbox: inbox, deadline: deadline)
+                _ = try NOTransactionV1.checkedAck(reply, id: id, offset: end, revision: first.revision)
                 offset = end
             }
             stage = .execute
-            let result = try await exchange(try NOTransactionV1.execute(id: id), service: service, characteristic: control, inbox: inbox, deadline: deadline)
-            let ack = try NOTransactionV1.checkedAck(result, id: id)
+            let result = try await exchange(try NOTransactionV1.execute(id: id), service: service, characteristic: control, status: status, inbox: inbox, deadline: deadline)
+            let ack = try NOTransactionV1.checkedAck(result, id: id, revision: endpoint.fixedRevision)
             completed = true
+            if endpoint == .scene {
+                try NOSceneReceipt.check(ack.revision, expected: expectedRevision)
+                if expectedRevision == nil && ack.revision != first.revision { throw NOSceneFailure.conflict }
+            }
             stage = .readReply
             var assembly = try NOTransactionV1.Assembly(requestID: id, total: ack.offset)
             while !assembly.complete {
-                let page = try await exchange(try NOTransactionV1.readReply(id: id, offset: assembly.bytes.count), service: service, characteristic: control, inbox: inbox, deadline: deadline)
-                try assembly.append(page)
+                let page = try await exchange(try NOTransactionV1.readReply(id: id, offset: assembly.bytes.count), service: service, characteristic: control, status: status, inbox: inbox, deadline: deadline)
+                try assembly.append(page, revision: ack.revision)
             }
             await subscription?.cancel()
             reader.cancel()
             mailbox = nil
             guard valid, await connection.currentInfo().state == .ready else { throw Failure.disconnected }
             try Task.checkCancellation()
-            return assembly.bytes
+            return .init(bytes: assembly.bytes, revision: ack.revision)
         } catch {
             // Explicit rejection before BEGIN did not reserve this request.
             // EXECUTE invalid/conflict/IO clears the server transfer in the pinned Device implementation.
@@ -143,12 +155,20 @@ final class NOTransactionLane {
             await subscription?.cancel()
             reader.cancel()
             mailbox = nil
+            if endpoint == .scene, expectedRevision != nil, stage == .execute || stage == .readReply {
+                if let rejected, case .rejected(let status) = rejected, stage == .execute {
+                    if status == .conflict { throw NOSceneFailure.conflict }
+                    if status == .invalid { throw error }
+                }
+                // An execute or subsequent reply failure may hide a durable commit.
+                throw NOSceneFailure.uncertain
+            }
             throw error
         }
     }
 
     private func exchange(_ frame: Data, service: PTBluetoothUUID, characteristic: PTBluetoothUUID,
-                          inbox: NOReplyMailbox, deadline: ContinuousClock.Instant) async throws -> NOTransactionV1.Reply {
+                          status: PTBluetoothUUID, inbox: NOReplyMailbox, deadline: ContinuousClock.Instant) async throws -> NOTransactionV1.Reply {
         try Task.checkCancellation()
         guard valid else { throw Failure.disconnected }
         guard ContinuousClock().now < deadline else { throw Failure.timedOut }
@@ -159,7 +179,6 @@ final class NOTransactionLane {
         let remaining = ContinuousClock().now.duration(to: deadline)
         guard remaining > .zero else { throw Failure.timedOut }
         if transport == .readStatus {
-            let status = PTBluetoothUUID(rawValue: NODeviceContract.uuid("8d7e0033"))
             let raw = try await connection.read(service: service, characteristic: status, timeout: 5)
             try Task.checkCancellation()
             guard valid, ContinuousClock().now < deadline else { throw Failure.timedOut }

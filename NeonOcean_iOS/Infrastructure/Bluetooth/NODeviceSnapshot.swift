@@ -37,6 +37,15 @@ nonisolated struct NODeviceSnapshot: Sendable {
     var feedingReserved = false
     var lifeBusy = false
     var connectionGeneration: UUID?
+    var sceneAuthorized: Bool {
+        guard phase == .ready, let details, details.capabilities.contains(.scene) else { return false }
+        if details.capabilities.contains(.binding) { return details.authorization?.role == .owner }
+        // Legacy operator-trusted MAC mode has no Binding role.
+        return details.authorization == nil && details.transport == .notification
+    }
+    var canQueryScene: Bool {
+        active && sceneAuthorized && !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
+    }
     var canQueryLife: Bool {
         active && phase == .ready && details?.capabilities.contains(.device) == true &&
         !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy

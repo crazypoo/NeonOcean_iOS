@@ -54,3 +54,9 @@ Phase 05 isolated Swift 6.2.1 tests: 8/8 passed, exact four blob hashes in PHASE
 See [PHASE_06.md](PHASE_06.md): read-only ecosystem monitor, latest event history, territory sites and social pairs, bounded snapshot-safe pagination and lineage navigation. Pi reference 9a74756b585e711b37eece34a65edc0a66ed5260. Apple and real BLE acceptance pending.
 
 Phase 06 isolated Swift 6.2.1 XCTest 9/9 passing; exact blobs and scope in PHASE_06.md. Locale key parity and shared query guard static checks pass. PToolsModelCore, Apple SDK and real BLE remain pending.
+
+## Phase 07 update
+
+See [PHASE_07.md](PHASE_07.md): Scene V1 catalog, full-schema draft, visual preview, revisioned mutation, data-only config import/export and daily schedule. Pi reference 768d85a85337678307a06f9c9dc103c12949e446. Apple and physical acceptance pending.
+
+Phase 07: isolated Swift 6.2.1 tests 14/14 passing (8 new Scene + 6 prior transaction). Explicit nonisolated fixes the prior transaction XCTest class default MainActor initializer issue. Exact hashes in PHASE_07.md. Full Apple and physical acceptance pending.

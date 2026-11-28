@@ -1,0 +1,263 @@
+import Foundation
+
+nonisolated enum NOSceneFailure: Error, Equatable, Sendable {
+    case invalid, conflict, uncertain, unsupported, busy
+}
+
+nonisolated enum NOSceneSchema {
+    static let presets: Set<String> = ["mixed_ocean","classic","coral_reef","open_ocean","deep_ocean","polar_ocean","seabed"]
+    static let expressions = ["feeding","life","territory","eco","other"]
+    static let kinds = ["cave","shell","weed","rock","coral","wreck","chest","anemone"]
+    static let shelters: Set<String> = ["cave","shell","weed","anemone"]
+    static let modes = ["view","pet","natural"]
+    static func id(_ value: String) -> Bool {
+        value.range(of: "\\A[a-z][a-z0-9_]{0,47}\\z", options:.regularExpression) != nil
+    }
+    static func color(_ value: String) -> Bool {
+        value.range(of:"\\A#[0-9a-fA-F]{6}\\z",options:.regularExpression) != nil
+    }
+    static func name(_ value: String) -> Bool { (1...80).contains(value.unicodeScalars.count) }
+}
+
+nonisolated struct NOSceneConfig: Codable, Equatable, Sendable {
+    struct Visual: Codable, Equatable, Sendable {
+        var background: String
+        var glow: Double
+        var brightness: Double
+        var bubbles: Int
+        var seaweed: Int
+        var scale: Int
+        var dayNight: Bool
+        var expressions: [String]
+        func validate() throws {
+            guard NOSceneSchema.color(background), (0...2).contains(glow), (0.2...1).contains(brightness),
+                  (0...64).contains(bubbles), (0...32).contains(seaweed), (0...2).contains(scale),
+                  Set(expressions).count == expressions.count,
+                  expressions.allSatisfy({NOSceneSchema.expressions.contains($0)}) else { throw NOSceneFailure.invalid }
+        }
+    }
+    struct Environment: Codable, Equatable, Sendable {
+        var currentX: Double
+        var currentY: Double
+        var temperature: Double
+        var salinity: Double
+        var aeration: Double
+        var light: Double
+        func validate() throws {
+            guard (-35...35).contains(currentX), (-20...20).contains(currentY), (0...40).contains(temperature),
+                  (0...45).contains(salinity), (0...1).contains(aeration), (0...1).contains(light) else { throw NOSceneFailure.invalid }
+        }
+    }
+    struct Rules: Codable, Equatable, Sendable {
+        var mode: String
+        var breeding: Bool
+        var genetics: Bool
+        var predation: Bool
+        var lethal: Bool
+        var territory: Bool
+        var symbiosis: Bool
+        var environment: Bool
+        func validate() throws {
+            guard NOSceneSchema.modes.contains(mode) else { throw NOSceneFailure.invalid }
+        }
+    }
+    struct Decoration: Codable, Equatable, Sendable {
+        var id: String
+        var kind: String
+        var x: Double
+        var y: Double
+        var scale: Double
+        var rotation: Double
+        var z: Int
+        var color: String
+        var radius: Double
+        func validate() throws {
+            guard NOSceneSchema.id(id), !id.hasPrefix("anemone_"), NOSceneSchema.kinds.contains(kind),
+                  NOSceneSchema.color(color), (0...1).contains(x), (0...1).contains(y),
+                  (0.2...3).contains(scale), (-180...180).contains(rotation), (-10...10).contains(z),
+                  NOSceneSchema.shelters.contains(kind) ? (20...180).contains(radius) : radius == 0 else { throw NOSceneFailure.invalid }
+        }
+    }
+    var schemaVersion: Int
+    var id: String
+    var name: String
+    var visual: Visual
+    var environment: Environment
+    var rules: Rules
+    var population: [String:Int]
+    var decorations: [Decoration]
+    func validate() throws {
+        guard schemaVersion == 1, NOSceneSchema.id(id), NOSceneSchema.name(name),
+              population.count <= 64, population.keys.allSatisfy(NOSceneSchema.id),
+              population.values.allSatisfy({(0...100).contains($0)}),
+              population.values.reduce(0,+) <= 100, decorations.count <= 32,
+              Set(decorations.map(\.id)).count == decorations.count else { throw NOSceneFailure.invalid }
+        try visual.validate(); try environment.validate(); try rules.validate()
+        for item in decorations { try item.validate() }
+        guard try JSONEncoder().encode(self).count <= NOTransactionV1.maxCommand else { throw NOSceneFailure.invalid }
+    }
+    /// Imported JSON is data-only. Reject unknown/missing object keys instead of silently dropping them.
+    static func validateShape(_ bytes: Data) throws {
+        guard bytes.count <= NOTransactionV1.maxCommand,
+              let obj = try JSONSerialization.jsonObject(with:bytes) as? [String:Any] else { throw NOSceneFailure.invalid }
+        func exact(_ value: Any?, _ keys: [String]) -> Bool {
+            guard let dictionary = value as? [String:Any] else { return false }
+            return Set(dictionary.keys) == Set(keys)
+        }
+        guard exact(obj,["schemaVersion","id","name","visual","environment","rules","population","decorations"]),
+              exact(obj["visual"],["background","glow","brightness","bubbles","seaweed","scale","dayNight","expressions"]),
+              exact(obj["environment"],["currentX","currentY","temperature","salinity","aeration","light"]),
+              exact(obj["rules"],["mode","breeding","genetics","predation","lethal","territory","symbiosis","environment"]),
+              let decorations = obj["decorations"] as? [[String:Any]],
+              decorations.allSatisfy({exact($0,["id","kind","x","y","scale","rotation","z","color","radius"])}) else { throw NOSceneFailure.invalid }
+    }
+}
+
+nonisolated struct NOSceneEntry: Codable, Equatable, Sendable {
+    let id: String
+    let name: String
+}
+nonisolated struct NOSceneScheduleEntry: Codable, Equatable, Sendable {
+    let minute: Int
+    let id: String
+}
+nonisolated struct NOSceneCatalog: Decodable, Equatable, Sendable {
+    let revision: UInt32
+    let active: String
+    let scenes: [NOSceneEntry]
+    let schedule: [NOSceneScheduleEntry]
+    func validate() throws {
+        guard NOSceneSchema.id(active), scenes.count <= 2048,
+              scenes.allSatisfy({NOSceneSchema.id($0.id) && NOSceneSchema.name($0.name)}),
+              Set(scenes.map(\.id)).count == scenes.count else { throw NOSceneFailure.invalid }
+        // A previously active or scheduled OTA scene may be absent after package deactivation.
+        try Self.validateSchedule(schedule)
+    }
+    static func validateSchedule(_ entries: [NOSceneScheduleEntry], catalog: Set<String>? = nil) throws {
+        guard entries.count <= 24, Set(entries.map(\.minute)).count == entries.count,
+              entries.allSatisfy({(0..<1440).contains($0.minute) && NOSceneSchema.id($0.id) &&
+                  (catalog?.contains($0.id) ?? true)}) else { throw NOSceneFailure.invalid }
+    }
+}
+nonisolated struct NOSceneDetail: Decodable, Sendable {
+    let revision: UInt32
+    let scene: NOSceneConfig
+    let missingSpecies: [String]
+    func validate(id: String) throws {
+        try scene.validate()
+        guard scene.id == id, Set(missingSpecies).count == missingSpecies.count,
+              missingSpecies.allSatisfy({NOSceneSchema.id($0) && (scene.population[$0] ?? 0) > 0}) else { throw NOSceneFailure.invalid }
+    }
+}
+nonisolated struct NOSceneMutation: Decodable, Sendable {
+    let revision: UInt32
+    let active: String
+}
+nonisolated enum NOSceneCommand: Sendable {
+    case list, get(String), export(String)
+    case clone(source: String, newID: String, name: String, revision: UInt32)
+    case patch(NOSceneConfig, revision: UInt32)
+    case save(NOSceneConfig, revision: UInt32)
+    case importScene(NOSceneConfig, revision: UInt32)
+    case preview(NOSceneConfig, revision: UInt32)
+    case cancelPreview(revision: UInt32)
+    case activate(String, revision: UInt32)
+    case delete(String, revision: UInt32)
+    case schedule([NOSceneScheduleEntry], revision: UInt32)
+
+    var expectedRevision: UInt32? {
+        switch self {
+        case .list,.get,.export: nil
+        case .clone(_,_,_,let r),.patch(_,let r),.save(_,let r),.importScene(_,let r),.preview(_,let r),
+             .cancelPreview(let r),.activate(_,let r),.delete(_,let r),.schedule(_,let r): r
+        }
+    }
+
+    func encoded() throws -> Data {
+        struct Patch: Encodable {
+            var name: String?
+            var visual: NOSceneConfig.Visual?
+            var environment: NOSceneConfig.Environment?
+            var rules: NOSceneConfig.Rules?
+            var population: [String:Int]?
+            var decorations: [NOSceneConfig.Decoration]?
+        }
+        struct Request: Encodable {
+            let op: String
+            var id: String? = nil
+            var newId: String? = nil
+            var name: String? = nil
+            var revision: UInt32? = nil
+            var patch: Patch? = nil
+            var scene: NOSceneConfig? = nil
+            var entries: [NOSceneScheduleEntry]? = nil
+        }
+        if expectedRevision == UInt32.max { throw NOSceneFailure.invalid }
+        let request: Request
+        switch self {
+        case .list: request = .init(op:"list")
+        case .get(let id): request = .init(op:"get",id:id)
+        case .export(let id): request = .init(op:"export",id:id)
+        case .clone(let source,let newID,let name,let revision):
+            guard source != newID, NOSceneSchema.id(newID), !NOSceneSchema.presets.contains(newID), NOSceneSchema.name(name) else { throw NOSceneFailure.invalid }
+            request = .init(op:"clone",id:source,newId:newID,name:name,revision:revision)
+        case .patch(let config,let revision):
+            try config.validate()
+            guard !NOSceneSchema.presets.contains(config.id) else { throw NOSceneFailure.invalid }
+            request = .init(op:"patch",id:config.id,revision:revision,
+                            patch:.init(name:config.name,visual:config.visual,environment:config.environment,rules:config.rules,population:config.population,decorations:config.decorations))
+        case .save(let config,let revision):
+            try config.validate()
+            guard !NOSceneSchema.presets.contains(config.id) else { throw NOSceneFailure.invalid }
+            request = .init(op:"save",revision:revision,scene:config)
+        case .importScene(let config,let revision):
+            try config.validate()
+            guard !NOSceneSchema.presets.contains(config.id) else { throw NOSceneFailure.invalid }
+            request = .init(op:"import",revision:revision,scene:config)
+        case .preview(let config,let revision):
+            try config.validate()
+            // Renderer only consumes visual and decorations of preview. No ecology/rule changes.
+            request = .init(op:"preview",id:config.id,revision:revision,
+                            patch:.init(visual:config.visual,decorations:config.decorations))
+        case .cancelPreview(let revision): request = .init(op:"cancel_preview",revision:revision)
+        case .activate(let id,let revision): request = .init(op:"activate",id:id,revision:revision)
+        case .delete(let id,let revision):
+            guard !NOSceneSchema.presets.contains(id) else { throw NOSceneFailure.invalid }
+            request = .init(op:"delete",id:id,revision:revision)
+        case .schedule(let entries,let revision):
+            try NOSceneCatalog.validateSchedule(entries)
+            request = .init(op:"schedule",revision:revision,entries:entries.sorted{$0.minute < $1.minute})
+        }
+        if let id = request.id, !NOSceneSchema.id(id) { throw NOSceneFailure.invalid }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let bytes = try encoder.encode(request)
+        guard (1...NOTransactionV1.maxCommand).contains(bytes.count) else { throw NOSceneFailure.invalid }
+        return bytes
+    }
+}
+
+nonisolated struct NOTransactionReceipt: Sendable {
+    let bytes: Data
+    let revision: UInt32
+}
+nonisolated enum NOTransactionEndpoint: Equatable, Sendable {
+    case device, scene
+    var prefixes: [String] {
+        switch self {
+        case .device: ["8d7e0030","8d7e0031","8d7e0032","8d7e0033"]
+        case .scene: ["8d7e0020","8d7e0021","8d7e0022","8d7e0023"]
+        }
+    }
+    var fixedRevision: UInt32? { self == .device ? 0 : nil }
+}
+nonisolated enum NOSceneReceipt {
+    static func check(_ actual: UInt32, expected: UInt32?) throws {
+        if let expected {
+            guard expected < UInt32.max, actual == expected + 1 else { throw NOSceneFailure.uncertain }
+        }
+    }
+    static func checkJSON(_ json: UInt32, receipt: UInt32) throws {
+        guard json == receipt else { throw NOSceneFailure.invalid }
+    }
+}

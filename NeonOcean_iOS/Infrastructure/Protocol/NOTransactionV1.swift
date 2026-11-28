@@ -118,9 +118,9 @@ nonisolated enum NOTransactionV1 {
             self.total = total
         }
         var complete: Bool { bytes.count == total }
-        mutating func append(_ reply: Reply) throws {
+        mutating func append(_ reply: Reply, revision: UInt32 = 0) throws {
             if case .ack(let ack) = reply, ack.requestID == requestID {
-                if ack.revision != 0 { throw Failure.invalidRevision }
+                if ack.revision != revision { throw Failure.invalidRevision }
                 if ack.status != .ok { throw Failure.rejected(ack.status) }
             }
             guard case .page(let page) = reply, page.requestID == requestID else { throw Failure.unexpectedReply }

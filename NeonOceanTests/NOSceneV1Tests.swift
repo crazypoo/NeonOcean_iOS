@@ -1,0 +1,105 @@
+import Foundation
+import XCTest
+@testable import NeonOcean_iOS
+
+nonisolated final class NOSceneV1Tests: XCTestCase {
+    private func config(_ id: String = "custom_a") -> NOSceneConfig {
+        .init(schemaVersion:1,id:id,name:"Ocean",visual:.init(background:"#020B12",glow:1,brightness:1,bubbles:30,seaweed:18,scale:0,dayNight:false,expressions:["life","eco"]),
+              environment:.init(currentX:0,currentY:0,temperature:24,salinity:35,aeration:0.7,light:0.8),
+              rules:.init(mode:"pet",breeding:true,genetics:true,predation:true,lethal:true,territory:true,symbiosis:true,environment:true),
+              population:["neon_fish":20],decorations:[.init(id:"cave_1",kind:"cave",x:0.5,y:0.8,scale:1,rotation:0,z:0,color:"#537589",radius:80)])
+    }
+    private func object(_ command: NOSceneCommand) throws -> [String:Any] {
+        try XCTUnwrap(JSONSerialization.jsonObject(with:command.encoded()) as? [String:Any])
+    }
+    func testSceneSchemaAndIdentity() throws {
+        let value = config()
+        try value.validate()
+        let bytes = try JSONEncoder().encode(value)
+        try NOSceneConfig.validateShape(bytes)
+        XCTAssertEqual(try JSONDecoder().decode(NOSceneConfig.self,from:bytes),value)
+        XCTAssertFalse(NOSceneSchema.id("Bad"))
+        XCTAssertFalse(NOSceneSchema.id("abc\n"))
+        XCTAssertFalse(NOSceneSchema.color("#ffffff\n"))
+        XCTAssertThrowsError(try config("a-b").validate())
+    }
+    func testNumericAndPopulationBounds() throws {
+        var v = config(); v.environment.currentX = 36
+        XCTAssertThrowsError(try v.validate())
+        v = config(); v.visual.brightness = 0.1
+        XCTAssertThrowsError(try v.validate())
+        v = config(); v.population = ["a":100,"b":1]
+        XCTAssertThrowsError(try v.validate())
+        v = config(); v.visual.expressions = ["life","life"]
+        XCTAssertThrowsError(try v.validate())
+        v = config(); v.decorations[0].radius = 0
+        XCTAssertThrowsError(try v.validate())
+        v = config(); v.decorations[0].id = "anemone_reserved"
+        XCTAssertThrowsError(try v.validate())
+    }
+    func testImportExactShape() throws {
+        let bytes = try JSONEncoder().encode(config())
+        var obj = try XCTUnwrap(JSONSerialization.jsonObject(with:bytes) as? [String:Any])
+        obj["script"] = "not allowed"
+        XCTAssertThrowsError(try NOSceneConfig.validateShape(JSONSerialization.data(withJSONObject:obj)))
+        obj.removeValue(forKey:"script")
+        var environment = try XCTUnwrap(obj["environment"] as? [String:Any])
+        environment["unknown"] = 1
+        obj["environment"] = environment
+        XCTAssertThrowsError(try NOSceneConfig.validateShape(JSONSerialization.data(withJSONObject:obj)))
+    }
+    func testReadAndMutationEncoding() throws {
+        XCTAssertEqual(try object(.list)["op"] as? String,"list")
+        XCTAssertEqual(try object(.get("classic"))["id"] as? String,"classic")
+        XCTAssertEqual(try object(.export("classic"))["op"] as? String,"export")
+        let clone = try object(.clone(source:"classic",newID:"custom_a",name:"Ocean",revision:3))
+        XCTAssertEqual(clone["newId"] as? String,"custom_a")
+        XCTAssertEqual(clone["revision"] as? Int,3)
+        XCTAssertThrowsError(try NOSceneCommand.clone(source:"classic",newID:"deep_ocean",name:"Bad",revision:3).encoded())
+        XCTAssertThrowsError(try NOSceneCommand.patch(config("classic"),revision:3).encoded())
+        XCTAssertEqual(try object(.importScene(config(),revision:3))["op"] as? String,"import")
+        XCTAssertEqual(try object(.save(config(),revision:3))["op"] as? String,"save")
+        XCTAssertEqual(try object(.delete("custom_a",revision:3))["op"] as? String,"delete")
+        XCTAssertThrowsError(try NOSceneCommand.activate("classic",revision:.max).encoded())
+    }
+    func testPreviewContainsOnlyVisualAndDecorations() throws {
+        let data = try object(.preview(config(),revision:7))
+        let patch = try XCTUnwrap(data["patch"] as? [String:Any])
+        XCTAssertEqual(Set(patch.keys),["visual","decorations"])
+        XCTAssertEqual(try object(.cancelPreview(revision:8))["op"] as? String,"cancel_preview")
+        let full = try XCTUnwrap(try object(.patch(config(),revision:7))["patch"] as? [String:Any])
+        XCTAssertEqual(Set(full.keys),["name","visual","environment","rules","population","decorations"])
+    }
+    func testScheduleSortedAndValidated() throws {
+        let entries: [NOSceneScheduleEntry] = [.init(minute:1320,id:"deep_ocean"),.init(minute:420,id:"classic")]
+        let data = try object(.schedule(entries,revision:4))
+        let sorted = try XCTUnwrap(data["entries"] as? [[String:Any]])
+        XCTAssertEqual(sorted.first?["minute"] as? Int,420)
+        XCTAssertThrowsError(try NOSceneCatalog.validateSchedule([.init(minute:1440,id:"classic")]))
+        XCTAssertThrowsError(try NOSceneCatalog.validateSchedule([entries[0],entries[0]]))
+        XCTAssertThrowsError(try NOSceneCatalog.validateSchedule(entries,catalog:["classic"]))
+        XCTAssertNoThrow(try NOSceneCommand.schedule([],revision:4).encoded())
+    }
+    func testRevisionAndEndpointIsolation() throws {
+        XCTAssertEqual(NOTransactionEndpoint.device.prefixes.last,"8d7e0033")
+        XCTAssertEqual(NOTransactionEndpoint.scene.prefixes.last,"8d7e0023")
+        XCTAssertEqual(NOTransactionEndpoint.device.fixedRevision,0)
+        XCTAssertNil(NOTransactionEndpoint.scene.fixedRevision)
+        try NOSceneReceipt.check(8,expected:7)
+        XCTAssertThrowsError(try NOSceneReceipt.check(7,expected:7))
+        XCTAssertThrowsError(try NOSceneReceipt.checkJSON(8,receipt:9))
+        let reply = NOTransactionV1.Reply.ack(.init(requestID:1,status:.ok,offset:0,revision:7))
+        XCTAssertThrowsError(try NOTransactionV1.checkedAck(reply,id:1))
+        XCTAssertEqual(try NOTransactionV1.checkedAck(reply,id:1,revision:nil).revision,7)
+    }
+    func testPageAckRevisionAndCatalogMissingOTA() throws {
+        var assembly = try NOTransactionV1.Assembly(requestID:1,total:1)
+        let error = NOTransactionV1.Reply.ack(.init(requestID:1,status:.invalid,offset:0,revision:7))
+        XCTAssertThrowsError(try assembly.append(error,revision:7)) { XCTAssertEqual($0 as? NOTransactionV1.Failure,.rejected(.invalid)) }
+        XCTAssertThrowsError(try assembly.append(error)) { XCTAssertEqual($0 as? NOTransactionV1.Failure,.invalidRevision) }
+        let json = #"{"revision":7,"active":"missing_ota","scenes":[{"id":"classic","name":"Classic"}],"schedule":[{"minute":420,"id":"missing_ota"}]}"#
+        let catalog = try JSONDecoder().decode(NOSceneCatalog.self,from:Data(json.utf8))
+        try catalog.validate()
+        XCTAssertThrowsError(try NOSceneCatalog.validateSchedule(catalog.schedule,catalog:["classic"]))
+    }
+}

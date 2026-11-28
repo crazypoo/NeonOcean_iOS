@@ -349,7 +349,7 @@ final class NODeviceSession {
             operation = nil
             operationID = nil
             candidate = nil
-            if capabilities.contains(.device) {
+            if capabilities.contains(.device) || capabilities.contains(.scene) {
                 transactionLane = NOTransactionLane(connection: connection, writeLength: responseLength, transport: transport)
             }
             snapshot.reconnectAttempt = 0
@@ -441,7 +441,26 @@ final class NODeviceSession {
         return raw
     }
 
-    /// One shared read-only lane. Future features must extend this owner, not open a second central.
+    /// Scene shares the existing reservation with life, feeding and authorization.
+    func queryScene(_ command: NOSceneCommand, generation: UUID) async throws -> NOTransactionReceipt {
+        guard snapshot.active, snapshot.phase == .ready, linkID == generation,
+              let lane = transactionLane else { throw NOLifeFailure.disconnected }
+        guard snapshot.sceneAuthorized else { throw NOSceneFailure.unsupported }
+        guard lifeID == nil, feedingRun == nil, dashboardTask == nil, authorizationTask == nil else { throw NOSceneFailure.busy }
+        let token = UUID()
+        lifeID = token; snapshot.lifeBusy = true; publish()
+        defer {
+            if lifeID == token { lifeID = nil; snapshot.lifeBusy = false; publish() }
+        }
+        let result = try await lane.scene(command)
+        guard snapshot.active, snapshot.phase == .ready, linkID == generation, lifeID == token else {
+            if command.expectedRevision != nil { throw NOSceneFailure.uncertain }
+            throw NOLifeFailure.disconnected
+        }
+        return result
+    }
+
+    /// One shared transaction lane. Future features must extend this owner, not open a second central.
     func refreshDashboard() {
         guard snapshot.active, snapshot.phase == .ready, feedingRun == nil, lifeID == nil, dashboardTask == nil, authorizationTask == nil,
               let lane = transactionLane, let connectionID = linkID else { return }

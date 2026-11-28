@@ -53,3 +53,7 @@ See [PHASE_05.md](PHASE_05.md) for real Device creatures/individual/lineage, sna
 ## Phase 06 update
 
 See [PHASE_06.md](PHASE_06.md): read-only ecosystem monitor, latest event history, territory sites and social pairs, bounded snapshot-safe pagination and lineage navigation. Pi reference 9a74756b585e711b37eece34a65edc0a66ed5260. Apple and real BLE acceptance pending.
+
+## Phase 07 update
+
+See [PHASE_07.md](PHASE_07.md): Scene V1 catalog, full-schema draft, visual preview, revisioned mutation, data-only config import/export and daily schedule. Pi reference 768d85a85337678307a06f9c9dc103c12949e446. Apple and physical acceptance pending.

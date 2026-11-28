@@ -3,16 +3,6 @@ import PToolsTheme
 import PToolsContentState
 
 @MainActor
-final class NOScenesViewController: NODeviceAwareViewController {
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        setTitle(NOL10n.text("tab.scenes"))
-        heading(NOL10n.text("scenes.heading"), detail: NOL10n.text("scenes.subtitle"))
-        addDeviceStatus()
-    }
-}
-
-@MainActor
 final class NOSettingsViewController: NODeviceAwareViewController {
     private let openDiagnostics: @MainActor () -> Void
 
