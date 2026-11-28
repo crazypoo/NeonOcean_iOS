@@ -30,7 +30,7 @@
 
 "ble.manage" = "Aquarium connection";
 "ble.connectHint" = "Scan and select a real aquarium, or reconnect to your last verified device.";
-"ble.pairHint" = "Prepare the Pi BLE service and allowlist this phone using the Pi operator's pairing/trust setup. Confirm any iOS pairing prompt. The app cannot bypass system pairing.";
+"ble.pairHint" = "For normal binding, open Add phone / F2 on the aquarium, select it here and enter the displayed six-digit passkey in the iOS system prompt. Previously authorized phones reconnect without CLAIM. Legacy MAC mode still requires operator trust.";
 "ble.phase.idle" = "Not connected";
 "ble.phase.scanning" = "Scanning for aquariums";
 "ble.phase.connecting" = "Connecting";
@@ -129,3 +129,36 @@
 "device.error.io" = "Device could not read its persisted data.";
 "device.error.interrupted" = "Query interrupted. Check the connection and retry explicitly.";
 "device.error.protocol" = "Device returned an invalid protocol frame or data model.";
+
+"binding.capability" = "Binding";
+"binding.role.owner" = "Owner";
+"binding.role.member" = "Member";
+"binding.role.none" = "Empty";
+"binding.reconnectAttempt" = "Automatic reconnect attempt";
+"binding.autoOn" = "Auto reconnect: on (tap to turn off)";
+"binding.autoOff" = "Auto reconnect: off (tap to enable)";
+"binding.transport.read" = "Authenticated status reads";
+"binding.transport.notify" = "Legacy notification transport";
+"binding.connectTitle" = "Connect to aquarium";
+"binding.connectMessage" = "If this is a new phone, open Add phone on the aquarium and enter the six digits shown there only in the iOS system pairing prompt.";
+"binding.window.open" = "Pairing window open";
+"binding.window.closed" = "Pairing window closed";
+"binding.window.note" = "Last verified state; refresh to check again. The window lasts up to 120 seconds.";
+"binding.authorization" = "Phone authorization";
+"binding.slot" = "Slot";
+"binding.deviceID" = "Stable device UUID";
+"binding.phoneCount" = "Authorized phones";
+"binding.refresh" = "Refresh authorization";
+"binding.open" = "Open Add phone window";
+"binding.ownerReset" = "Owner removal requires local reset on the aquarium (F1 twice or Unbind all + Confirm).";
+"binding.membersHint" = "Refresh to read the current slots. Slots do not contain phone names.";
+"binding.remove" = "Remove member slot";
+"binding.removeMessage" = "Remove the current member occupying this slot? Verify the slot on the current authorization list first.";
+"binding.leave" = "Revoke this phone";
+"binding.leaveMessage" = "Remove this member authorization? Automatic reconnect will be disabled. If bond cleanup fails, forget the device in system Bluetooth settings.";
+"binding.confirm" = "Confirm";
+"binding.error.identity" = "Saved device identity or binding mode changed. Do not reconnect blindly. Forget the local record only after verifying the aquarium.";
+"binding.error.closed" = "Pairing window closed. Use Add phone / F2 on the aquarium, then scan and select again.";
+"binding.error.unauthorized" = "Authenticated pairing or authorization failed. Check the aquarium's Add phone window, system passkey, and stale bonds on both devices; scan again after correction.";
+"binding.error.action" = "Authorization operation failed or its result is uncertain. Refresh authorization before retrying.";
+"ble.phase.pairing" = "Complete system Bluetooth pairing";

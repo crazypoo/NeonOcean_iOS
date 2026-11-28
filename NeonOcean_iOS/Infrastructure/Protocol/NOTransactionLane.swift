@@ -8,15 +8,17 @@ final class NOTransactionLane {
     private typealias Failure = NOTransactionV1.Failure
     private let connection: PTBluetoothConnection
     private let writeLength: Int
+    private let transport: NOAckTransport
     private var valid = true
     private var owner: UUID?
     private var waiters: [(UUID, CheckedContinuation<Void, Error>)] = []
     private var lastRequestID: UInt32 = 0
     private var mailbox: NOReplyMailbox?
 
-    init(connection: PTBluetoothConnection, writeLength: Int) {
+    init(connection: PTBluetoothConnection, writeLength: Int, transport: NOAckTransport) {
         self.connection = connection
         self.writeLength = writeLength
+        self.transport = transport
     }
 
     func invalidate() {
@@ -74,10 +76,11 @@ final class NOTransactionLane {
         let data = PTBluetoothUUID(rawValue: NODeviceContract.uuid("8d7e0032"))
         let status = PTBluetoothUUID(rawValue: NODeviceContract.uuid("8d7e0033"))
         let limit = try NOTransactionV1.fragmentLimit(writeLength: writeLength)
-        let subscription = try await connection.subscribe(service: service, characteristic: status, timeout: 8)
+        let subscription = transport == .notification ? try await connection.subscribe(service: service, characteristic: status, timeout: 8) : nil
         let inbox = NOReplyMailbox(requestID: id)
         mailbox = inbox
         let reader = Task { @MainActor in
+            guard let subscription else { return }
             do {
                 for try await bytes in subscription.values {
                     guard !Task.isCancelled else { break }
@@ -115,7 +118,7 @@ final class NOTransactionLane {
                 let page = try await exchange(try NOTransactionV1.readReply(id: id, offset: assembly.bytes.count), service: service, characteristic: control, inbox: inbox, deadline: deadline)
                 try assembly.append(page)
             }
-            await subscription.cancel()
+            await subscription?.cancel()
             reader.cancel()
             mailbox = nil
             guard valid, await connection.currentInfo().state == .ready else { throw Failure.disconnected }
@@ -137,7 +140,7 @@ final class NOTransactionLane {
                 invalidate()
                 await connection.disconnect()
             }
-            await subscription.cancel()
+            await subscription?.cancel()
             reader.cancel()
             mailbox = nil
             throw error
@@ -150,11 +153,19 @@ final class NOTransactionLane {
         guard valid else { throw Failure.disconnected }
         guard ContinuousClock().now < deadline else { throw Failure.timedOut }
         // Arm before the GATT write; Pi can notify before didWriteValueFor.
-        try inbox.prepare()
+        if transport == .notification { try inbox.prepare() }
         try await connection.write(frame, service: service, characteristic: characteristic, withResponse: true, timeout: 5)
         try Task.checkCancellation()
         let remaining = ContinuousClock().now.duration(to: deadline)
         guard remaining > .zero else { throw Failure.timedOut }
+        if transport == .readStatus {
+            let status = PTBluetoothUUID(rawValue: NODeviceContract.uuid("8d7e0033"))
+            let raw = try await connection.read(service: service, characteristic: status, timeout: 5)
+            try Task.checkCancellation()
+            guard valid, ContinuousClock().now < deadline else { throw Failure.timedOut }
+            guard NOTransactionV1.requestID(in: raw) == NOTransactionV1.requestID(in: frame) else { throw Failure.unexpectedReply }
+            return try NOTransactionV1.decode(raw)
+        }
         return try await inbox.next(timeout: min(.seconds(5), remaining))
     }
 }

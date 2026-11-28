@@ -30,7 +30,7 @@
 
 "ble.manage" = "水族箱连接";
 "ble.connectHint" = "扫描并选择真实水族箱，或重新连接上次验证的设备。";
-"ble.pairHint" = "请先启动树莓派蓝牙服务，并按照树莓派配对及信任流程将手机加入许可名单。若 iOS 弹出配对提示，请确认。App 无法绕过系统配对。";
+"ble.pairHint" = "正常绑定模式下，在水族箱点击添加手机或 F2，在此选择设备，并在 iOS 系统配对弹窗输入屏幕显示的六位码。已授权手机重连无需 CLAIM。旧 MAC 调试模式仍需管理员信任配置。";
 "ble.phase.idle" = "未连接";
 "ble.phase.scanning" = "正在扫描水族箱";
 "ble.phase.connecting" = "正在连接";
@@ -129,3 +129,36 @@
 "device.error.io" = "设备无法读取持久化数据。";
 "device.error.interrupted" = "查询中断，请检查连接后主动重试。";
 "device.error.protocol" = "设备返回的协议帧或数据模型不合法。";
+
+"binding.capability" = "设备绑定";
+"binding.role.owner" = "所有者";
+"binding.role.member" = "成员";
+"binding.role.none" = "空闲";
+"binding.reconnectAttempt" = "自动重连尝试";
+"binding.autoOn" = "自动重连：开启（点击关闭）";
+"binding.autoOff" = "自动重连：关闭（点击开启）";
+"binding.transport.read" = "认证状态读取";
+"binding.transport.notify" = "旧版通知传输";
+"binding.connectTitle" = "连接水族箱";
+"binding.connectMessage" = "如果是新手机，请先在水族箱打开添加手机，并仅在 iOS 系统配对弹窗输入水族箱显示的六位数字。";
+"binding.window.open" = "配对窗口已开启";
+"binding.window.closed" = "配对窗口已关闭";
+"binding.window.note" = "上次验证状态，请刷新确认。配对窗口最长 120 秒。";
+"binding.authorization" = "手机授权管理";
+"binding.slot" = "授权槽位";
+"binding.deviceID" = "稳定设备 UUID";
+"binding.phoneCount" = "已授权手机";
+"binding.refresh" = "刷新授权状态";
+"binding.open" = "开启添加手机窗口";
+"binding.ownerReset" = "所有者只能在水族箱本地重置授权（连续两次 F1 或解绑全部并确认）。";
+"binding.membersHint" = "刷新读取当前授权槽位。协议不提供手机名称。";
+"binding.remove" = "移除成员槽位";
+"binding.removeMessage" = "移除当前占用该槽位的成员？请先核对当前授权列表。";
+"binding.leave" = "解除本机授权";
+"binding.leaveMessage" = "解除本机成员授权？将关闭自动重连。如系统配对记录未清除，请在系统蓝牙设置中忽略设备。";
+"binding.confirm" = "确认";
+"binding.error.identity" = "保存的设备身份或绑定模式已变化。请勿盲目重连，确认设备后再清除本地记录。";
+"binding.error.closed" = "配对窗口已关闭，请在水族箱使用添加手机或 F2，再扫描选择。";
+"binding.error.unauthorized" = "认证配对或授权失败。请检查水族箱添加手机窗口、系统配对码及两端旧配对记录，修正后重新扫描。";
+"binding.error.action" = "授权操作失败或结果不确定，请刷新授权状态后再操作。";
+"ble.phase.pairing" = "请完成系统蓝牙配对";

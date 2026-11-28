@@ -29,3 +29,7 @@ Phase 01 adds four direct products (Theme, ConstraintLayout, ContentState, Hud).
 Phase 02 directly adds PToolsLogging and PToolsStorage. No revision change; prior genuine lock retained pending Xcode resolution. Device logs contain phase/error categories, not device names, identifiers or payloads. Storage holds one local last-verified CoreBluetooth UUID/name record, not pairing credentials.
 
 Phase 03 adds PToolsModelCore as a directly linked product. The Device decoder uses strict policy, rejects duplicate keys and bounds JSON input to 65535 bytes. Ten products total; PTools revision unchanged. No new generated lock is fabricated.
+
+## Binding protocol update
+
+Current Pi baseline is a4448a9db4087bfdc62c51c80739ed1d3dc26676. See [BINDING_SYNC.md](BINDING_SYNC.md) for the superseding consumer Binding Service, role/identity verification, opt-in foreground automatic reconnect and negotiated read-status vs legacy-notify ACK transport. Earlier sections describe historical baselines; manual MAC trust and notify-only assumptions no longer apply to consumer mode. Physical acceptance remains pending.

@@ -38,3 +38,7 @@ Acceptance: run Scripts/validate_preflight.sh with real Xcode destination, regen
 ## Executed isolated codec regression
 
 Swift 6.2.1 Linux, default MainActor isolation, byte-identical NOTransactionV1.swift blob `415d30bdefd8f04460f6aac57736e0617a2d6d85` and NOTransactionV1Tests.swift blob `1172afaa57c0492b6261a35f33774c4f544d83ab`: six XCTest tests executed, zero failures. This proves pure frame/ACK/page tests only; no CoreBluetooth, UIKit, transaction runtime or PToolsModelCore tests were executed. Six additional model tests are authored and await host verification.
+
+## Binding protocol update
+
+Current Pi baseline is a4448a9db4087bfdc62c51c80739ed1d3dc26676. See [BINDING_SYNC.md](BINDING_SYNC.md) for the superseding consumer Binding Service, role/identity verification, opt-in foreground automatic reconnect and negotiated read-status vs legacy-notify ACK transport. Earlier sections describe historical baselines; manual MAC trust and notify-only assumptions no longer apply to consumer mode. Physical acceptance remains pending.

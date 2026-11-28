@@ -61,3 +61,7 @@ See [PHASE_02.md](PHASE_02.md) for IOS-033–060, shared real BLE session, encry
 ## Phase 03 implementation evidence
 
 See [PHASE_03.md](PHASE_03.md) for IOS-061–084. Shared Scene/Device frame primitives and a real Device-only serialized transaction lane are implemented; Device status/info/optional diagnostics populate the dashboard. No mock transport and no feeding/scene/OTA mutation. Physical BLE and Xcode acceptance remain pending.
+
+## Binding protocol update
+
+Current Pi baseline is a4448a9db4087bfdc62c51c80739ed1d3dc26676. See [BINDING_SYNC.md](BINDING_SYNC.md) for the superseding consumer Binding Service, role/identity verification, opt-in foreground automatic reconnect and negotiated read-status vs legacy-notify ACK transport. Earlier sections describe historical baselines; manual MAC trust and notify-only assumptions no longer apply to consumer mode. Physical acceptance remains pending.

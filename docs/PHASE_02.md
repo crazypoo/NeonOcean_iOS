@@ -44,3 +44,7 @@ The future Phase 03 transaction owner must acquire verifiedConnection(), check l
 ## Validation
 
 Run Scripts/validate_preflight.sh with a simulator destination, commit the regenerated lock and record Xcode build/test results. Seven new pure contract/record/gate tests plus prior tests are authored. Test on actual Pi with BlueZ service and operator paired/trusted allowlist; compare Pi logs and app state. Verify BLE permission rejection, radio off/on, no device, multiple devices, wrong Info, missing characteristic, pairing rejection/timeout, negotiated lengths, subscribe/cancel, interruption during connection and verification, disconnect on background, manual reconnect after relaunch, forget without unpairing, no duplicate central from diagnostics. Record OS, Pi revision, write limits and logs. This environment cannot run Xcode or physical BLE tests. Do not mark those rows passed until actual evidence exists.
+
+## Binding protocol update
+
+Current Pi baseline is a4448a9db4087bfdc62c51c80739ed1d3dc26676. See [BINDING_SYNC.md](BINDING_SYNC.md) for the superseding consumer Binding Service, role/identity verification, opt-in foreground automatic reconnect and negotiated read-status vs legacy-notify ACK transport. Earlier sections describe historical baselines; manual MAC trust and notify-only assumptions no longer apply to consumer mode. Physical acceptance remains pending.

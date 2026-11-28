@@ -60,7 +60,7 @@ final class NODeviceContractTests: XCTestCase {
     func testSnapshotGatesConcurrentOrBackgroundOperations() {
         var value = NODeviceSnapshot()
         XCTAssertTrue(value.canStart)
-        for phase in [NODevicePhase.scanning, .connecting, .verifying, .ready, .stopping] {
+        for phase in [NODevicePhase.scanning, .connecting, .pairing, .verifying, .ready, .stopping] {
             value.phase = phase
             XCTAssertFalse(value.canStart)
         }

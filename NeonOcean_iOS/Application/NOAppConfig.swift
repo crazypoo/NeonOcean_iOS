@@ -4,7 +4,7 @@ import Foundation
 nonisolated enum NOAppConfig {
     static let minimumOS = "17.0"
     static let contentMaxWidth: Double = 640
-    static let raspberryRevision = "13675a78898e75241a2044191a62f1f356bd9320"
+    static let raspberryRevision = "a4448a9db4087bfdc62c51c80739ed1d3dc26676"
     static let ptoolsRevision = "feea06632856c93cdee8ec589d3ca5d387b70a7a"
 
     static var version: String {

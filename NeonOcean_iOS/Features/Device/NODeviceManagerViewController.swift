@@ -10,14 +10,15 @@ enum NODevicePresentation {
 
     static func capabilityNames(_ capabilities: NOProtocolV1.Capabilities) -> String {
         let names: [(NOProtocolV1.Capabilities, String)] = [
-            (.feeding, "ble.cap.feeding"), (.ota, "ble.cap.ota"), (.scene, "ble.cap.scene"), (.device, "ble.cap.device")
+            (.binding, "binding.capability"), (.feeding, "ble.cap.feeding"), (.ota, "ble.cap.ota"), (.scene, "ble.cap.scene"), (.device, "ble.cap.device")
         ]
         return names.filter { capabilities.contains($0.0) }.map { NOL10n.text($0.1) }.joined(separator: " · ")
     }
 
     static func description(_ snapshot: NODeviceSnapshot) -> String {
         if let details = snapshot.details, snapshot.phase == .ready {
-            return details.name + "\n" + capabilityNames(details.capabilities)
+            let role = details.authorization.map { "\n" + NOL10n.text("binding.role." + ($0.role == .owner ? "owner" : "member")) } ?? ""
+            return details.name + "\n" + capabilityNames(details.capabilities) + role
         }
         if let error = snapshot.errorKey { return NOL10n.text(error) }
         return NOL10n.text("ble.connectHint")
@@ -153,6 +154,14 @@ final class NODeviceManagerViewController: NOBaseViewController {
         clear(actions)
         clear(results)
 
+        if snapshot.reconnectAttempt > 0 {
+            actions.addArrangedSubview(NOComponents.label(NOL10n.text("binding.reconnectAttempt") + " \(snapshot.reconnectAttempt)/3", secondary: true))
+        }
+        if snapshot.remembered?.stableID != nil, snapshot.phase == .ready || snapshot.canStart {
+            actions.addArrangedSubview(NOComponents.button(NOL10n.text(snapshot.autoReconnect ? "binding.autoOn" : "binding.autoOff")) { [weak self] in
+                self?.deviceSession.setAutoReconnect(!snapshot.autoReconnect)
+            })
+        }
         if snapshot.storageWarning {
             actions.addArrangedSubview(NOComponents.label(NOL10n.text("ble.error.storage"), secondary: true))
         }
@@ -171,11 +180,13 @@ final class NODeviceManagerViewController: NOBaseViewController {
                 NOL10n.text("ble.characteristics") + ": \(details.characteristicCount)"
             ].joined(separator: "\n")
             actions.addArrangedSubview(NOComponents.card([NOComponents.label(info, secondary: true)]))
+            actions.addArrangedSubview(NOComponents.label(NOL10n.text(details.transport == .readStatus ? "binding.transport.read" : "binding.transport.notify"), secondary: true))
+            if let auth = details.authorization { renderAuthorization(auth, snapshot: snapshot) }
             actions.addArrangedSubview(NOComponents.button(NOL10n.text("ble.disconnect")) { [weak self] in self?.deviceSession.disconnect() })
             return
         }
 
-        if snapshot.phase == .scanning || snapshot.phase == .connecting || snapshot.phase == .verifying {
+        if snapshot.phase == .scanning || snapshot.phase == .connecting || snapshot.phase == .pairing || snapshot.phase == .verifying {
             actions.addArrangedSubview(NOComponents.button(NOL10n.text("ble.cancel")) { [weak self] in self?.deviceSession.cancelDiscovery() })
         } else if snapshot.canStart {
             actions.addArrangedSubview(NOComponents.button(NOL10n.text("ble.scan"), symbol: "magnifyingglass") { [weak self] in self?.deviceSession.scan() })
@@ -184,6 +195,10 @@ final class NODeviceManagerViewController: NOBaseViewController {
                 actions.addArrangedSubview(NOComponents.button(NOL10n.text("ble.reconnect")) { [weak self] in self?.deviceSession.reconnect() })
                 actions.addArrangedSubview(NOComponents.button(NOL10n.text("ble.forget")) { [weak self] in self?.deviceSession.forget() })
             }
+        }
+        if let binding = snapshot.bindingInfo, snapshot.phase != .ready {
+            actions.addArrangedSubview(NOComponents.label(binding.deviceID.uuidString, secondary: true))
+            actions.addArrangedSubview(NOComponents.label(NOL10n.text(binding.windowOpen ? "binding.window.open" : "binding.window.closed"), secondary: true))
         }
         if snapshot.scanCompleted && snapshot.devices.isEmpty {
             results.addArrangedSubview(NOComponents.label(NOL10n.text("ble.noDevices"), secondary: true))
@@ -197,10 +212,71 @@ final class NODeviceManagerViewController: NOBaseViewController {
                 let identifier = device.identifier
                 let name = device.name.flatMap { $0.isEmpty ? nil : $0 } ?? NOL10n.text("ble.unnamed")
                 let title = "\(name) · \(identifier.suffix(8)) · \(device.rssi) dBm"
-                let button = NOComponents.button(title) { [weak self] in self?.deviceSession.connect(to: identifier) }
+                let button = NOComponents.button(title) { [weak self] in
+                    self?.confirm(title: NOL10n.text("binding.connectTitle"), message: NOL10n.text("binding.connectMessage")) { [weak self] in
+                        self?.deviceSession.connect(to: identifier)
+                    }
+                }
                 button.isEnabled = snapshot.canStart
                 results.addArrangedSubview(button)
             }
         }
     }
+
+    private func renderAuthorization(_ auth: NOBindingV1.Authorization, snapshot: NODeviceSnapshot) {
+        let role = NOL10n.text(auth.role == .owner ? "binding.role.owner" : "binding.role.member")
+        let window = NOL10n.text(auth.windowOpen ? "binding.window.open" : "binding.window.closed")
+        let stable = snapshot.details?.stableID?.uuidString ?? "—"
+        actions.addArrangedSubview(NOComponents.card([
+            NOComponents.label(NOL10n.text("binding.authorization"), style: .headline),
+            NOComponents.label(role + " · " + NOL10n.text("binding.slot") + " \(auth.slot)", secondary: true),
+            NOComponents.label(NOL10n.text("binding.deviceID") + ": " + stable, secondary: true),
+            NOComponents.label(NOL10n.text("binding.phoneCount") + " \(auth.phoneCount)/4", secondary: true),
+            NOComponents.label(window + "\n" + NOL10n.text("binding.window.note"), secondary: true)
+        ]))
+        if let error = snapshot.authorizationError { actions.addArrangedSubview(NOComponents.label(NOL10n.text(error), secondary: true)) }
+        let enabled = !snapshot.authorizationBusy && !snapshot.dashboard.loading && snapshot.active
+        let refresh = NOComponents.button(NOL10n.text("binding.refresh")) { [weak self] in self?.deviceSession.refreshAuthorization() }
+        refresh.isEnabled = enabled
+        actions.addArrangedSubview(refresh)
+        if auth.role == .owner {
+            let open = NOComponents.button(NOL10n.text("binding.open")) { [weak self] in self?.deviceSession.openBindingWindow() }
+            open.isEnabled = enabled && auth.phoneCount < 4
+            actions.addArrangedSubview(open)
+            actions.addArrangedSubview(NOComponents.label(NOL10n.text("binding.ownerReset"), secondary: true))
+            if snapshot.members.isEmpty {
+                actions.addArrangedSubview(NOComponents.label(NOL10n.text("binding.membersHint"), secondary: true))
+            }
+            for slot in snapshot.members {
+                let title = NOL10n.text("binding.slot") + " \(slot.number) · " + NOL10n.text("binding.role." + (slot.role == .owner ? "owner" : slot.role == .member ? "member" : "none"))
+                actions.addArrangedSubview(NOComponents.label(title))
+                if slot.role == .member {
+                    let button = NOComponents.button(NOL10n.text("binding.remove") + " \(slot.number)") { [weak self] in
+                        self?.confirm(title: NOL10n.text("binding.remove"), message: NOL10n.text("binding.removeMessage") + " \(slot.number)", destructive: true) { [weak self] in
+                            self?.deviceSession.removeAuthorization(slot: slot.number)
+                        }
+                    }
+                    button.isEnabled = enabled
+                    actions.addArrangedSubview(button)
+                }
+            }
+        } else {
+            let leave = NOComponents.button(NOL10n.text("binding.leave")) { [weak self] in
+                self?.confirm(title: NOL10n.text("binding.leave"), message: NOL10n.text("binding.leaveMessage"), destructive: true) { [weak self] in
+                    self?.deviceSession.removeAuthorization(slot: auth.slot)
+                }
+            }
+            leave.isEnabled = enabled
+            actions.addArrangedSubview(leave)
+        }
+    }
+
+    private func confirm(title: String, message: String, destructive: Bool = false, action: @escaping @MainActor () -> Void) {
+        guard presentedViewController == nil else { return }
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: NOL10n.text("ble.cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: NOL10n.text("binding.confirm"), style: destructive ? .destructive : .default) { _ in action() })
+        present(alert, animated: true)
+    }
+
 }

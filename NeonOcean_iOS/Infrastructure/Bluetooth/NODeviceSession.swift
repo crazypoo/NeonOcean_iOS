@@ -21,11 +21,18 @@ final class NODeviceSession {
     private var transactionLane: NOTransactionLane?
     private var dashboardTask: Task<Void, Never>?
     private var dashboardID: UUID?
+    private var authorizationTask: Task<Void, Never>?
+    private var authorizationID: UUID?
+    private var reconnectTask: Task<Void, Never>?
+    private var reconnectID: UUID?
+    private var reconnectBudget = 3
+    private let autoKey = "neonocean.ble.autoReconnect.v1"
     private var observers: [UUID: AsyncStream<NODeviceSnapshot>.Continuation] = [:]
     private var recordMutation = 0
     private(set) var snapshot = NODeviceSnapshot()
 
     init() {
+        snapshot.autoReconnect = UserDefaults.standard.bool(forKey: autoKey)
         let storage = storage, key = recordKey
         Task { [weak self] in
             do {
@@ -34,6 +41,7 @@ final class NODeviceSession {
                 guard let self, self.recordMutation == 0 else { return }
                 self.snapshot.remembered = record
                 self.publish()
+                self.scheduleReconnect()
             } catch {
                 guard let self, self.recordMutation == 0 else { return }
                 self.snapshot.storageWarning = true
@@ -47,6 +55,8 @@ final class NODeviceSession {
         radioTask?.cancel()
         linkTask?.cancel()
         dashboardTask?.cancel()
+        authorizationTask?.cancel()
+        reconnectTask?.cancel()
         for continuation in observers.values { continuation.finish() }
         if let link { Task { await link.disconnect() } }
     }
@@ -80,25 +90,35 @@ final class NODeviceSession {
             dashboardTask?.cancel()
             dashboardTask = nil
             snapshot.dashboard = .init()
+            authorizationID = nil
+            authorizationTask?.cancel()
+            authorizationTask = nil
+            snapshot.authorizationBusy = false
+            snapshot.members = []
+            if phase != .pairing && phase != .verifying { snapshot.bindingInfo = nil }
+            snapshot.authorizationError = nil
         }
         publish()
     }
 
     func activate() {
+        let wasInactive = !snapshot.active
         snapshot.active = true
+        if wasInactive { reconnectBudget = 3 }
         publish()
-        // No radio access, permission prompt or reconnect on cold launch/foreground.
+        scheduleReconnect()
     }
 
     func suspend() {
         snapshot.active = false
+        cancelReconnect()
         radioID = nil
         radioTask?.cancel()
         radioTask = nil
         snapshot.radio = nil
         snapshot.devices = []
         snapshot.scanCompleted = false
-        disconnect()
+        disconnectLink()
         publish()
     }
 
@@ -114,7 +134,9 @@ final class NODeviceSession {
                 self.snapshot.radio = state
                 self.publish()
                 if state != .poweredOn && self.snapshot.phase == .ready {
-                    self.disconnect()
+                    self.disconnectLink()
+                } else if state == .poweredOn {
+                    self.scheduleReconnect()
                 }
             }
             guard let self, self.radioID == id else { return }
@@ -131,6 +153,7 @@ final class NODeviceSession {
 
     func scan() {
         guard snapshot.canStart, operation == nil, link == nil else { return }
+        cancelReconnect()
         observeRadio()
         let id = UUID()
         operationID = id
@@ -185,15 +208,20 @@ final class NODeviceSession {
         guard let item = snapshot.devices.first(where: { $0.identifier == identifier }),
               let uuid = UUID(uuidString: item.identifier) else { return }
         let name = item.name.flatMap { $0.isEmpty ? nil : $0 } ?? "NeonOcean"
-        beginConnect(.init(identifier: uuid, name: name))
+        let expected = snapshot.remembered?.identifier == uuid ? snapshot.remembered?.stableID : nil
+        cancelReconnect()
+        reconnectBudget = 3
+        beginConnect(.init(identifier: uuid, name: name, stableID: expected), allowClaim: true, automatic: false)
     }
 
     func reconnect() {
         guard let record = snapshot.remembered else { return }
-        beginConnect(record)
+        cancelReconnect()
+        reconnectBudget = 3
+        beginConnect(record, allowClaim: false, automatic: false)
     }
 
-    private func beginConnect(_ device: NORememberedDevice) {
+    private func beginConnect(_ device: NORememberedDevice, allowClaim: Bool, automatic: Bool) {
         guard snapshot.active, operation == nil, link == nil, snapshot.canStart else { return }
         observeRadio()
         let id = UUID()
@@ -201,11 +229,11 @@ final class NODeviceSession {
         phase(.connecting)
         operation = Task { [weak self] in
             guard let self else { return }
-            await self.runConnect(id, device: device)
+            await self.runConnect(id, device: device, allowClaim: allowClaim, automatic: automatic)
         }
     }
 
-    private func runConnect(_ id: UUID, device: NORememberedDevice) async {
+    private func runConnect(_ id: UUID, device: NORememberedDevice, allowClaim: Bool, automatic: Bool) async {
         var candidate: PTBluetoothConnection?
         do {
             try check(id)
@@ -220,13 +248,54 @@ final class NODeviceSession {
             }
             try check(id)
             try NODeviceContract.validateInfo(characteristics)
-            // This encrypted read lets iOS prompt for pairing if the peripheral requires it.
-            // Only the Pi/OS decides trust; the app cannot pair or whitelist programmatically.
+            let binding = characteristics.contains { $0.service == NOBindingV1.service.uppercased() }
+            var stableID: UUID?
+            var authorization: NOBindingV1.Authorization?
+            var verifiedDevice = device
+            if binding {
+                try NODeviceContract.validateBinding(characteristics)
+                let info = try NOBindingV1.decodeInfo(await bindingRead(connection, NOBindingV1.info))
+                try check(id)
+                if let expected = device.stableID, expected != info.deviceID { throw NOBindingV1.Failure.identityMismatch }
+                stableID = info.deviceID
+                snapshot.bindingInfo = info
+                publish()
+                // Only a deliberate scan-result selection may CLAIM. Auto/manual remembered
+                // reconnect always reads the authenticated status, never claims a new slot.
+                if allowClaim && info.windowOpen && info.phoneCount < info.maxPhones {
+                    phase(.pairing)
+                    do {
+                        try await bindingWrite(connection, NOBindingV1.claim, timeout: 100)
+                    } catch {
+                        try check(id)
+                        guard Self.isSecurityError(error), await connection.currentInfo().state == .ready else { throw error }
+                        // A single retry after CoreBluetooth reports an ATT security error.
+                        // The OS owns its passkey UI. No app PIN, no Just Works downgrade.
+                        try await bindingWrite(connection, NOBindingV1.claim, timeout: 100)
+                    }
+                    try check(id)
+                }
+                phase(.verifying)
+                let auth = try NOBindingV1.decodeAuthorization(await bindingRead(connection, NOBindingV1.status, timeout: 30))
+                try check(id)
+                guard auth.role != .none else {
+                    throw info.windowOpen ? NOBindingV1.Failure.unauthorized : NOBindingV1.Failure.windowClosed
+                }
+                authorization = auth
+                snapshot.bindingInfo = .init(deviceID: info.deviceID, windowOpen: auth.windowOpen, phoneCount: auth.phoneCount, maxPhones: info.maxPhones)
+                verifiedDevice.stableID = info.deviceID
+            } else if device.stableID != nil {
+                throw NOBindingV1.Failure.legacyChanged
+            }
+            // Business Info is protected and can acquire the Pi's single business lease.
             let bytes = try await connection.read(
                 service: .init(rawValue: NOProtocolV1.feedingService),
                 characteristic: .init(rawValue: NOProtocolV1.deviceInfo), timeout: 30)
             try check(id)
-            let capabilities = try NOProtocolV1.decodeInfo(bytes)
+            let advertised = try NOProtocolV1.decodeInfo(bytes)
+            guard advertised.contains(.binding) == binding else { throw NOBindingV1.Failure.invalidFrame }
+            let capabilities = authorization.map { NOBindingV1.effective(advertised, role: $0.role) } ?? advertised
+            let transport: NOAckTransport = binding ? .readStatus : .notification
             let responseLength = try await connection.maximumWriteValueLength(withResponse: true)
             let streamLength = try await connection.maximumWriteValueLength(withResponse: false)
             try check(id)
@@ -234,16 +303,18 @@ final class NODeviceSession {
                                           responseLength: responseLength, streamLength: streamLength)
             // Verify subscribe barrier on the mandatory status characteristic. No command is written.
             // Release it before marking ready so Phase 03 owns future transaction subscriptions.
-            let subscription = try await connection.subscribe(service: .init(rawValue: NOProtocolV1.feedingService),
-                characteristic: .init(rawValue: NOProtocolV1.feedingStatus), timeout: 10)
-            await subscription.cancel()
+            if transport == .notification {
+                let subscription = try await connection.subscribe(service: .init(rawValue: NOProtocolV1.feedingService),
+                    characteristic: .init(rawValue: NOProtocolV1.feedingStatus), timeout: 10)
+                await subscription.cancel()
+            }
             try check(id)
             guard await connection.currentInfo().state == .ready else { throw NODeviceContract.Failure.disconnected }
             try check(id)
             recordMutation += 1
             do {
-                try await storage.set(JSONEncoder().encode(device), for: recordKey)
-                snapshot.remembered = device
+                try await storage.set(JSONEncoder().encode(verifiedDevice), for: recordKey)
+                snapshot.remembered = verifiedDevice
                 snapshot.storageWarning = false
             } catch {
                 snapshot.storageWarning = true
@@ -255,13 +326,15 @@ final class NODeviceSession {
             link = connection
             linkID = id
             snapshot.details = .init(identifier: device.identifier, name: device.name, capabilities: capabilities,
-                                     responseLength: responseLength, streamLength: streamLength, characteristicCount: characteristics.count)
+                                     responseLength: responseLength, streamLength: streamLength, characteristicCount: characteristics.count,
+                                     stableID: stableID, authorization: authorization, transport: transport)
             operation = nil
             operationID = nil
             candidate = nil
             if capabilities.contains(.device) {
-                transactionLane = NOTransactionLane(connection: connection, writeLength: responseLength)
+                transactionLane = NOTransactionLane(connection: connection, writeLength: responseLength, transport: transport)
             }
+            snapshot.reconnectAttempt = 0
             phase(.ready)
             watchLink(connection, id: id)
             refreshDashboard()
@@ -270,7 +343,11 @@ final class NODeviceSession {
             guard owns(id) else { return }
             let cancelled = Task.isCancelled || !snapshot.active || snapshot.phase == .stopping
             if !cancelled { log(error) }
-            finishOperation(id, error: cancelled ? nil : Self.errorKey(for: error))
+            let key = Self.errorKey(for: error)
+            finishOperation(id, error: cancelled ? nil : key)
+            if automatic && !cancelled && Self.retryable(error) { scheduleReconnect() }
+            else if automatic && !cancelled { reconnectBudget = 0 }
+            if reconnectTask == nil { snapshot.reconnectAttempt = 0; publish() }
         }
     }
 
@@ -286,12 +363,13 @@ final class NODeviceSession {
             self.linkID = nil
             self.linkTask = nil
             self.phase(.failed, error: "ble.error.disconnected")
+            self.scheduleReconnect()
         }
     }
 
     /// One shared read-only lane. Future features must extend this owner, not open a second central.
     func refreshDashboard() {
-        guard snapshot.active, snapshot.phase == .ready, dashboardTask == nil,
+        guard snapshot.active, snapshot.phase == .ready, dashboardTask == nil, authorizationTask == nil,
               let lane = transactionLane, let connectionID = linkID else { return }
         let id = UUID()
         dashboardID = id
@@ -389,12 +467,18 @@ final class NODeviceSession {
     }
 
     func cancelDiscovery() {
-        if snapshot.phase == .scanning || snapshot.phase == .connecting || snapshot.phase == .verifying {
-            disconnect()
+        if snapshot.phase == .scanning || snapshot.phase == .connecting || snapshot.phase == .pairing || snapshot.phase == .verifying {
+            setAutoReconnect(false)
+            disconnectLink()
         }
     }
 
     func disconnect() {
+        setAutoReconnect(false)
+        disconnectLink()
+    }
+
+    private func disconnectLink() {
         if let operation {
             phase(.stopping)
             operation.cancel()
@@ -414,11 +498,13 @@ final class NODeviceSession {
         operation = Task { [weak self] in
             await connection.disconnect()
             self?.finishOperation(id, error: nil)
+            self?.scheduleReconnect()
         }
     }
 
     func forget() {
         guard operation == nil, link == nil, !snapshot.phase.busy else { return }
+        setAutoReconnect(false)
         let id = UUID()
         operationID = id
         recordMutation += 1
@@ -447,7 +533,174 @@ final class NODeviceSession {
         PTLogger.warning("NeonOcean BLE operation failed: " + Self.errorKey(for: error), category: .bluetooth)
     }
 
+    func setAutoReconnect(_ enabled: Bool) {
+        snapshot.autoReconnect = enabled
+        UserDefaults.standard.set(enabled, forKey: autoKey)
+        if enabled { reconnectBudget = 3; scheduleReconnect() }
+        else { cancelReconnect() }
+        publish()
+    }
+
+    private func cancelReconnect() {
+        reconnectID = nil
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        snapshot.reconnectAttempt = 0
+    }
+
+    private func scheduleReconnect() {
+        guard snapshot.active, snapshot.autoReconnect, snapshot.canStart,
+              reconnectBudget > 0, operation == nil, reconnectTask == nil,
+              let device = snapshot.remembered, device.stableID != nil,
+              snapshot.radio != .unauthorized, snapshot.radio != .unsupported,
+              snapshot.radio != .poweredOff else { return }
+        let attempt = 4 - reconnectBudget
+        let delay = [2,5,10][attempt - 1]
+        let token = UUID()
+        reconnectID = token
+        snapshot.reconnectAttempt = attempt
+        publish()
+        reconnectTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard let self, self.reconnectID == token else { return }
+            self.reconnectID = nil
+            self.reconnectTask = nil
+            guard self.snapshot.active, self.snapshot.autoReconnect, self.snapshot.canStart,
+                  self.operation == nil, self.snapshot.remembered == device,
+                  self.snapshot.radio != .poweredOff, self.snapshot.radio != .unauthorized, self.snapshot.radio != .unsupported else {
+                self.snapshot.reconnectAttempt = 0; self.publish(); return
+            }
+            self.reconnectBudget -= 1
+            self.beginConnect(device, allowClaim: false, automatic: true)
+        }
+    }
+
+    private static func retryable(_ error: Error) -> Bool {
+        // Never automatically retry an authorization, identity or malformed protocol error.
+        guard let error = error as? PTBluetoothError else { return false }
+        switch error {
+        case .timeout, .peripheralNotFound: return true
+        default: return false
+        }
+    }
+
+    private static func isSecurityError(_ error: Error) -> Bool {
+        let ns = error as NSError
+        return ns.domain == CBATTErrorDomain &&
+            [CBATTError.Code.insufficientAuthentication.rawValue, CBATTError.Code.insufficientEncryption.rawValue,
+             CBATTError.Code.insufficientEncryptionKeySize.rawValue].contains(ns.code)
+    }
+
+    private func bindingRead(_ connection: PTBluetoothConnection, _ characteristic: String, timeout: TimeInterval = 10) async throws -> Data {
+        try await connection.read(service: .init(rawValue: NOBindingV1.service), characteristic: .init(rawValue: characteristic), timeout: timeout)
+    }
+
+    private func bindingWrite(_ connection: PTBluetoothConnection, _ bytes: Data, timeout: TimeInterval = 10) async throws {
+        try await connection.write(bytes, service: .init(rawValue: NOBindingV1.service),
+                                   characteristic: .init(rawValue: NOBindingV1.control), withResponse: true, timeout: timeout)
+    }
+
+    private enum AuthorizationAction { case refresh, open, remove(UInt8) }
+
+    func refreshAuthorization() { manageAuthorization(.refresh) }
+    func openBindingWindow() { manageAuthorization(.open) }
+    func removeAuthorization(slot: UInt8) { manageAuthorization(.remove(slot)) }
+
+    private func manageAuthorization(_ action: AuthorizationAction) {
+        guard snapshot.active, snapshot.phase == .ready, dashboardTask == nil,
+              authorizationTask == nil, let connection = link, let generation = linkID,
+              let auth = snapshot.details?.authorization else { return }
+        switch action {
+        case .refresh: break
+        case .open: guard auth.role == .owner else { return }
+        case .remove(let slot):
+            guard (auth.role == .member && slot == auth.slot) ||
+                (auth.role == .owner && snapshot.members.contains(where: { $0.number == slot && $0.role == .member })) else { return }
+            // A self-revoke may disconnect before didWriteValueFor arrives. Never auto-rebind.
+            if slot == auth.slot { setAutoReconnect(false) }
+        }
+        let token = UUID()
+        authorizationID = token
+        snapshot.authorizationBusy = true
+        snapshot.authorizationError = nil
+        publish()
+        authorizationTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if self.authorizationID == token {
+                    self.authorizationTask = nil
+                    self.authorizationID = nil
+                    self.snapshot.authorizationBusy = false
+                    self.publish()
+                }
+            }
+            do {
+                // Re-read live role before any privileged write. Server remains authoritative.
+                let before = try NOBindingV1.decodeAuthorization(await self.bindingRead(connection, NOBindingV1.status))
+                guard self.authorizationCurrent(token, generation), before.role == auth.role, before.slot == auth.slot else {
+                    throw NOBindingV1.Failure.unauthorized
+                }
+                switch action {
+                case .refresh: break
+                case .open:
+                    guard before.role == .owner else { throw NOBindingV1.Failure.denied }
+                    try await self.bindingWrite(connection, NOBindingV1.open)
+                case .remove(let slot):
+                    if before.role == .owner {
+                        let slots = try NOBindingV1.decodeMembers(await self.bindingRead(connection, NOBindingV1.members))
+                        guard self.authorizationCurrent(token, generation),
+                              slots.contains(where: { $0.number == slot && $0.role == .member }) else { throw NOBindingV1.Failure.denied }
+                    } else if before.role != .member || slot != before.slot { throw NOBindingV1.Failure.denied }
+                    try await self.bindingWrite(connection, try NOBindingV1.remove(slot: slot))
+                    if slot == before.slot {
+                        // GATT success means the registry removal was accepted; bond cleanup is asynchronous.
+                        guard self.authorizationCurrent(token, generation) else { return }
+                        self.recordMutation += 1
+                        self.snapshot.remembered = nil
+                        do { try await self.storage.removeValue(for: self.recordKey) }
+                        catch { self.snapshot.storageWarning = true }
+                        if self.authorizationCurrent(token, generation) { self.disconnectLink() }
+                        return
+                    }
+                }
+                guard self.authorizationCurrent(token, generation) else { return }
+                let info = try NOBindingV1.decodeInfo(await self.bindingRead(connection, NOBindingV1.info))
+                let current = try NOBindingV1.decodeAuthorization(await self.bindingRead(connection, NOBindingV1.status))
+                guard self.authorizationCurrent(token, generation), info.deviceID == self.snapshot.details?.stableID,
+                      current.role == before.role, current.slot == before.slot else { throw NOBindingV1.Failure.unauthorized }
+                let members = current.role == .owner ? try NOBindingV1.decodeMembers(await self.bindingRead(connection, NOBindingV1.members)) : []
+                guard self.authorizationCurrent(token, generation) else { return }
+                self.snapshot.bindingInfo = info
+                self.snapshot.details?.authorization = current
+                self.snapshot.members = members
+            } catch {
+                guard self.authorizationCurrent(token, generation) else { return }
+                self.snapshot.members = []
+                self.snapshot.authorizationError = "binding.error.action"
+                self.publish()
+                if let failure = error as? NOBindingV1.Failure, failure == .unauthorized {
+                    self.setAutoReconnect(false)
+                    self.disconnectLink()
+                }
+            }
+        }
+    }
+
+    private func authorizationCurrent(_ token: UUID, _ generation: UUID) -> Bool {
+        !Task.isCancelled && snapshot.active && snapshot.phase == .ready &&
+            authorizationID == token && linkID == generation
+    }
+
     private static func errorKey(for error: Error) -> String {
+        if Self.isSecurityError(error) { return "binding.error.unauthorized" }
+        if let error = error as? NOBindingV1.Failure {
+            switch error {
+            case .identityMismatch, .legacyChanged: return "binding.error.identity"
+            case .windowClosed: return "binding.error.closed"
+            case .unauthorized, .denied: return "binding.error.unauthorized"
+            case .invalidFrame: return "ble.error.contract"
+            }
+        }
         if error is NOProtocolV1.DecodeError { return "ble.error.protocol" }
         if let failure = error as? NODeviceContract.Failure {
             switch failure {

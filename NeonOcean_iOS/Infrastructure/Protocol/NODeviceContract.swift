@@ -38,10 +38,11 @@ nonisolated enum NODeviceContract {
     static func uuid(_ prefix: String) -> String { prefix + NOProtocolV1.suffix }
 
     static func requirements(for capabilities: NOProtocolV1.Capabilities) -> [Requirement] {
+        let statusProperties = capabilities.contains(.binding) ? read : read | notify
         var result = [
             Requirement(service: NOProtocolV1.feedingService, characteristic: NOProtocolV1.feedingControl, properties: write),
             Requirement(service: NOProtocolV1.feedingService, characteristic: NOProtocolV1.feedingStream, properties: writeWithoutResponse),
-            Requirement(service: NOProtocolV1.feedingService, characteristic: NOProtocolV1.feedingStatus, properties: read | notify),
+            Requirement(service: NOProtocolV1.feedingService, characteristic: NOProtocolV1.feedingStatus, properties: statusProperties),
             Requirement(service: NOProtocolV1.feedingService, characteristic: NOProtocolV1.deviceInfo, properties: read)
         ]
         for (bit, prefixes) in [
@@ -51,9 +52,18 @@ nonisolated enum NODeviceContract {
         ] where capabilities.contains(bit) {
             result.append(Requirement(service: uuid(prefixes[0]), characteristic: uuid(prefixes[1]), properties: write))
             result.append(Requirement(service: uuid(prefixes[0]), characteristic: uuid(prefixes[2]), properties: write))
-            result.append(Requirement(service: uuid(prefixes[0]), characteristic: uuid(prefixes[3]), properties: read | notify))
+            result.append(Requirement(service: uuid(prefixes[0]), characteristic: uuid(prefixes[3]), properties: statusProperties))
         }
         return result
+    }
+
+    static func validateBinding(_ characteristics: [NOCharacteristicDescription]) throws {
+        try validate([
+            Requirement(service: NOBindingV1.service, characteristic: NOBindingV1.info, properties: read),
+            Requirement(service: NOBindingV1.service, characteristic: NOBindingV1.control, properties: write),
+            Requirement(service: NOBindingV1.service, characteristic: NOBindingV1.status, properties: read),
+            Requirement(service: NOBindingV1.service, characteristic: NOBindingV1.members, properties: read)
+        ], in: characteristics)
     }
 
     static func validateInfo(_ characteristics: [NOCharacteristicDescription]) throws {

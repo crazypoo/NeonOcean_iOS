@@ -37,3 +37,7 @@ Actual BLE scan, explicit selection, connect, encrypted Info read, V1/mandatory 
 ## Phase 03 update
 
 Device V1 uses shared 32–36/160–161 framing, little endian, fresh nonzero request IDs, strict ACK offset/revision validation and 10-byte reply pages. The real Device lane exposes only status/info/diagnostics, serializes transactions and never replays ambiguous writes. On uncertain failure disconnect; Pi partial transfer expiry is 60 seconds and is not cleared by disconnect. Scene/Feeding/OTA execution remains deferred. Snapshot age and recovered metadata are displayed; diagnostics engine heartbeat is not live telemetry. Physical acceptance pending.
+
+## Binding protocol update
+
+Current Pi baseline is a4448a9db4087bfdc62c51c80739ed1d3dc26676. See [BINDING_SYNC.md](BINDING_SYNC.md) for the superseding consumer Binding Service, role/identity verification, opt-in foreground automatic reconnect and negotiated read-status vs legacy-notify ACK transport. Earlier sections describe historical baselines; manual MAC trust and notify-only assumptions no longer apply to consumer mode. Physical acceptance remains pending.

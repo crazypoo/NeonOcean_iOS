@@ -20,6 +20,7 @@ nonisolated enum NOProtocolV1 {
         static let ota = Self(rawValue: 2)
         static let scene = Self(rawValue: 4)
         static let device = Self(rawValue: 8)
+        static let binding = Self(rawValue: 16)
     }
 
     enum DecodeError: Error, Equatable, Sendable {

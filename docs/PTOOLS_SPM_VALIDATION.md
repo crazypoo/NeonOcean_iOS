@@ -32,3 +32,7 @@ The app uses nine direct products. NODeviceSession is the only BLE central owner
 Ten direct products, including PToolsModelCore. New codec/model fixture XCTest files are included in the existing test target; Xcode and actual Pi validation remain pending. See PHASE_03.md for gates.
 
 Phase 03 executed isolated Swift 6.2.1 codec XCTest: 6/6 passed, byte-identical source/test blobs verified (see PHASE_03.md). Model tests and full host/real BLE remain pending.
+
+## Binding protocol update
+
+Current Pi baseline is a4448a9db4087bfdc62c51c80739ed1d3dc26676. See [BINDING_SYNC.md](BINDING_SYNC.md) for the superseding consumer Binding Service, role/identity verification, opt-in foreground automatic reconnect and negotiated read-status vs legacy-notify ACK transport. Earlier sections describe historical baselines; manual MAC trust and notify-only assumptions no longer apply to consumer mode. Physical acceptance remains pending.
