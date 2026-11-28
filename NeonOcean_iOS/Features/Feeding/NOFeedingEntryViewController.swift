@@ -27,11 +27,11 @@ final class NOFeedingEntryViewController: NODeviceAwareViewController {
     private lazy var stopButton = NOComponents.button(NOL10n.text("feeding.stop"), symbol: "stop.fill") { [weak self] in self?.stop() }
     private lazy var closeButton = NOComponents.button(NOL10n.text("common.close")) { [weak self] in self?.close() }
 
-    deinit { sampleTask?.cancel() }
+//    deinit { sampleTask?.cancel() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        setTitle(NOL10n.text("feeding.title"))
+        titleSet(NOL10n.text("feeding.title"))
         heading(NOL10n.text("feeding.title"), detail: NOL10n.text("feeding.instructions"))
         addDeviceStatus()
         selector.selectedSegmentIndex = 0

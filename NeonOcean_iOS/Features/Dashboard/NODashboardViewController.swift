@@ -18,11 +18,11 @@ final class NODashboardViewController: NODeviceAwareViewController {
     private var renderedReady: Bool?
     private var built = false
 
-    deinit { freshnessTask?.cancel() }
+//    deinit { freshnessTask?.cancel() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        setTitle(NOL10n.text("tab.dashboard"))
+        titleSet(NOL10n.text("tab.dashboard"))
         heading("NeonOcean", detail: NOL10n.text("dashboard.subtitle"))
         addDeviceStatus()
         add(NOComponents.button(NOL10n.text("eco.title"),symbol:"waveform.path") { [weak self] in

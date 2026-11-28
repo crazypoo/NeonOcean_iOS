@@ -21,7 +21,7 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        setTitle(NOL10n.text("tab.life"))
+        titleSet(NOL10n.text("tab.life"))
         heading(NOL10n.text("life.heading"), detail: NOL10n.text("life.savedHint"))
         addDeviceStatus()
         add(NOComponents.button(NOL10n.text("eco.title"),symbol:"waveform.path") { [weak self] in

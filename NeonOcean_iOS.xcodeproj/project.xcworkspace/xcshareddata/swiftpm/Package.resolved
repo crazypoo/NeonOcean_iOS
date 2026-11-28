@@ -204,7 +204,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/crazypoo/PTools.git",
       "state" : {
-        "revision" : "d7e6bf1cd6b2c92cbfb409cd993266a5347c0f36"
+        "revision" : "feea06632856c93cdee8ec589d3ca5d387b70a7a"
       }
     },
     {

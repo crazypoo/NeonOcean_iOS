@@ -24,7 +24,7 @@ final class NOSoftwareOTAViewController: NODeviceAwareViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        setTitle(NOL10n.text("software.title")); heading(NOL10n.text("software.title"),detail:NOL10n.text("software.hint"))
+        titleSet(NOL10n.text("software.title")); heading(NOL10n.text("software.title"),detail:NOL10n.text("software.hint"))
         addDeviceStatus()
         add(NOComponents.card([statusLabel,message,indicator,refresh,check,install,recover,stop]))
         add(NOComponents.label(NOL10n.text("software.noPercent"),secondary:true))

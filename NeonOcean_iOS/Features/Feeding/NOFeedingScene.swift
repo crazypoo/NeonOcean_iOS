@@ -17,7 +17,7 @@ final class NOFeedingScene: SKScene {
     private var enabled = false
     var onExit: (@MainActor (Int) -> Bool)?
 
-    init() {
+    override init() {
         super.init(size: CGSize(width: 320, height: 340))
         scaleMode = .aspectFit
         backgroundColor = UIColor(red: 0.035, green: 0.075, blue: 0.12, alpha: 1)

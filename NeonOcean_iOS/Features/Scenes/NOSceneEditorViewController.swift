@@ -28,7 +28,7 @@ final class NOSceneEditorViewController: NOScenePage {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        setTitle(NOL10n.text(sceneID == nil ? "scene.import" : "scene.editor"))
+        titleSet(NOL10n.text(sceneID == nil ? "scene.import" : "scene.editor"))
         heading(NOL10n.text(sceneID == nil ? "scene.import" : "scene.editor"),detail:sceneID ?? NOL10n.text("scene.importHint"))
         addProgress(); add(missing)
         if sceneID != nil {

@@ -35,11 +35,11 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
         super.init(deviceSession:deviceSession)
     }
     required init?(coder: NSCoder) { nil }
-    deinit { freshnessTask?.cancel() }
+//    deinit { freshnessTask?.cancel() }
     override func viewDidLoad() {
         super.viewDidLoad()
         let key = "eco." + Row.collection.rawValue
-        setTitle(NOL10n.text(key))
+        titleSet(NOL10n.text(key))
         heading(NOL10n.text(key),detail:NOL10n.text(key + "Hint"))
         addDeviceStatus()
         if Row.collection == .events { add(NOComponents.label(NOL10n.text("eco.eventOrder"),secondary:true)) }

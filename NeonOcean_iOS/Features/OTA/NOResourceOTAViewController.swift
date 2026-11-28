@@ -43,7 +43,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        setTitle(NOL10n.text("ota.title")); heading(NOL10n.text("ota.title"),detail:NOL10n.text("ota.hint"))
+        titleSet(NOL10n.text("ota.title")); heading(NOL10n.text("ota.title"),detail:NOL10n.text("ota.hint"))
         addDeviceStatus(); add(message)
         add(NOComponents.card([transferLabel,progress,importButton,upload,query,verify,install,cancel,pause,remove]))
         add(refresh); body.axis = .vertical; body.spacing = 12; add(body)

@@ -1,6 +1,7 @@
 import UIKit
 import PToolsBluetooth
 import PToolsTheme
+import ptools
 
 @MainActor
 enum NODevicePresentation {
@@ -45,7 +46,11 @@ class NODeviceAwareViewController: NOBaseViewController {
 
     required init?(coder: NSCoder) { nil }
 
-    deinit { observation?.cancel() }
+//    deinit {
+//        MainActor.gcdRunUnsafely {
+//            observation?.cancel()
+//        }
+//    }
 
     func addDeviceStatus() {
         add(NOComponents.card([
@@ -106,7 +111,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { nil }
-    deinit { observation?.cancel() }
+//    deinit { observation?.cancel() }
 
     override func viewDidLoad() {
         super.viewDidLoad()

@@ -26,7 +26,7 @@ final class NOLineageViewController: NODeviceAwareViewController {
     required init?(coder: NSCoder) { nil }
     override func viewDidLoad() {
         super.viewDidLoad()
-        setTitle(NOL10n.text("life.lineage"))
+        titleSet(NOL10n.text("life.lineage"))
         heading(NOL10n.text("life.lineage"), detail: NOL10n.text("life.treeHint"))
         add(refresh); body.axis = .vertical; body.spacing = 12; add(body)
         built = true; renderDevice(deviceSession.snapshot)

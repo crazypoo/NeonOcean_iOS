@@ -22,7 +22,7 @@ final class NOSceneScheduleViewController: NOScenePage {
     required init?(coder:NSCoder) { nil }
     override func viewDidLoad() {
         super.viewDidLoad()
-        setTitle(NOL10n.text("scene.schedule"))
+        titleSet(NOL10n.text("scene.schedule"))
         heading(NOL10n.text("scene.schedule"),detail:NOL10n.text("scene.scheduleHint"))
         addProgress(); add(time); add(chosen); add(choose); add(insert)
         body.axis = .vertical; body.spacing = 12; add(body); add(clear); add(commit)

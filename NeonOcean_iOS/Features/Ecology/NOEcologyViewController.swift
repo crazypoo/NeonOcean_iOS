@@ -19,10 +19,10 @@ final class NOEcologyViewController: NODeviceAwareViewController {
     private lazy var refresh = NOComponents.button(NOL10n.text("life.refresh"), symbol: "arrow.clockwise") { [weak self] in self?.load() }
     private var links: [UIView] = []
 
-    deinit { freshnessTask?.cancel() }
+//    deinit { freshnessTask?.cancel() }
     override func viewDidLoad() {
         super.viewDidLoad()
-        setTitle(NOL10n.text("eco.title"))
+        titleSet(NOL10n.text("eco.title"))
         heading(NOL10n.text("eco.title"), detail: NOL10n.text("eco.hint"))
         addDeviceStatus()
         add(summary); add(refresh); add(spinner)

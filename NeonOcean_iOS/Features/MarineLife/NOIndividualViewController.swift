@@ -28,7 +28,7 @@ final class NOIndividualViewController: NODeviceAwareViewController {
     required init?(coder: NSCoder) { nil }
     override func viewDidLoad() {
         super.viewDidLoad()
-        setTitle(NOL10n.text("life.individual"))
+        titleSet(NOL10n.text("life.individual"))
         heading(NOL10n.text("life.individual"), detail: uuid)
         add(refresh); add(lineage)
         body.axis = .vertical; body.spacing = 12; add(body)

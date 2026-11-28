@@ -2,67 +2,50 @@
   "default-configuration": "Release",
   "configurations": [
     "Debug",
-    "Release"
+    "Release",
   ],
   "localizations": {
     "development": "en",
     "supported": [
       "Base",
-      "en",
       "zh-Hans",
-      "zh-Hant"
-    ]
+      "zh-Hant",
+    ],
   },
   "packages": [
     {
       "kind": "remote",
       "repository": "https://github.com/crazypoo/PTools.git",
       "version": {
-        "revision": "feea06632856c93cdee8ec589d3ca5d387b70a7a"
-      }
-    }
+        "revision": "feea06632856c93cdee8ec589d3ca5d387b70a7a",
+      },
+    },
   ],
   "files": [
     {
       "kind": "folder",
       "path": "NeonOcean_iOS",
       "target-membership": [
-        "NeonOcean_iOS"
+        "NeonOcean_iOS",
       ],
       "membership-exceptions": [
         {
           "target": "NeonOcean_iOS",
           "exclusions": [
-            "Info.plist"
-          ]
-        }
-      ]
+            "Info.plist",
+          ],
+        },
+      ],
     },
-    {
-      "kind": "folder",
-      "path": "NeonOceanTests",
-      "target-membership": [
-        "NeonOceanTests"
-      ]
-    },
+    { "kind": "folder", "path": "NeonOceanTests", "target-membership": [ "NeonOceanTests" ] },
     {
       "kind": "group",
       "name": "Products",
       "children": [
-        {
-          "path": "<PRODUCTS>/NeonOcean_iOS.app",
-          "id": "55C390C430BB06C9004E73F4",
-          "type": "wrapper.application",
-          "index": false
-        },
-        {
-          "path": "<PRODUCTS>/NeonOceanTests.xctest",
-          "id": "7A6E81D5C90243FA91000002",
-          "type": "wrapper.cfbundle",
-          "index": false
-        }
-      ]
-    }
+        { "path": "<PRODUCTS>/NeonOcean_iOS.app", "id": "55C390C430BB06C9004E73F4", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/NeonOceanTests.xctest", "id": "7A6E81D5C90243FA91000002", "type": "wrapper.cfbundle", "index": false },
+      ],
+    },
   ],
   "targets": [
     {
@@ -73,79 +56,50 @@
       "build-phases": [
         "compile-sources",
         "frameworks",
-        "resources"
+        "resources",
       ],
       "package-product-members": [
         {
           "package": "PTools",
-          "product-name": "ptools",
-          "build-phase": {
-            "build-phase": "frameworks"
-          }
-        },
-        {
-          "package": "PTools",
           "product-name": "PToolsBluetooth",
-          "build-phase": {
-            "build-phase": "frameworks"
-          }
-        },
-        {
-          "package": "PTools",
-          "product-name": "PooToolsMotion",
-          "build-phase": {
-            "build-phase": "frameworks"
-          }
-        },
-        {
-          "package": "PTools",
-          "product-name": "PToolsTheme",
-          "build-phase": {
-            "build-phase": "frameworks"
-          }
-        },
-        {
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
           "package": "PTools",
           "product-name": "PToolsConstraintLayout",
-          "build-phase": {
-            "build-phase": "frameworks"
-          }
-        },
-        {
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
           "package": "PTools",
           "product-name": "PToolsContentState",
-          "build-phase": {
-            "build-phase": "frameworks"
-          }
-        },
-        {
-          "package": "PTools",
-          "product-name": "PooToolsHud",
-          "build-phase": {
-            "build-phase": "frameworks"
-          }
-        },
-        {
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
           "package": "PTools",
           "product-name": "PToolsLogging",
-          "build-phase": {
-            "build-phase": "frameworks"
-          }
-        },
-        {
-          "package": "PTools",
-          "product-name": "PToolsStorage",
-          "build-phase": {
-            "build-phase": "frameworks"
-          }
-        },
-        {
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
           "package": "PTools",
           "product-name": "PToolsModelCore",
-          "build-phase": {
-            "build-phase": "frameworks"
-          }
-        }
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "PTools",
+          "product-name": "PToolsStorage",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "PTools",
+          "product-name": "PToolsTheme",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "PTools",
+          "product-name": "PooToolsHud",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "PTools",
+          "product-name": "PooToolsMotion",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "PTools",
+          "product-name": "ptools",
+          "build-phase": { "build-phase": "frameworks" },
+        },
       ],
       "build-settings": {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
@@ -162,7 +116,7 @@
         "IPHONEOS_DEPLOYMENT_TARGET": "17.0",
         "LD_RUNPATH_SEARCH_PATHS": [
           "$(inherited)",
-          "@executable_path/Frameworks"
+          "@executable_path/Frameworks",
         ],
         "MARKETING_VERSION": "1.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.cxl.neonocean.NeonOcean-iOS",
@@ -173,41 +127,40 @@
         "SWIFT_EMIT_LOC_STRINGS": "YES",
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "6.0",
-        "TARGETED_DEVICE_FAMILY": "1,2"
-      }
-    },
-    {
+        "TARGETED_DEVICE_FAMILY": "1,2",
+      },
+    }, {
       "name": "NeonOceanTests",
       "id": "7A6E81D5C90243FA91000001",
       "product": "Products/NeonOceanTests.xctest",
       "product-type": "bundle.unit-test",
       "test-host-target": "NeonOcean_iOS",
       "dependencies": [
-        "NeonOcean_iOS"
+        "NeonOcean_iOS",
       ],
       "build-phases": [
         "compile-sources",
         "frameworks",
-        "resources"
+        "resources",
       ],
       "build-settings": {
         "BUNDLE_LOADER": "$(TEST_HOST)",
-        "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/NeonOcean_iOS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/NeonOcean_iOS",
         "CODE_SIGN_STYLE": "Automatic",
         "DEVELOPMENT_TEAM": "K7WGCAZJH8",
         "GENERATE_INFOPLIST_FILE": "YES",
         "IPHONEOS_DEPLOYMENT_TARGET": "17.0",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/Frameworks",
+          "@loader_path/Frameworks",
+        ],
         "PRODUCT_BUNDLE_IDENTIFIER": "com.cxl.neonocean.NeonOcean-iOS.tests",
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "SWIFT_VERSION": "6.0",
         "TARGETED_DEVICE_FAMILY": "1,2",
-        "LD_RUNPATH_SEARCH_PATHS": [
-          "$(inherited)",
-          "@executable_path/Frameworks",
-          "@loader_path/Frameworks"
-        ]
-      }
-    }
+        "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/NeonOcean_iOS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/NeonOcean_iOS",
+      },
+    },
   ],
   "build-settings": {
     "ALWAYS_SEARCH_USER_PATHS": "NO",
@@ -254,7 +207,7 @@
     "GCC_OPTIMIZATION_LEVEL[config=Debug]": "0",
     "GCC_PREPROCESSOR_DEFINITIONS[config=Debug]": [
       "DEBUG=1",
-      "$(inherited)"
+      "$(inherited)",
     ],
     "GCC_WARN_64_TO_32_BIT_CONVERSION": "YES",
     "GCC_WARN_ABOUT_RETURN_TYPE": "YES_ERROR",
@@ -272,8 +225,8 @@
     "SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug]": "DEBUG $(inherited)",
     "SWIFT_COMPILATION_MODE[config=Release]": "wholemodule",
     "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone",
-    "VALIDATE_PRODUCT[config=Release]": "YES"
+    "VALIDATE_PRODUCT[config=Release]": "YES",
   },
   "last-upgrade": "27.2",
-  "last-swift-update": "27.2"
+  "last-swift-update": "27.2",
 }

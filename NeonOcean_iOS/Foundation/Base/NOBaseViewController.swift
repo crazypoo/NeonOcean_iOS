@@ -7,7 +7,7 @@ import PToolsConstraintLayout
 class NOBaseViewController: PTBaseViewController {
     let contentStack = UIStackView()
     private let scroll = UIScrollView()
-
+    
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = NOTheme.color(.backgroundPrimary)
@@ -36,8 +36,7 @@ class NOBaseViewController: PTBaseViewController {
         ])
     }
 
-    func setTitle(_ text: String) {
-        title = text
+    func titleSet(_ text: String) {
         pt_Title = text
     }
 

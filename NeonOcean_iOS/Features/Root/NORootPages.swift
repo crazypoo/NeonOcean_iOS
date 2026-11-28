@@ -15,7 +15,7 @@ final class NOSettingsViewController: NODeviceAwareViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        setTitle(NOL10n.text("tab.settings"))
+        titleSet(NOL10n.text("tab.settings"))
         heading(NOL10n.text("tab.settings"))
         addDeviceStatus()
         add(NOComponents.card([
@@ -47,7 +47,7 @@ final class NOSettingsViewController: NODeviceAwareViewController {
 final class NOAboutViewController: NOBaseViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
-        setTitle(NOL10n.text("settings.about"))
+        titleSet(NOL10n.text("settings.about"))
         heading("NeonOcean", detail: NOAppConfig.version)
         add(NOComponents.label(NOL10n.text("about.description"), secondary: true))
         add(NOComponents.label("PTools " + String(NOAppConfig.ptoolsRevision.prefix(7)), style: .caption1, secondary: true))
