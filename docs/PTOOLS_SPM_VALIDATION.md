@@ -5,12 +5,12 @@ NeonOcean is an independent UIKit application consumer of PTools, not its Exampl
 ## Baseline
 
 - Package: https://github.com/crazypoo/PTools.git
-- Exact released version: 5.65.7 (verified tag and manifest).
+- Current experimental baseline: PTools 5.69.0 development code, pinned to immutable Git revision `d7e6bf1cd6b2c92cbfb409cd993266a5347c0f36` on master (VERSION and manifest verified). 5.69.0 is not a published Git tag; 5.65.7 remains the verified released fallback.
 - Xcode JSON package reference name: `PTools` (case-sensitive repository basename, without `.git`). Product and Swift import: `ptools` (Core).
 - A normal library is linked once in `package-product-members` in the frameworks phase; no duplicate explicit target dependency or manually assigned product ID.
 - Direct use: `PTBaseViewController` and `PTBaseButton.performAsync` in the existing root scene.
 - Do not add `PooToolsAll` or duplicate direct dependencies on Core's implementation dependencies.
-- The 5.69.0 development baseline can be tested separately using an immutable revision when needed.
+- Advance the development revision deliberately after host regression; switch to an exact semantic version when the corresponding tag is published.
 
 ## Local verification
 
@@ -34,3 +34,7 @@ Run on simulator and device: launch the app, tap Test PTools loading, verify the
 ## Project-open regression
 
 If Xcode reports that package name `ptools` does not uniquely refer to a package, the JSON project reference is using the manifest/product name rather than the repository basename. The target now refers to `PTools` and links `ptools` once. See the case-preserving package name extraction in https://github.com/tuist/XcodeProj/blob/main/Sources/XcodeProj/Objects/SwiftPackage/XCRemoteSwiftPackageReference.swift and normal library link decoding in https://github.com/tuist/XcodeProj/blob/main/Sources/XcodeProj/XCProj/XCProjDecoder.swift. Verify project opening with Xcode before resolving packages or building; the fix has been checked statically, not in Xcode.
+
+## Missing product regression
+
+Host commit `16a877c` selected the exact version 5.69.0, which is not a Git tag at the time of this check. Preserve the intended development version by pinning the verified master commit instead of selecting an unavailable version. The product remains `ptools` and the project reference remains `PTools`. Resolve dependencies before building; if resolution still fails, inspect the first resolver diagnostic rather than the downstream missing-product message. No Xcode resolution/build has been run in this environment.
