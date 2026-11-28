@@ -42,7 +42,7 @@ final class NOSettingsViewController: NODeviceAwareViewController {
             },
             NOComponents.row(title: NOL10n.text("settings.about"), detail: NOAppConfig.version, symbol: "info.circle") { [weak self] in
                 guard let self else { return }
-                let about = NOAboutViewController()
+                let about = NOAboutViewController(deviceSession: self.deviceSession)
                 NOComponents.sheet(from: self, content: NONavigationController(rootViewController: about))
             }
         ]))
@@ -50,7 +50,7 @@ final class NOSettingsViewController: NODeviceAwareViewController {
 }
 
 @MainActor
-final class NOAboutViewController: NOBaseViewController {
+final class NOAboutViewController: NODeviceAwareViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         titleSet(NOL10n.text("settings.about"))

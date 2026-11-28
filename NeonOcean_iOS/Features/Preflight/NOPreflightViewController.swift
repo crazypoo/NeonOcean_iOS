@@ -6,7 +6,7 @@ import PooToolsHud
 
 /// Temporary real-hardware readiness screen, replaced by the Phase 01 app shell.
 @MainActor
-final class NOPreflightViewController: PTBaseViewController {
+final class NOPreflightViewController: NODeviceAwareViewController {
     private let hardware = NOHardwareSession()
     private let statusLabel = UILabel()
     private let motionLabel = UILabel()
@@ -16,15 +16,6 @@ final class NOPreflightViewController: PTBaseViewController {
     private var loadingGeneration: UUID?
     private var motionTask: Task<Void, Never>?
     private var motionGeneration: UUID?
-
-    private let deviceSession: NODeviceSession
-
-    init(deviceSession: NODeviceSession) {
-        self.deviceSession = deviceSession
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    required init?(coder: NSCoder) { nil }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -44,37 +35,12 @@ final class NOPreflightViewController: PTBaseViewController {
         statusLabel.text = NOL10n.text("diag.ready")
         motionLabel.text = NOL10n.text("diag.motionIdle")
         configure(testButton, title: NOL10n.text("diag.testLoading"), action: #selector(runLoading))
-        let devices = NOComponents.button(NOL10n.text("ble.manage")) { [weak self] in
-            guard let self, self.presentedViewController == nil else { return }
-            let manager = NODeviceManagerViewController(deviceSession: self.deviceSession)
-            let nav = NONavigationController(rootViewController: manager)
-            nav.modalPresentationStyle = .fullScreen
-            self.present(nav, animated: true)
-        }
         configure(motionButton, title: NOL10n.text("diag.motionStart"), action: #selector(toggleMotion))
         let close = NOComponents.button(NOL10n.text("common.close")) { [weak self] in
             self?.stopHardware()
             self?.dismiss(animated: true)
         }
-        let stack = UIStackView(arrangedSubviews: [title, statusLabel, testButton, devices, motionLabel, motionButton, close])
-        stack.axis = .vertical
-        stack.spacing = 16
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        let scroll = UIScrollView()
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(scroll)
-        scroll.addSubview(stack)
-        NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            scroll.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
-            scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 32),
-            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -32),
-            stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 24),
-            stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -24),
-            stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -48)
-        ])
+        for item in [title, statusLabel, testButton, motionLabel, motionButton, close] as [UIView] { add(item) }
     }
 
     private func configure(_ button: PTBaseButton, title: String, action: Selector) {

@@ -642,3 +642,7 @@
 "ecology.settings.applied" = "Settings applied";
 "ecology.settings.persisted" = "Saved; waiting for simulation acknowledgement.";
 "ecology.settings.conflict" = "Settings changed elsewhere. Review and apply again.";
+
+"ble.nav.connected" = "Connected";
+"ble.nav.connecting" = "Connecting";
+"ble.nav.offline" = "Offline";

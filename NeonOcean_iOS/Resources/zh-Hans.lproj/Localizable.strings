@@ -642,3 +642,7 @@
 "ecology.settings.applied" = "设置已生效";
 "ecology.settings.persisted" = "已保存，等待模拟引擎确认。";
 "ecology.settings.conflict" = "设置已在其他位置变更，请检查后重新应用。";
+
+"ble.nav.connected" = "已连接";
+"ble.nav.connecting" = "连接中";
+"ble.nav.offline" = "未连接";

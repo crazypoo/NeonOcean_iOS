@@ -35,9 +35,18 @@ enum NODevicePresentation {
 @MainActor
 class NODeviceAwareViewController: NOBaseViewController {
     let deviceSession: NODeviceSession
-    private let connectionTitle = NOComponents.label("", style: .headline)
-    private let connectionDetail = NOComponents.label("", secondary: true)
     private var observation: Task<Void, Never>?
+    private lazy var connectionButton: UIButton = {
+        let button = UIButton(type: .system)
+        button.bounds = CGRect(x: 0, y: 0, width: 100, height: 44)
+        button.accessibilityLabel = NOL10n.text("ble.manage")
+        button.titleLabel?.adjustsFontForContentSizeCategory = true
+        button.titleLabel?.adjustsFontSizeToFitWidth = true
+        button.titleLabel?.minimumScaleFactor = 0.8
+        button.addAction(UIAction { [weak self] _ in self?.openDeviceManager() }, for: .touchUpInside)
+        return button
+    }()
+    private var renderedConnectionPhase: NODevicePhase?
 
     init(deviceSession: NODeviceSession) {
         self.deviceSession = deviceSession
@@ -46,24 +55,63 @@ class NODeviceAwareViewController: NOBaseViewController {
 
     required init?(coder: NSCoder) { nil }
 
-//    deinit {
-//        MainActor.gcdRunUnsafely {
-//            observation?.cancel()
-//        }
-//    }
-
+    // Compatibility entry for existing feature pages; no content card is added.
     func addDeviceStatus() {
-        add(NOComponents.card([
-            connectionTitle, connectionDetail,
-            NOComponents.button(NOL10n.text("ble.manage"), symbol: "antenna.radiowaves.left.and.right") { [weak self] in
-                self?.openDeviceManager()
-            }
-        ]))
-        renderDevice(deviceSession.snapshot)
+        updateConnectionNavigationItem(deviceSession.snapshot)
+        installConnectionNavigationItem()
+    }
+
+    private func installConnectionNavigationItem() {
+        // Use the per-page PTools item, not a global navigation item or the
+        // hidden native bar; keep any other right-side actions already present.
+        let manager = PTNavigationBarManager.shared
+        let item = manager.item(for: self)
+        guard !item.rightViews.contains(where: { $0 === connectionButton }) else { return }
+        item.rightViews.append(connectionButton)
+        manager.update(item: item, for: self)
+    }
+
+    private func updateConnectionNavigationItem(_ snapshot: NODeviceSnapshot) {
+        let button = connectionButton
+        button.accessibilityValue = NODevicePresentation.status(snapshot)
+        guard renderedConnectionPhase != snapshot.phase else { return }
+        renderedConnectionPhase = snapshot.phase
+        let key: String
+        let symbol: String
+        let color: UIColor
+        switch snapshot.phase {
+        case .ready:
+            key = "ble.nav.connected"; symbol = "checkmark.circle.fill"; color = NOTheme.color(.success)
+        case .scanning, .connecting, .pairing, .verifying, .stopping:
+            key = "ble.nav.connecting"; symbol = "ellipsis.circle"; color = NOTheme.color(.warning)
+        case .failed:
+            key = "ble.nav.offline"; symbol = "exclamationmark.circle"; color = NOTheme.color(.danger)
+        case .idle:
+            key = "ble.nav.offline"; symbol = "antenna.radiowaves.left.and.right.slash"; color = NOTheme.color(.textSecondary)
+        }
+        var configuration = UIButton.Configuration.plain()
+        configuration.title = NOL10n.text(key)
+        configuration.image = UIImage(systemName: symbol)
+        configuration.imagePadding = 4
+        configuration.contentInsets = .init(top: 4, leading: 2, bottom: 4, trailing: 2)
+        configuration.baseForegroundColor = color
+        var title = AttributedString(NOL10n.text(key))
+        title.font = .preferredFont(forTextStyle: .caption1)
+        configuration.attributedTitle = title
+        button.configuration = configuration
+        button.titleLabel?.adjustsFontSizeToFitWidth = true
+        button.titleLabel?.minimumScaleFactor = 0.8
     }
 
     func openDeviceManager() {
-        guard presentedViewController == nil else { return }
+        guard presentedViewController == nil, viewIfLoaded?.window != nil,
+              navigationController?.transitionCoordinator == nil else { return }
+        if let nav = navigationController,
+           nav.viewControllers.first is NODeviceManagerViewController {
+            // Graphics/Ecology pushed from the detail screen reuse that screen.
+            nav.popToRootViewController(animated: true)
+            return
+        }
         let manager = NODeviceManagerViewController(deviceSession: deviceSession)
         let nav = NONavigationController(rootViewController: manager)
         nav.modalPresentationStyle = .fullScreen
@@ -72,11 +120,14 @@ class NODeviceAwareViewController: NOBaseViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        installConnectionNavigationItem()
+        updateConnectionNavigationItem(deviceSession.snapshot)
         observation?.cancel()
         let stream = deviceSession.snapshots()
         observation = Task { [weak self] in
             for await snapshot in stream {
                 guard !Task.isCancelled, let self else { return }
+                self.updateConnectionNavigationItem(snapshot)
                 self.renderDevice(snapshot)
             }
         }
@@ -89,9 +140,7 @@ class NODeviceAwareViewController: NOBaseViewController {
     }
 
     func renderDevice(_ snapshot: NODeviceSnapshot) {
-        connectionTitle.text = NODevicePresentation.status(snapshot)
-        connectionTitle.textColor = NOTheme.color(snapshot.phase == .ready ? .success : .textPrimary)
-        connectionDetail.text = NODevicePresentation.description(snapshot)
+        updateConnectionNavigationItem(snapshot)
     }
 }
 
