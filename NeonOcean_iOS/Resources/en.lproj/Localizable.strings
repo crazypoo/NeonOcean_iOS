@@ -1216,3 +1216,6 @@
 
 "population.dismissReceipt" = "Dismiss unresolved request";
 "population.dismissReceiptHint" = "Dismiss only after checking the actual world. This does not cancel or retry the device operation.";
+
+"device.rendererRecovery" = "Last snapshot recovery";
+"software.launcherUpdateRequired" = "Update the stable launcher locally on the aquarium before installing software.";
