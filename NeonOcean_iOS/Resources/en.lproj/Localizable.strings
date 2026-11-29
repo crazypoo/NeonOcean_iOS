@@ -1213,3 +1213,6 @@
 "worlds.invalidName" = "Enter a name of 1–40 characters.";
 "balance.death.air_deprivation" = "Air deprivation";
 "eco.cause.air_deprivation" = "Air deprivation";
+
+"population.dismissReceipt" = "Dismiss unresolved request";
+"population.dismissReceiptHint" = "Dismiss only after checking the actual world. This does not cancel or retry the device operation.";
