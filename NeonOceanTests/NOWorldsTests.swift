@@ -15,6 +15,19 @@ nonisolated final class NOWorldsTests:XCTestCase {
         XCTAssertFalse(NOSceneCommand.world(.preview(config)).isMutation)
         XCTAssertEqual(NODeviceCommand.worldList.rawValue,"world_list")
     }
+    func testMaintenanceAndArchiveListing() throws {
+        let id=UUID(),target=id.uuidString.lowercased()
+        let command=NOWorlds.Command.maintain("world_archive",target:target,name:nil,request:UUID(),revision:2)
+        XCTAssertTrue(command.isMutation)
+        let wire=try XCTUnwrap(JSONSerialization.jsonObject(with:command.encoded()) as? [String:Any])
+        XCTAssertEqual(wire["op"] as? String,"world_archive")
+        XCTAssertEqual(wire["worldId"] as? String,target)
+        XCTAssertThrowsError(try NOWorlds.Command.maintain("world_rename",target:target,name:" ",request:UUID(),revision:2).encoded())
+        let object:[String:Any]=["schemaVersion":1,"revision":3,"activeWorldId":"legacy","worlds":[["id":"legacy","population":1,"state":"active"]],"limit":8,"archiveLimit":24,"archivedWorlds":[["id":target,"population":0,"state":"archived","name":"Pacific"]]]
+        let listing=try JSONDecoder().decode(NOWorlds.Listing.self,from:JSONSerialization.data(withJSONObject:object))
+        try listing.validate()
+        XCTAssertEqual(listing.archivedWorlds?.first?.name,"Pacific")
+    }
     func testListing() throws {
         let raw=Data(#"{"schemaVersion":1,"revision":0,"activeWorldId":"legacy","worlds":[{"id":"legacy","population":2,"state":"active"}],"limit":8}"#.utf8)
         let l=try JSONDecoder().decode(NOWorlds.Listing.self,from:raw)
