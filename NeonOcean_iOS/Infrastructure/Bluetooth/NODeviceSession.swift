@@ -661,7 +661,7 @@ final class NODeviceSession {
     }
 
     /// Scene shares the existing reservation with life, feeding and authorization.
-    func queryScene(_ command: NOSceneCommand, generation: UUID) async throws -> NOTransactionReceipt {
+    func queryScene(_ command: NOSceneCommand, generation: UUID, world:NOPopulationWorld?=nil) async throws -> NOTransactionReceipt {
         guard snapshot.active, snapshot.softwarePending == nil, !snapshot.softwareIntentFault, snapshot.phase == .ready, linkID == generation,
               let lane = transactionLane else { throw NOLifeFailure.disconnected }
         guard snapshot.sceneAuthorized else { throw NOSceneFailure.unsupported }
@@ -678,7 +678,8 @@ final class NODeviceSession {
         defer {
             if lifeID == token { lifeID = nil; snapshot.lifeBusy = false; publish() }
         }
-        let result = try await lane.scene(command)
+        if command.expectedRevision != nil && snapshot.dashboard.info?.capabilities.contains("world_scene_v1")==true && world == nil { throw NOSceneFailure.conflict }
+        let result = try await lane.scene(command,world:world)
         guard snapshot.active, snapshot.phase == .ready, linkID == generation, lifeID == token else {
             if command.isMutation { throw NOSceneFailure.uncertain }
             throw NOLifeFailure.disconnected
@@ -788,6 +789,15 @@ final class NODeviceSession {
         }
         func read() async throws -> NOEcologySettingsV1.Status {
             try check()
+            if snapshot.dashboard.info?.capabilities.contains("world_settings_v1")==true {
+                guard let lane=transactionLane else { throw NOEcologySettingsV1.Failure.disconnected }
+                let receipt=try await lane.scene(.worldSetting(kind:"ecology",frame:nil,world:nil))
+                try check()
+                let (bytes,world)=try NODeviceDecoder.decode(NOWorldSettingReply.self,from:receipt.bytes).decoded()
+                var value=try NOEcologySettingsV1.decode(bytes)
+                value.world=world
+                return value
+            }
             if let lane = transactionLane,lane.canUseLANSettings {
                 do {
                     let bytes = try await lane.settings(kind:"ecology")
@@ -805,7 +815,7 @@ final class NODeviceSession {
         let before = try await read()
         guard let draft else { return .read(before) }
         guard let baseline else { throw NOEcologySettingsV1.Failure.invalidFrame }
-        guard before.revision == baseline.revision,before.requested == baseline.requested else { return .conflict(before) }
+        guard before.world == baseline.world,before.revision == baseline.revision,before.requested == baseline.requested else { return .conflict(before) }
         guard draft != before.requested else { return .read(before) }
         let frame = try NOEcologySettingsV1.encode(draft,revision:before.revision)
         try check()
@@ -813,7 +823,11 @@ final class NODeviceSession {
         // A failed write response may hide a successful persistence. Read back
         // on this generation if possible; never send the SET twice.
         do {
-            if let lane = transactionLane,lane.canUseLANSettings {
+            if let world=before.world {
+                guard let lane=transactionLane else { throw NOEcologySettingsV1.Failure.disconnected }
+                let reply=try await lane.scene(.worldSetting(kind:"ecology",frame:frame,world:world))
+                _ = try NODeviceDecoder.decode(NOWorldSettingReply.self,from:reply.bytes).decoded(expected:world)
+            } else if let lane = transactionLane,lane.canUseLANSettings {
                 _ = try await lane.settings(kind:"ecology",frame:frame)
             } else {
                 guard !snapshot.lanOnly else { throw NOEcologySettingsV1.Failure.disconnected }
@@ -821,7 +835,7 @@ final class NODeviceSession {
                     characteristic:.init(rawValue:NOEcologySettingsV1.control),withResponse:true,timeout:5)
             }
         } catch {
-            guard let after = try? await read() else { throw NOEcologySettingsV1.Failure.uncertain }
+            guard let after = try? await read(),after.world == before.world else { throw NOEcologySettingsV1.Failure.uncertain }
             let result = NOEcologySettingsV1.readBack(after,settings:draft,baseRevision:before.revision)
             // If persisted, continue the same bounded application read-back.
             if case .persisted(let status) = result { lastPersisted = status } else { return result }
@@ -830,6 +844,7 @@ final class NODeviceSession {
         repeat {
             do {
                 let after = try await read()
+                guard after.world == before.world else { throw NOEcologySettingsV1.Failure.uncertain }
                 let result = NOEcologySettingsV1.readBack(after,settings:draft,baseRevision:before.revision)
                 if case .persisted(let status) = result { lastPersisted = status }
                 else { return result }
@@ -869,6 +884,15 @@ final class NODeviceSession {
         }
         func read() async throws -> NOCombatV1.Status {
             try check()
+            if snapshot.dashboard.info?.capabilities.contains("world_settings_v1")==true {
+                guard let lane=transactionLane else { throw NOCombatV1.Failure.disconnected }
+                let receipt=try await lane.scene(.worldSetting(kind:"combat",frame:nil,world:nil))
+                try check()
+                let (bytes,world)=try NODeviceDecoder.decode(NOWorldSettingReply.self,from:receipt.bytes).decoded()
+                var value=try NOCombatV1.decode(bytes)
+                value.world=world
+                return value
+            }
             if let lane = transactionLane,lane.canUseLANSettings {
                 do {
                     let bytes = try await lane.settings(kind:"combat")
@@ -886,7 +910,7 @@ final class NODeviceSession {
         let before = try await read()
         guard let draft else { return .read(before) }
         guard let baseline else { throw NOCombatV1.Failure.invalidFrame }
-        guard before.revision == baseline.revision,before.requested == baseline.requested else { return .conflict(before) }
+        guard before.world == baseline.world,before.revision == baseline.revision,before.requested == baseline.requested else { return .conflict(before) }
         guard draft != before.requested else { return .read(before) }
         let frame = try NOCombatV1.encode(draft,revision:before.revision)
         try check()
@@ -894,7 +918,11 @@ final class NODeviceSession {
         // A failed write response may hide a successful persistence. Read back
         // on this generation if possible; never send the SET twice.
         do {
-            if let lane = transactionLane,lane.canUseLANSettings {
+            if let world=before.world {
+                guard let lane=transactionLane else { throw NOCombatV1.Failure.disconnected }
+                let reply=try await lane.scene(.worldSetting(kind:"combat",frame:frame,world:world))
+                _ = try NODeviceDecoder.decode(NOWorldSettingReply.self,from:reply.bytes).decoded(expected:world)
+            } else if let lane = transactionLane,lane.canUseLANSettings {
                 _ = try await lane.settings(kind:"combat",frame:frame)
             } else {
                 guard !snapshot.lanOnly else { throw NOCombatV1.Failure.disconnected }
@@ -902,7 +930,7 @@ final class NODeviceSession {
                     characteristic:.init(rawValue:NOCombatV1.characteristic),withResponse:true,timeout:5)
             }
         } catch {
-            guard let after = try? await read() else { throw NOCombatV1.Failure.uncertain }
+            guard let after = try? await read(),after.world == before.world else { throw NOCombatV1.Failure.uncertain }
             let result = NOCombatV1.readBack(after,settings:draft,baseRevision:before.revision)
             // If persisted, continue the same bounded application read-back.
             if case .persisted(let status) = result { lastPersisted = status } else { return result }
@@ -911,6 +939,7 @@ final class NODeviceSession {
         repeat {
             do {
                 let after = try await read()
+                guard after.world == before.world else { throw NOCombatV1.Failure.uncertain }
                 let result = NOCombatV1.readBack(after,settings:draft,baseRevision:before.revision)
                 if case .persisted(let status) = result { lastPersisted = status }
                 else { return result }
@@ -949,6 +978,15 @@ final class NODeviceSession {
         }
         @MainActor func read() async throws -> NOLifeModeV1.Status {
             try check()
+            if snapshot.dashboard.info?.capabilities.contains("world_settings_v1")==true {
+                guard let lane=transactionLane else { throw NOLifeModeV1.Failure.disconnected }
+                let receipt=try await lane.scene(.worldSetting(kind:"mode",frame:nil,world:nil))
+                try check()
+                let (bytes,world)=try NODeviceDecoder.decode(NOWorldSettingReply.self,from:receipt.bytes).decoded()
+                var value=try NOLifeModeV1.decode(bytes)
+                value.world=world
+                return value
+            }
             if let lane = transactionLane,lane.canUseLANSettings {
                 do {
                     let bytes = try await lane.settings(kind:"mode")
@@ -966,7 +1004,7 @@ final class NODeviceSession {
         let before = try await read()
         guard let draft else { return .read(before) }
         guard let baseline else { throw NOLifeModeV1.Failure.invalidFrame }
-        guard before.revision == baseline.revision,before.requested == baseline.requested else { return .conflict(before) }
+        guard before.world == baseline.world,before.revision == baseline.revision,before.requested == baseline.requested else { return .conflict(before) }
         guard draft != before.requested else { return .read(before) }
         let frame = try NOLifeModeV1.encode(draft,revision:before.revision)
         try check()
@@ -974,7 +1012,11 @@ final class NODeviceSession {
         // A failed write response may hide a successful persistence. Read back
         // on this generation if possible; never send the SET twice.
         do {
-            if let lane = transactionLane,lane.canUseLANSettings {
+            if let world=before.world {
+                guard let lane=transactionLane else { throw NOLifeModeV1.Failure.disconnected }
+                let reply=try await lane.scene(.worldSetting(kind:"mode",frame:frame,world:world))
+                _ = try NODeviceDecoder.decode(NOWorldSettingReply.self,from:reply.bytes).decoded(expected:world)
+            } else if let lane = transactionLane,lane.canUseLANSettings {
                 _ = try await lane.settings(kind:"mode",frame:frame)
             } else {
                 guard !snapshot.lanOnly else { throw NOLifeModeV1.Failure.disconnected }
@@ -982,7 +1024,7 @@ final class NODeviceSession {
                     characteristic:.init(rawValue:NOLifeModeV1.characteristic),withResponse:true,timeout:5)
             }
         } catch {
-            guard let after = try? await read() else { throw NOLifeModeV1.Failure.uncertain }
+            guard let after = try? await read(),after.world == before.world else { throw NOLifeModeV1.Failure.uncertain }
             let result = NOLifeModeV1.readBack(after,settings:draft,baseRevision:before.revision)
             // If persisted, continue the same bounded application read-back.
             if case .persisted(let status) = result { lastPersisted = status } else { return result }
@@ -991,6 +1033,7 @@ final class NODeviceSession {
         repeat {
             do {
                 let after = try await read()
+                guard after.world == before.world else { throw NOLifeModeV1.Failure.uncertain }
                 let result = NOLifeModeV1.readBack(after,settings:draft,baseRevision:before.revision)
                 if case .persisted(let status) = result { lastPersisted = status }
                 else { return result }
@@ -1029,6 +1072,15 @@ final class NODeviceSession {
         }
         @MainActor func read() async throws -> NOBalancePolicyV1.Status {
             try check()
+            if snapshot.dashboard.info?.capabilities.contains("world_settings_v1")==true {
+                guard let lane=transactionLane else { throw NOBalancePolicyV1.Failure.disconnected }
+                let receipt=try await lane.scene(.worldSetting(kind:"balance",frame:nil,world:nil))
+                try check()
+                let (bytes,world)=try NODeviceDecoder.decode(NOWorldSettingReply.self,from:receipt.bytes).decoded()
+                var value=try NOBalancePolicyV1.decode(bytes)
+                value.world=world
+                return value
+            }
             if let lane = transactionLane,lane.canUseLANSettings {
                 do {
                     let bytes = try await lane.settings(kind:"balance")
@@ -1046,7 +1098,7 @@ final class NODeviceSession {
         let before = try await read()
         guard let draft else { return .read(before) }
         guard let baseline else { throw NOBalancePolicyV1.Failure.invalidFrame }
-        guard before.revision == baseline.revision,before.requested == baseline.requested else { return .conflict(before) }
+        guard before.world == baseline.world,before.revision == baseline.revision,before.requested == baseline.requested else { return .conflict(before) }
         guard draft != before.requested else { return .read(before) }
         let frame = try NOBalancePolicyV1.encode(draft,revision:before.revision)
         try check()
@@ -1054,7 +1106,11 @@ final class NODeviceSession {
         // A failed write response may hide a successful persistence. Read back
         // on this generation if possible; never send the SET twice.
         do {
-            if let lane = transactionLane,lane.canUseLANSettings {
+            if let world=before.world {
+                guard let lane=transactionLane else { throw NOBalancePolicyV1.Failure.disconnected }
+                let reply=try await lane.scene(.worldSetting(kind:"balance",frame:frame,world:world))
+                _ = try NODeviceDecoder.decode(NOWorldSettingReply.self,from:reply.bytes).decoded(expected:world)
+            } else if let lane = transactionLane,lane.canUseLANSettings {
                 _ = try await lane.settings(kind:"balance",frame:frame)
             } else {
                 guard !snapshot.lanOnly else { throw NOBalancePolicyV1.Failure.disconnected }
@@ -1062,7 +1118,7 @@ final class NODeviceSession {
                     characteristic:.init(rawValue:NOBalancePolicyV1.characteristic),withResponse:true,timeout:5)
             }
         } catch {
-            guard let after = try? await read() else { throw NOBalancePolicyV1.Failure.uncertain }
+            guard let after = try? await read(),after.world == before.world else { throw NOBalancePolicyV1.Failure.uncertain }
             let result = NOBalancePolicyV1.readBack(after,settings:draft,baseRevision:before.revision)
             // If persisted, continue the same bounded application read-back.
             if case .persisted(let status) = result { lastPersisted = status } else { return result }
@@ -1071,6 +1127,7 @@ final class NODeviceSession {
         repeat {
             do {
                 let after = try await read()
+                guard after.world == before.world else { throw NOBalancePolicyV1.Failure.uncertain }
                 let result = NOBalancePolicyV1.readBack(after,settings:draft,baseRevision:before.revision)
                 if case .persisted(let status) = result { lastPersisted = status }
                 else { return result }
@@ -1109,6 +1166,15 @@ final class NODeviceSession {
         }
         @MainActor func read() async throws -> NOLifetimeV1.Status {
             try check()
+            if snapshot.dashboard.info?.capabilities.contains("world_settings_v1")==true {
+                guard let lane=transactionLane else { throw NOLifetimeV1.Failure.disconnected }
+                let receipt=try await lane.scene(.worldSetting(kind:"lifetime",frame:nil,world:nil))
+                try check()
+                let (bytes,world)=try NODeviceDecoder.decode(NOWorldSettingReply.self,from:receipt.bytes).decoded()
+                var value=try NOLifetimeV1.decode(bytes)
+                value.world=world
+                return value
+            }
             if let lane = transactionLane,lane.canUseLANSettings {
                 do {
                     let bytes = try await lane.settings(kind:"lifetime")
@@ -1126,7 +1192,7 @@ final class NODeviceSession {
         let before = try await read()
         guard let draft else { return .read(before) }
         guard let baseline else { throw NOLifetimeV1.Failure.invalidFrame }
-        guard before.revision == baseline.revision,before.requested == baseline.requested else { return .conflict(before) }
+        guard before.world == baseline.world,before.revision == baseline.revision,before.requested == baseline.requested else { return .conflict(before) }
         guard draft != before.requested else { return .read(before) }
         let frame = try NOLifetimeV1.encode(draft,revision:before.revision)
         try check()
@@ -1134,7 +1200,11 @@ final class NODeviceSession {
         // A failed write response may hide a successful persistence. Read back
         // on this generation if possible; never send the SET twice.
         do {
-            if let lane = transactionLane,lane.canUseLANSettings {
+            if let world=before.world {
+                guard let lane=transactionLane else { throw NOLifetimeV1.Failure.disconnected }
+                let reply=try await lane.scene(.worldSetting(kind:"lifetime",frame:frame,world:world))
+                _ = try NODeviceDecoder.decode(NOWorldSettingReply.self,from:reply.bytes).decoded(expected:world)
+            } else if let lane = transactionLane,lane.canUseLANSettings {
                 _ = try await lane.settings(kind:"lifetime",frame:frame)
             } else {
                 guard !snapshot.lanOnly else { throw NOLifetimeV1.Failure.disconnected }
@@ -1142,7 +1212,7 @@ final class NODeviceSession {
                     characteristic:.init(rawValue:NOLifetimeV1.characteristic),withResponse:true,timeout:5)
             }
         } catch {
-            guard let after = try? await read() else { throw NOLifetimeV1.Failure.uncertain }
+            guard let after = try? await read(),after.world == before.world else { throw NOLifetimeV1.Failure.uncertain }
             let result = NOLifetimeV1.readBack(after,settings:draft,baseRevision:before.revision)
             // If persisted, continue the same bounded application read-back.
             if case .persisted(let status) = result { lastPersisted = status } else { return result }
@@ -1151,6 +1221,7 @@ final class NODeviceSession {
         repeat {
             do {
                 let after = try await read()
+                guard after.world == before.world else { throw NOLifetimeV1.Failure.uncertain }
                 let result = NOLifetimeV1.readBack(after,settings:draft,baseRevision:before.revision)
                 if case .persisted(let status) = result { lastPersisted = status }
                 else { return result }
