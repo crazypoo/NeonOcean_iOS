@@ -817,3 +817,7 @@
 "balance.policy.2" = "晝夜與季節";
 "balance.policy.3" = "環境擾動事件";
 "balance.policy.confirm" = "套用自然生態策略？可能增加物種滅絕與環境風險。";
+"balance.stockImported" = "累計外部資源遷入";
+"balance.hazards" = "環境擾動次數";
+"balance.hazard.algal_bloom" = "目前藻華事件";
+"balance.hazard.low_oxygen" = "目前缺氧事件";

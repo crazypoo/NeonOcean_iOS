@@ -179,6 +179,9 @@ final class NOEcologyViewController: NODeviceAwareViewController {
             resources.append(bar)
         }
         resources.append(contentsOf:[f.field("balance.production",f.number(value.production)),f.field("balance.consumed",f.number(value.consumed)),f.field("balance.recycling",f.number(value.recycling)),f.field("balance.respiration",f.number(value.respiration)),f.field("balance.immigrants",String(value.immigrants)),f.field("balance.diseaseCases",String(value.diseaseCases))])
+        if let imported = value.stockImported { resources.append(f.field("balance.stockImported",f.number(imported))) }
+        if let count = value.hazardCount { resources.append(f.field("balance.hazards",String(count))) }
+        if let kind = value.hazardKind,!kind.isEmpty { resources.append(NOComponents.label(NOL10n.text("balance.hazard." + kind),secondary:true)) }
         body.addArrangedSubview(NOComponents.card(resources))
         var population: [UIView] = [NOComponents.label(NOL10n.text("balance.population"),style:.headline)]
         for key in value.speciesCounts.keys.sorted() {

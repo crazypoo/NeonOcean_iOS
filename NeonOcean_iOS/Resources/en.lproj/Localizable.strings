@@ -817,3 +817,7 @@
 "balance.policy.2" = "Day/night and seasons";
 "balance.policy.3" = "Environmental disturbances";
 "balance.policy.confirm" = "Apply natural ecology policy? Extinction and environmental risks may increase.";
+"balance.stockImported" = "Cumulative external resource inflow";
+"balance.hazards" = "Environmental disturbances";
+"balance.hazard.algal_bloom" = "Active algal bloom";
+"balance.hazard.low_oxygen" = "Active low oxygen event";
