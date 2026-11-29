@@ -44,7 +44,7 @@ nonisolated struct NODeviceSnapshot: Sendable {
     var bonjourDiscovered = false
     var liveEvents = false
     var proximity = NOFeedingProximity()
-    var feedingProximityAllowed: Bool { !lanOnly && (!lanReadActive || proximity.isNear(now:ContinuousClock().now)) }
+    var feedingProximityAllowed: Bool { proximity.permits(lanOnly:lanOnly,hybrid:lanReadActive,now:ContinuousClock().now) }
     var resourceProgress: NOResourceV1.Ack?
     var softwareStatus: NOSoftwareV1.Status?
     var softwarePending: NOSoftwareV1.Pending?
@@ -130,33 +130,4 @@ nonisolated struct NODeviceSnapshot: Sendable {
 nonisolated enum NOSoftwareBlock: String, Sendable, Equatable {
     case disconnected, legacy, owner, identity, notAdvertised, inactive, wrongDevice, dashboard, authorization, feeding, busy
     var localizationKey: String { "software.block." + rawValue }
-}
-
-
-/// Hysteresis on connected RSSI, not an estimate of physical metres.
-/// Three strong samples to enter; two weak samples to exit; stale samples fail closed.
-nonisolated struct NOFeedingProximity: Sendable {
-    private(set) var rssi: Int?
-    private var samples: [Int] = []
-    private var strong = 0
-    private var weakCount = 0
-    private var near = false
-    private var last: ContinuousClock.Instant?
-    mutating func ingest(_ value: Int?,now: ContinuousClock.Instant) {
-        guard let value,(-127...0).contains(value) else { self = .init(); return }
-        if let last,last.duration(to:now) > .seconds(5) { self = .init() }
-        last = now; rssi = value
-        samples.append(value)
-        if samples.count > 5 { samples.removeFirst() }
-        let sorted = samples.sorted()
-        let median = sorted[sorted.count/2]
-        strong = median >= -65 ? strong + 1 : 0
-        weakCount = median <= -75 ? weakCount + 1 : 0
-        if strong >= 3 { near = true; strong = 3 }
-        if weakCount >= 2 { near = false; weakCount = 2 }
-    }
-    func isNear(now: ContinuousClock.Instant) -> Bool {
-        guard let last, last.duration(to:now) <= .seconds(5) else { return false }
-        return near
-    }
 }

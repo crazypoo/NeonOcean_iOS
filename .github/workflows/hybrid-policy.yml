@@ -1,0 +1,24 @@
+name: Hybrid policy Swift 6.2
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hybrid-policy:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Swift 6.2 toolchain
+        run: |
+          for app in /Applications/Xcode_26*.app; do
+            if [ -d "$app/Contents/Developer" ]; then
+              echo "DEVELOPER_DIR=$app/Contents/Developer" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "No Xcode 26 toolchain found; using runner default"
+      - run: bash Scripts/validate_hybrid_policy.sh

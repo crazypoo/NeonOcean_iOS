@@ -84,3 +84,27 @@ nonisolated final class NOFeedingV1Tests: XCTestCase {
         XCTAssertNil(crossing(.nan, 270, 160, 290))
     }
 }
+
+
+extension NOFeedingV1Tests {
+    func testHybridProximityPolicyAcrossModesAndStaleness() {
+        let now = ContinuousClock().now
+        var policy = NOFeedingProximity()
+        XCTAssertTrue(policy.permits(lanOnly:false,hybrid:false,now:now))
+        XCTAssertFalse(policy.permits(lanOnly:true,hybrid:true,now:now))
+        XCTAssertFalse(policy.permits(lanOnly:false,hybrid:true,now:now))
+        for _ in 0..<10 { policy.ingest(-60,now:now) }
+        XCTAssertFalse(policy.isNear(now:now))
+        policy.ingest(-61,now:now.advanced(by:.seconds(1)))
+        policy.ingest(-62,now:now.advanced(by:.seconds(2)))
+        XCTAssertTrue(policy.permits(lanOnly:false,hybrid:true,now:now.advanced(by:.seconds(2))))
+        XCTAssertFalse(policy.permits(lanOnly:true,hybrid:true,now:now.advanced(by:.seconds(2))))
+        XCTAssertFalse(policy.isNear(now:now.advanced(by:.seconds(8))))
+        XCTAssertFalse(policy.isNear(now:now))
+        for i in 3...8 { policy.ingest(-85,now:now.advanced(by:.seconds(i))) }
+        XCTAssertFalse(policy.isNear(now:now.advanced(by:.seconds(8))))
+        policy.ingest(nil,now:now.advanced(by:.seconds(9)))
+        XCTAssertNil(policy.rssi)
+        XCTAssertTrue(policy.permits(lanOnly:false,hybrid:false,now:now.advanced(by:.seconds(9))))
+    }
+}
