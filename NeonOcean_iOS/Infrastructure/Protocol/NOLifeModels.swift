@@ -69,7 +69,6 @@ nonisolated struct NOSharedPoseCatalog: Decodable, Sendable {
                 }
             }
         }
-        guard referencedSources == Set(sources.keys) else { throw NOLifeFailure.invalid }
     }
 }
 nonisolated struct NOSpeciesVisualCatalog: Decodable, Sendable {
@@ -344,5 +343,6 @@ nonisolated struct NOEducationCatalog: Decodable, Sendable {
                       entry.scopeNote.map(valid) ?? true else { throw NOLifeFailure.invalid }
             }
         }
+        guard referencedSources == Set(sources.keys) else { throw NOLifeFailure.invalid }
     }
 }
