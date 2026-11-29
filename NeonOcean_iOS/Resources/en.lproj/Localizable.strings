@@ -1191,3 +1191,9 @@
 "population.error.capacity_full" = "Not enough available population slots.";
 
 "population.error.light_required" = "Photosynthetic producers require a light-accessible habitat.";
+
+"population.error.salinity_low" = "Salinity is too low.";
+"population.error.salinity_high" = "Salinity is too high.";
+"population.error.depth_mismatch" = "The declared depth range does not fit this habitat.";
+"population.error.regional_world_required" = "This pack requires a regional world.";
+"habitat.risk" = "Survival risk remains after admission";
