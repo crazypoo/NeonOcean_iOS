@@ -1135,3 +1135,5 @@
 "ota.shadowed" = "此资源 ID 已由内置物种或场景占用，仅可停用旧资源。";
 
 "ota.regionalHabitatSupported" = "支持区域栖息地资源包（引擎 1.4+）";
+
+"ota.regionalFoodWebSupported" = "支持区域食物网资源包（引擎 1.5+）";

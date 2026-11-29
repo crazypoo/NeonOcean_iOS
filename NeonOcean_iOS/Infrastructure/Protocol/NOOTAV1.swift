@@ -155,6 +155,26 @@ nonisolated struct NORegionalResourceHabitat: Codable, Equatable, Sendable {
               range(temperatureC,-2,40),range(salinityPSU,0,45),range(depthMeters,0,11000) else { throw NOOTAError.invalid }
     }
 }
+nonisolated struct NORegionalResourceTrophic: Codable, Equatable, Sendable {
+    let role: String
+    let stocks: [String]
+    let prey: [String]
+    func validate(id: String,shape: String,food: [String],dependencies: [String:String]) throws {
+        let allowed = Set(["phyto","zoo","krill","seaweed","forage","benthos"])
+        guard ["producer","consumer","filter","scavenger"].contains(role),
+              stocks.count <= 6,Set(stocks).count == stocks.count,Set(stocks).isSubset(of:allowed),
+              prey.count <= 12,Set(prey).count == prey.count,
+              prey.allSatisfy({NOSceneSchema.id($0) && $0 != id}) else { throw NOOTAError.invalid }
+        // Device validates bundled IDs and custom prey dependencies against its authoritative registry.
+        if role == "producer" {
+            guard ["phyto","seaweed"].contains(shape),food.isEmpty,stocks.isEmpty,prey.isEmpty else { throw NOOTAError.invalid }
+        } else {
+            guard !["phyto","seaweed"].contains(shape),!food.isEmpty,!stocks.isEmpty,
+                  role != "scavenger" || prey.isEmpty,
+                  role != "filter" || Set(stocks).isSubset(of:Set(["phyto","zoo","krill"])) else { throw NOOTAError.invalid }
+        }
+    }
+}
 nonisolated struct NOResourceCapabilities: Decodable, Equatable, Sendable {
     let revision: Int
     let packSchemas: [Int]
@@ -181,12 +201,19 @@ nonisolated struct NOResourceCatalog: Decodable, Sendable {
               let capabilities,capabilities.packSchemas.contains(1) else { return false }
         return capabilities.features.contains("regionalHabitat")
     }
+    var supportsRegionalFoodWeb: Bool {
+        guard supportsRegionalHabitat,let engineVersion,let version = try? NOResourceVersion(engineVersion),
+              let minimum = try? NOResourceVersion("1.5.0"),version >= minimum,
+              let capabilities else { return false }
+        return capabilities.features.contains("regionalFoodWeb")
+    }
     func validate() throws {
         if let engineVersion { _ = try NOResourceVersion(engineVersion) }
         if let capabilities {
             try capabilities.validate()
             guard engineVersion != nil else { throw NOOTAError.invalid }
             if capabilities.features.contains("regionalHabitat") && !supportsRegionalHabitat { throw NOOTAError.invalid }
+            if capabilities.features.contains("regionalFoodWeb") && !supportsRegionalFoodWeb { throw NOOTAError.invalid }
         }
         let groups = [species,scenes ?? []]
         for group in groups {

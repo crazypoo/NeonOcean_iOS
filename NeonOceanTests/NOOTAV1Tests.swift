@@ -93,6 +93,18 @@ nonisolated final class NOOTAV1Tests: XCTestCase {
         XCTAssertThrowsError(try NORegionalResourceHabitat(biomes:["legacy"],temperatureC:[20,30],salinityPSU:[30,40],depthMeters:[0,100]).validate())
         XCTAssertThrowsError(try NORegionalResourceHabitat(biomes:["pacific_reef"],temperatureC:[30,20],salinityPSU:[30,40],depthMeters:[0,100]).validate())
     }
+    func testRegionalTrophicContract() throws {
+        let trophic = NORegionalResourceTrophic(role:"consumer",stocks:["zoo"],prey:["shrimp"])
+        try trophic.validate(id:"custom_fish",shape:"fish",food:["flake"],dependencies:[:])
+        XCTAssertThrowsError(try trophic.validate(id:"shrimp",shape:"fish",food:["flake"],dependencies:[:]))
+        XCTAssertThrowsError(try NORegionalResourceTrophic(role:"producer",stocks:["zoo"],prey:[]).validate(id:"custom",shape:"phyto",food:[],dependencies:[:]))
+        let raw = Data(#"{"revision":6,"engineVersion":"1.5.0","species":[],"capabilities":{"revision":1,"packSchemas":[1],"maxArchive":262144,"maxVersions":4,"features":["regionalHabitat","regionalFoodWeb"]}}"#.utf8)
+        let value = try JSONDecoder().decode(NOResourceCatalog.self,from:raw)
+        try value.validate()
+        XCTAssertTrue(value.supportsRegionalFoodWeb)
+        let bad = Data(String(decoding:raw,as:UTF8.self).replacingOccurrences(of:"1.5.0",with:"1.4.0").utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode(NOResourceCatalog.self,from:bad).validate())
+    }
     func testSoftwareGoldenStatusAndCommands() throws {
         XCTAssertEqual(NOSoftwareV1.check,Data([1,1])); XCTAssertEqual(NOSoftwareV1.install,Data([1,2]))
         let bytes = Data([1,2,0,0,0,0,0,0,5,0,0,0,3,0,0,0])

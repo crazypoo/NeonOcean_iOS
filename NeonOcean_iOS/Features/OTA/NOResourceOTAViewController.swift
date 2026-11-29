@@ -342,6 +342,9 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         if let engineVersion = catalog.engineVersion {
             body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.engineVersion") + " " + engineVersion,secondary:true))
         }
+        if catalog.supportsRegionalFoodWeb {
+            body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.regionalFoodWebSupported"),secondary:true))
+        }
         if catalog.supportsRegionalHabitat {
             body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.regionalHabitatSupported"),secondary:true))
         }
@@ -433,12 +436,19 @@ enum NOResourceCreator {
             ["id","shape","color","scale","speed","food","count","school","min_y","max_y"]
         let actual = Set(object.keys)
         let extended = !scene && (object["displayName"] != nil || object["appearance"] != nil)
-        guard fields.isSubset(of:actual),actual.isSubset(of:scene ? fields : fields.union(["displayName","appearance","habitat"])) else { throw NOOTAError.invalid }
+        guard fields.isSubset(of:actual),actual.isSubset(of:scene ? fields : fields.union(["displayName","appearance","habitat","trophic"])) else { throw NOOTAError.invalid }
         if let rawHabitat = object["habitat"] {
             guard let habitat = rawHabitat as? [String:Any],
                   Set(habitat.keys) == Set(["biomes","temperatureC","salinityPSU","depthMeters"]) else { throw NOOTAError.invalid }
             let data = try JSONSerialization.data(withJSONObject:habitat)
             try JSONDecoder().decode(NORegionalResourceHabitat.self,from:data).validate()
+        }
+        if let rawTrophic = object["trophic"] {
+            guard object["habitat"] != nil,let trophic = rawTrophic as? [String:Any],
+                  Set(trophic.keys) == Set(["role","stocks","prey"]),
+                  let shape = object["shape"] as? String,let food = object["food"] as? [String] else { throw NOOTAError.invalid }
+            let bytes = try JSONSerialization.data(withJSONObject:trophic)
+            try JSONDecoder().decode(NORegionalResourceTrophic.self,from:bytes).validate(id:id,shape:shape,food:food,dependencies:deps)
         }
         if let rawName = object["displayName"] {
             guard let name = rawName as? String,NOPlayfulResourceDraft.validName(name) else { throw NOOTAError.invalid }
@@ -456,7 +466,7 @@ enum NOResourceCreator {
         let body = try JSONSerialization.data(withJSONObject:object,options:[.sortedKeys])
         let digest = SHA256.hash(data:body).map { String(format:"%02x",$0) }.joined()
         let manifest: [String:Any] = ["schemaVersion":1,"packageType":scene ? "scene" : "creature",
-            "speciesId":id,"packageVersion":version,"minEngineVersion":scene ? "1.2.0" : (object["habitat"] != nil ? "1.4.0" : (extended ? "1.3.0" : "1.1.0")),
+            "speciesId":id,"packageVersion":version,"minEngineVersion":scene ? "1.2.0" : (object["trophic"] != nil ? "1.5.0" : (object["habitat"] != nil ? "1.4.0" : (extended ? "1.3.0" : "1.1.0"))),
             "dependencies":deps,"files":[payloadName:digest]]
         let manifestBytes = try JSONSerialization.data(withJSONObject:manifest,options:[.sortedKeys])
         let signer = try key ?? signingKey()
