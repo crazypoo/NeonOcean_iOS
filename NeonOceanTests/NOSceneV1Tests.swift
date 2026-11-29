@@ -12,6 +12,26 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
     private func object(_ command: NOSceneCommand) throws -> [String:Any] {
         try XCTUnwrap(JSONSerialization.jsonObject(with:command.encoded()) as? [String:Any])
     }
+    func testScopedSettingsWireAndRecoveryIntent() throws {
+        let world=NOPopulationWorld(id:"legacy",epoch:19)
+        let read=NOSceneCommand.worldSetting(kind:"mode",frame:nil,world:nil)
+        XCTAssertFalse(read.isMutation)
+        let command=NOSceneCommand.worldSetting(kind:"mode",frame:Data([1,1,2,0,0,0,0]),world:world)
+        let json=try object(command)
+        XCTAssertTrue(command.isMutation)
+        XCTAssertEqual(json["frame"] as? String,"01010200000000")
+        XCTAssertEqual(json["worldEpoch"] as? Int,19)
+        XCTAssertThrowsError(try NOSceneCommand.worldSetting(kind:"mode",frame:Data([1]),world:nil).encoded())
+        let reply=try JSONDecoder().decode(NOWorldSettingReply.self,from:Data(#"{"worldId":"legacy","worldEpoch":19,"status":"0102"}"#.utf8))
+        XCTAssertEqual(try reply.decoded(expected:world).0,Data([1,2]))
+        XCTAssertThrowsError(try reply.decoded(expected:.init(id:"legacy",epoch:18)))
+        let bad=try JSONDecoder().decode(NOWorldSettingReply.self,from:Data(#"{"worldId":"legacy","worldEpoch":19,"status":"🦈"}"#.utf8))
+        XCTAssertThrowsError(try bad.decoded())
+        let pending=NOPopulationPending(device:UUID(),ownerSlot:1,request:UUID(),world:world)
+        let decoded=try JSONDecoder().decode(NOPopulationPending.self,from:JSONEncoder().encode(pending))
+        XCTAssertEqual(decoded,pending)
+        XCTAssertFalse(decoded.query.isMutation)
+    }
     func testWorldScopedPopulationAndReceipt() throws {
         let request=UUID()
         let world=NOPopulationWorld(id:"legacy",epoch:3)
