@@ -823,7 +823,7 @@
 "balance.hazard.low_oxygen" = "当前缺氧事件";
 "ota.block.disconnected" = "连接海洋馆后才能传输资源。";
 "ota.block.owner" = "资源安装需要设备所有者权限。";
-"ota.block.unsupported" = "海洋馆尚未提供兼容的资源 OTA。";
+"ota.block.unsupported" = "海洋馆未广播资源 OTA 能力。请更新海洋馆软件，再以所有者身份重新连接蓝牙。";
 "ota.block.bluetooth" = "当前仅 Wi-Fi 连接；资源 OTA 控制需要蓝牙，请重新连接蓝牙。";
 "ota.block.inactive" = "请保持 App 在前台。";
 "ota.block.software" = "请先完成或恢复软件 OTA。";
@@ -1139,7 +1139,7 @@
 "ota.regionalFoodWebSupported" = "支持区域食物网资源包（引擎 1.5+）";
 
 "ota.creatorRevoke" = "撤销创作者授权";
-"ota.creatorRevokeConfirm" = "撤销手机签名公钥？已安装生物保留，下次上传可以重新授权。";
+"ota.creatorRevokeConfirm" = "撤销创作者授权并清除设备上未完成的上传？已安装生物及手机本地资源保留。下次上传需重新授权。";
 "ota.creatorRevoked" = "已撤销创作者授权。";
 "ota.creatorNotAuthorized" = "上传时将授权手机创作者公钥。";
 "ota.creatorAuthorized" = "创作者公钥已授权。";

@@ -1213,9 +1213,12 @@ final class NODeviceSession {
                 } else {
                     guard lifeID == token,linkID == generation,snapshot.active else { throw NOOTAError.uncertain }
                     _ = try await transfer.run(.creatorAuthorize(key))
+                    guard case .catalog(let confirmed) = try await transfer.run(.catalog),
+                          confirmed.creatorAuthorization?.fingerprint == fingerprint else { throw NOOTAError.uncertain }
                 }
             }
         }
+        guard lifeID == token,linkID == generation,snapshot.active else { throw NOOTAError.uncertain }
         let result = try await transfer.run(action)
         guard lifeID == token,linkID == generation,snapshot.active else { throw NOOTAError.uncertain }
         if case .transfer(let ack) = result { snapshot.resourceProgress = ack; publish() }

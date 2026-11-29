@@ -115,7 +115,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         pause.isEnabled = task != nil
         remove.isEnabled = task == nil && !snapshot.lifeBusy && record != nil && !loadFailed
         refresh.isEnabled = active
-        revokeCreator.isEnabled = active && catalog?.creatorAuthorization?.fingerprint != nil
+        revokeCreator.isEnabled = active && catalog?.creatorAuthorization?.supported == true
         drawCatalog()
     }
     // Offline signed drafts are not bound to a device until the user explicitly
@@ -323,10 +323,23 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
                         if ack.phase == .installed { self.catalog = nil }
                     case .catalog(let catalog):
                         self.catalog = catalog; self.offset = 0; self.message.text = ""
+                        if let authorization = catalog.creatorAuthorization,let fingerprint = authorization.fingerprint {
+                            let key = try NOResourceCreator.signingKey().publicKey.rawRepresentation
+                            let local = SHA256.hash(data:key).map { String(format:"%02x",$0) }.joined()
+                            if local != fingerprint { self.message.text = NOL10n.text("ota.creatorConflict") }
+                        }
                     case .selected:
                         self.catalog = nil
-                        if case .creatorRevoke = action { self.message.text = NOL10n.text("ota.creatorRevoked") }
-                        else { self.message.text = NOL10n.text("ota.selectionReceipt") }
+                        if case .creatorRevoke = action {
+                            // Revocation discards incomplete server staging. Keep exact
+                            // local bytes; restage only if no install was attempted.
+                            if let old = self.record,self.matches(session.snapshot),!old.terminal,!old.installAttempted {
+                                let next = try NOResourceRecord(device:old.device,slot:old.slot,name:old.name,archive:old.archive)
+                                try NOResourceStore.save(next)
+                                self.record = next; self.receipt = nil
+                            }
+                            self.message.text = NOL10n.text("ota.creatorRevoked")
+                        } else { self.message.text = NOL10n.text("ota.selectionReceipt") }
                     }
                 } else { self.message.text = NOL10n.text("ota.uncertain") }
             } catch {

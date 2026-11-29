@@ -823,7 +823,7 @@
 "balance.hazard.low_oxygen" = "Active low oxygen event";
 "ota.block.disconnected" = "Connect to an aquarium to transfer resources.";
 "ota.block.owner" = "Resource installation requires the device owner.";
-"ota.block.unsupported" = "The aquarium has not advertised compatible resource OTA.";
+"ota.block.unsupported" = "Resource OTA is not advertised by the aquarium. Update its software and reconnect as owner over Bluetooth.";
 "ota.block.bluetooth" = "Wi-Fi is connected; resource OTA control requires Bluetooth. Reconnect Bluetooth below.";
 "ota.block.inactive" = "Return the app to the foreground.";
 "ota.block.software" = "Finish or recover the software update first.";
@@ -1139,7 +1139,7 @@
 "ota.regionalFoodWebSupported" = "Regional food-web packs supported (engine 1.5+)";
 
 "ota.creatorRevoke" = "Revoke creator authorization";
-"ota.creatorRevokeConfirm" = "Revoke the phone signing key? Installed creatures remain. You can authorize the current phone on the next upload.";
+"ota.creatorRevokeConfirm" = "Revoke creator authorization and discard any unfinished device upload? Installed creatures and the local archive remain. A new upload requires authorization.";
 "ota.creatorRevoked" = "Creator authorization revoked.";
 "ota.creatorNotAuthorized" = "Creator authorization will be requested on upload.";
 "ota.creatorAuthorized" = "Creator key authorized.";

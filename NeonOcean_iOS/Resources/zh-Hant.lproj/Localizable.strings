@@ -823,7 +823,7 @@
 "balance.hazard.low_oxygen" = "目前缺氧事件";
 "ota.block.disconnected" = "連接海洋館後才能傳輸資源。";
 "ota.block.owner" = "資源安裝需要裝置所有者權限。";
-"ota.block.unsupported" = "海洋館尚未提供相容的資源 OTA。";
+"ota.block.unsupported" = "海洋館未廣播資源 OTA 能力。請更新海洋館軟體，再以擁有者身分重新連線藍牙。";
 "ota.block.bluetooth" = "目前僅 Wi-Fi 連線；資源 OTA 控制需要藍牙，請重新連接藍牙。";
 "ota.block.inactive" = "請保持 App 在前景。";
 "ota.block.software" = "請先完成或恢復軟體 OTA。";
@@ -1139,7 +1139,7 @@
 "ota.regionalFoodWebSupported" = "支援區域食物網資源包（引擎 1.5+）";
 
 "ota.creatorRevoke" = "撤銷創作者授權";
-"ota.creatorRevokeConfirm" = "撤銷手機簽名公鑰？已安裝生物保留，下次上傳可以重新授權。";
+"ota.creatorRevokeConfirm" = "撤銷創作者授權並清除裝置上未完成的上傳？已安裝生物及手機本機資源保留。下次上傳需重新授權。";
 "ota.creatorRevoked" = "已撤銷創作者授權。";
 "ota.creatorNotAuthorized" = "上傳時將授權手機創作者公鑰。";
 "ota.creatorAuthorized" = "創作者公鑰已授權。";
