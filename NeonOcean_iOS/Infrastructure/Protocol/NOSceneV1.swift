@@ -331,6 +331,7 @@ nonisolated struct NOPopulationSpecies: Decodable, Sendable {
     let managed: Bool
     let displayName: String?
     var habitatReason: String? = nil
+    var habitatWarning: String? = nil
     var recommendedBiomes: [String]? = nil
 }
 nonisolated struct NOPopulationIndividual: Decodable, Sendable {
@@ -357,7 +358,7 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
     var habitatBiome: String? = nil
     var habitatTemperature: Double? = nil
     static let policies: Set<String> = ["strict","free","fantasy"]
-    static let reasons: Set<String> = ["ok","species_unavailable","region_mismatch","surface_required","light_required","custom_habitat","temperature_low","temperature_high","catalog_unavailable","initialize_world_first"]
+    static let reasons: Set<String> = ["ok","species_unavailable","region_mismatch","surface_required","light_required","custom_habitat","temperature_low","temperature_high","salinity_low","salinity_high","depth_mismatch","regional_world_required","catalog_unavailable","initialize_world_first"]
     func validate(for command: NOPopulationCommand) throws {
         guard ok else { return }
         guard let revision,(0..<2147483647).contains(revision) else { throw NOSceneFailure.invalid }
@@ -372,6 +373,7 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
                   species.allSatisfy({NOSceneSchema.id($0.id) && (0...100).contains($0.count) && ($0.displayName.map { (1...60).contains($0.unicodeScalars.count) && $0.rangeOfCharacter(from:.controlCharacters) == nil } ?? true)}),
                   species.allSatisfy({ item in
                       (item.habitatReason.map { Self.reasons.contains($0) && (($0 == "ok") == item.available) } ?? true) &&
+                      (item.habitatWarning.map { item.available && ["temperature_low","temperature_high"].contains($0) } ?? true) &&
                       (item.recommendedBiomes.map { $0.count <= 15 && Set($0).count == $0.count && $0.allSatisfy(NOFoodWebPage.biomes.contains) } ?? true)
                   }),
                   species.reduce(0,{$0+$1.count}) <= 100 else { throw NOSceneFailure.invalid }
