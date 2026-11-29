@@ -1213,3 +1213,6 @@
 "worlds.invalidName" = "請輸入1～40字元的名稱。";
 "balance.death.air_deprivation" = "空氣呼吸不足";
 "eco.cause.air_deprivation" = "空氣呼吸不足";
+
+"population.dismissReceipt" = "解除未確認請求";
+"population.dismissReceiptHint" = "請先核對實際世界狀態。解除不會取消或重試裝置操作。";
