@@ -357,7 +357,7 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
     var habitatBiome: String? = nil
     var habitatTemperature: Double? = nil
     static let policies: Set<String> = ["strict","free","fantasy"]
-    static let reasons: Set<String> = ["ok","species_unavailable","region_mismatch","surface_required","custom_habitat","temperature_low","temperature_high","catalog_unavailable","initialize_world_first"]
+    static let reasons: Set<String> = ["ok","species_unavailable","region_mismatch","surface_required","light_required","custom_habitat","temperature_low","temperature_high","catalog_unavailable","initialize_world_first"]
     func validate(for command: NOPopulationCommand) throws {
         guard ok else { return }
         guard let revision,(0..<2147483647).contains(revision) else { throw NOSceneFailure.invalid }
