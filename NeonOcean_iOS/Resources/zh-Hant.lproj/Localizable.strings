@@ -1197,3 +1197,6 @@
 "population.error.depth_mismatch" = "宣告的深度範圍不適合目前生境。";
 "population.error.regional_world_required" = "此資源需要區域海洋世界。";
 "habitat.risk" = "允許新增，但仍存在生存風險";
+
+"habitat.acclimation" = "模擬溫度適應";
+"habitat.acclimationHint" = "遊戲模型中的逐步耐溫調整，不代表真實生理資料或免疫能力。嚴格模式不使用此調整。";
