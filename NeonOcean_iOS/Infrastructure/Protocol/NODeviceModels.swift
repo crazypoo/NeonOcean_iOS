@@ -133,6 +133,7 @@ nonisolated struct NODeviceStatus: Decodable, Equatable, Sendable {
               let nutrients, (0...100).contains(nutrients) else { throw NOTransactionV1.Failure.invalidModel }
         try balance?.validate()
         try regionalEnvironment?.validate()
+        if let column=regionalEnvironment?.waterColumn,!column.isEmpty,abs(column.map(\.nutrients).reduce(0,+)-nutrients)>0.0001 { throw NOTransactionV1.Failure.invalidModel }
         if let region=regionalEnvironment, let biome=balance?.foodWebBiome,region.biomeId != biome { throw NOTransactionV1.Failure.invalidModel }
         if let mineral=balance?.materialLedger?["mineralCurrent"], abs(mineral-nutrients/0.014)>0.002 { throw NOTransactionV1.Failure.invalidModel }
     }
@@ -271,6 +272,18 @@ nonisolated struct NORegionalEnvironment: Decodable, Equatable, Sendable {
     let phProxy:Double?
     let currentX:Double?
     let currentY:Double?
+    struct WaterLayer: Decodable, Equatable, Sendable {
+        let id:String
+        let minDepth:Double
+        let maxDepth:Double
+        let fraction:Double
+        let nutrients:Double
+    }
+    let waterColumn:[WaterLayer]?
+    let routePhase:Double?
+    let iceRestAvailable:Bool?
+    let airRecovering:Int?
+    let airSeeking:Int?
     func validate() throws {
         guard revision==1,model=="provisional_game_environment",biomeId != "legacy",NOFoodWebPage.biomes.contains(biomeId),
               [clock,eventUntil,nextEvent,snowImported,snowRecycled ?? 0].allSatisfy({$0.isFinite && $0>=0}),
@@ -281,6 +294,18 @@ nonisolated struct NORegionalEnvironment: Decodable, Equatable, Sendable {
               (0...11000).contains(depthMin),(0...11000).contains(depthMax),depthMax>depthMin,surfaceAccess==(depthMin==0),
               (1...3).contains(layers.count),layers.first?.minDepth==depthMin,layers.last?.maxDepth==depthMax,
               Set(layers.map(\.id)).count==layers.count else { throw NOTransactionV1.Failure.invalidModel }
+        guard routePhase.map({$0.isFinite && $0>=0 && $0<1}) ?? true,
+              airRecovering.map({(0...100).contains($0)}) ?? true,
+              airSeeking.map({(0...100).contains($0)}) ?? true,
+              iceRestAvailable.map({$0 == (surfaceAccess && seaIce>=0.25)}) ?? true else { throw NOTransactionV1.Failure.invalidModel }
+        if let column=waterColumn,!column.isEmpty {
+            guard column.count==layers.count,abs(column.map(\.fraction).reduce(0,+)-1)<0.0001,column.map(\.nutrients).reduce(0,+)<=100.0001 else { throw NOTransactionV1.Failure.invalidModel }
+            for (row,layer) in zip(column,layers) {
+                guard row.id==layer.id,row.minDepth==layer.minDepth,row.maxDepth==layer.maxDepth,
+                      row.fraction.isFinite,abs(row.fraction-(row.maxDepth-row.minDepth)/(depthMax-depthMin))<0.0001,
+                      (0...100).contains(row.nutrients) else { throw NOTransactionV1.Failure.invalidModel }
+            }
+        }
         var previous=depthMin
         for layer in layers {
             guard ["surface","twilight","deep"].contains(layer.id),layer.minDepth==previous,

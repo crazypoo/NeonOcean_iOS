@@ -1118,3 +1118,9 @@
 
 "habitat.phProxy" = "模擬酸鹼度指數";
 "habitat.current" = "洋流（邏輯單位）";
+
+"habitat.routePhase" = "季節遷徙階段";
+"habitat.iceRest" = "冰下休息區";
+"habitat.airSeeking" = "正在尋找空氣";
+"habitat.airRecovering" = "海面呼吸恢復";
+"habitat.layerNutrients" = "本層營養鹽指數";

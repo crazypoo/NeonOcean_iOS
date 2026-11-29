@@ -188,8 +188,13 @@ final class NOEcologyViewController: NODeviceAwareViewController {
         rows.append(f.field("habitat.eventCount",String(value.eventCount)))
         rows.append(f.field("habitat.snowImported",f.number(value.snowImported)))
         rows.append(f.field("habitat.snowRecycled",f.number(value.snowRecycled ?? 0)))
+        if let phase=value.routePhase { rows.append(f.field("habitat.routePhase",f.number(phase*100)+"%")) }
+        if let rest=value.iceRestAvailable { rows.append(f.field("habitat.iceRest",NOL10n.text(rest ? "habitat.yes":"habitat.no"))) }
+        if let seeking=value.airSeeking { rows.append(f.field("habitat.airSeeking",String(seeking))) }
+        if let recovering=value.airRecovering { rows.append(f.field("habitat.airRecovering",String(recovering))) }
         for layer in value.layers {
             rows.append(f.field("habitat.layer."+layer.id,f.number(layer.minDepth)+"–"+f.number(layer.maxDepth)+" m · "+f.number(layer.pressureBar)+" bar"))
+            if let row=value.waterColumn?.first(where:{$0.id==layer.id}) { rows.append(f.field("habitat.layerNutrients",f.number(row.nutrients))) }
         }
         body.addArrangedSubview(NOComponents.card(rows))
     }

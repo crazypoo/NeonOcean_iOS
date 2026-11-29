@@ -1118,3 +1118,9 @@
 
 "habitat.phProxy" = "Simulated pH proxy";
 "habitat.current" = "Current (logical units)";
+
+"habitat.routePhase" = "Seasonal route phase";
+"habitat.iceRest" = "Ice underside rest zone";
+"habitat.airSeeking" = "Seeking air";
+"habitat.airRecovering" = "Recovering at surface";
+"habitat.layerNutrients" = "Layer nutrient index";
