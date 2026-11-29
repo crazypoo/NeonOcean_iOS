@@ -16,7 +16,7 @@ done
 cat > "$work/Package.swift" <<'EOF'
 // swift-tools-version: 6.2
 import PackageDescription
-let package = Package(name:"NeonOceanProtocolChecks",targets:[
+let package = Package(name:"NeonOceanProtocolChecks",platforms:[.macOS(.v13)],targets:[
     .target(name:"NeonOcean_iOS",swiftSettings:[.defaultIsolation(MainActor.self)]),
     .testTarget(name:"NeonOceanTests",dependencies:["NeonOcean_iOS"],swiftSettings:[.defaultIsolation(MainActor.self)])
 ])

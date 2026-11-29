@@ -11,7 +11,7 @@ cp "$root/NeonOceanTests/NOFeedingV1Tests.swift" "$work/Tests/NeonOceanTests/"
 cat > "$work/Package.swift" <<'EOF'
 // swift-tools-version: 6.2
 import PackageDescription
-let package = Package(name:"NeonOceanHybridPolicy",targets:[
+let package = Package(name:"NeonOceanHybridPolicy",platforms:[.macOS(.v13)],targets:[
     .target(name:"NeonOcean_iOS",swiftSettings:[.defaultIsolation(MainActor.self)]),
     .testTarget(name:"NeonOceanTests",dependencies:["NeonOcean_iOS"],swiftSettings:[.defaultIsolation(MainActor.self)])
 ])
