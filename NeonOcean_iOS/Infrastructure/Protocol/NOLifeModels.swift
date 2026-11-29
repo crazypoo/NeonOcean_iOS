@@ -151,6 +151,31 @@ nonisolated struct NOLifeGenome: Decodable, Sendable {
               (0.7...1.3).contains(speed), (0...1).contains(boldness) else { throw NOLifeFailure.invalid }
     }
 }
+/// Optional context attached to the very same committed individual snapshot.
+nonisolated struct NOLifeRelationshipScope: Decodable, Sendable {
+    let schemaVersion: Int
+    let revision: Int
+    let sourceBlob: String
+    let biomeId: String
+    let speciesIds: [String]
+
+    func validate(species: String) throws {
+        guard schemaVersion == 1, revision > 0,
+              sourceBlob.range(of:"^[0-9a-f]{40}$",options:.regularExpression) != nil,
+              NOFoodWebPage.biomes.contains(biomeId),
+              (1...100).contains(speciesIds.count),
+              Set(speciesIds).count == speciesIds.count,
+              speciesIds.allSatisfy(NOSceneSchema.id),
+              speciesIds.contains(species) else { throw NOLifeFailure.invalid }
+    }
+    func compatibleMembers(graph: NOLifeRelationshipGraph, species: String) -> Set<String>? {
+        guard (try? validate(species:species)) != nil,
+              revision == graph.revision, sourceBlob == NOLifeRelationshipGraph.sourceBlob,
+              Set(speciesIds).isSubset(of:Set(graph.diet.keys)) else { return nil }
+        return Set(speciesIds)
+    }
+}
+
 nonisolated struct NOIndividual: Decodable, Sendable {
     struct Species: Decodable, Sendable {
         let id: String
@@ -193,9 +218,10 @@ nonisolated struct NOIndividual: Decodable, Sendable {
     let action: String
     let pos: Vector
     var visual: NOCreatureVisual? = nil
+    var relationshipScope: NOLifeRelationshipScope? = nil
     enum CodingKeys: String, CodingKey {
         case uuid, spec, sex, stage, health, generation, protected, energy, stress, satiety
-        case parents, genome, personality, brooding, resting, action, pos, visual
+        case parents, genome, personality, brooding, resting, action, pos, visual, relationshipScope
         case ageSeconds = "age_seconds"
         case partnerUUID = "partner_uuid"
     }
@@ -210,6 +236,7 @@ nonisolated struct NOIndividual: Decodable, Sendable {
               partnerUUID.isEmpty || (NOLifeValidation.validID(partnerUUID) && partnerUUID != uuid),
               pos.coordinates.count == 2, pos.coordinates.allSatisfy(\.isFinite) else { throw NOLifeFailure.invalid }
         try genome.validate()
+        try relationshipScope?.validate(species:spec.id)
     }
 }
 nonisolated struct NOLineageRecord: Decodable, Sendable {
