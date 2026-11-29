@@ -607,11 +607,14 @@ final class NODeviceSession {
         guard snapshot.canFeed, feedingRun == nil, lifeID == nil, dashboardTask == nil, authorizationTask == nil,
               let connection = link, let generation = linkID, let details = snapshot.details,
               details.responseLength >= 14, details.streamLength >= 14 else { return false }
+        let scoped=snapshot.dashboard.info?.capabilities.contains("world_feeding_v1")==true
+        let world=snapshot.dashboard.status?.world
+        guard !scoped || world != nil else { return false }
         let id = UUID()
         feedingID = id
         snapshot.feeding = .init(phase: .starting, food: food)
         snapshot.feedingReserved = true
-        let run = NOFeedingRun(connection: connection, transport: details.transport, food: food, telemetry: telemetry) { [weak self] value in
+        let run = NOFeedingRun(connection: connection, transport: details.transport, food:food,telemetry:telemetry,worldEpoch:scoped ? world?.epoch : nil) { [weak self] value in
             guard let self, self.feedingID == id, self.linkID == generation else { return }
             self.snapshot.feeding = value
             self.publish()
