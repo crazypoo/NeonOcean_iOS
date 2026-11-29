@@ -1115,3 +1115,6 @@
 "habitat.event.snow_pulse" = "Marine snow pulse";
 "habitat.provisional" = "Provisional";
 "habitat.previewOnly" = "Preview only";
+
+"habitat.phProxy" = "Simulated pH proxy";
+"habitat.current" = "Current (logical units)";

@@ -1115,3 +1115,6 @@
 "habitat.event.snow_pulse" = "海洋雪脈衝";
 "habitat.provisional" = "暫定可生成";
 "habitat.previewOnly" = "僅預覽";
+
+"habitat.phProxy" = "模擬酸鹼度指數";
+"habitat.current" = "洋流（邏輯單位）";

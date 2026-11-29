@@ -175,6 +175,8 @@ final class NOEcologyViewController: NODeviceAwareViewController {
         rows.append(f.field("habitat.temperature",f.number(value.temperature)+" °C"))
         rows.append(f.field("habitat.salinity",f.number(value.salinity)+" PSU"))
         rows.append(f.field("habitat.light",f.number(value.light*100)+"%"))
+        if let ph=value.phProxy { rows.append(f.field("habitat.phProxy",f.number(ph))) }
+        if let x=value.currentX,let y=value.currentY { rows.append(f.field("habitat.current",f.number(x)+", "+f.number(y)+" px/s")) }
         rows.append(f.field("habitat.ice",f.number(value.seaIce*100)+"%"))
         rows.append(f.field("habitat.daylight",f.number(value.daylight*100)+"%"))
         rows.append(f.field("habitat.seasonal",f.number(value.seasonal)))

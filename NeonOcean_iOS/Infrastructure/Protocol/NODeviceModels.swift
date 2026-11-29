@@ -268,12 +268,16 @@ nonisolated struct NORegionalEnvironment: Decodable, Equatable, Sendable {
     let temperature:Double
     let salinity:Double
     let light:Double
+    let phProxy:Double?
+    let currentX:Double?
+    let currentY:Double?
     func validate() throws {
         guard revision==1,model=="provisional_game_environment",biomeId != "legacy",NOFoodWebPage.biomes.contains(biomeId),
               [clock,eventUntil,nextEvent,snowImported,snowRecycled ?? 0].allSatisfy({$0.isFinite && $0>=0}),
               eventCount>=0,migrationWindows>=0,["","heatwave","cold_snap","storm","low_oxygen","algal_bloom","snow_pulse"].contains(event),
               (0...0.92).contains(seaIce),(0...1).contains(daylight),(-1...1).contains(seasonal),
-              (-2...40).contains(temperature),(0...45).contains(salinity),(0...1).contains(light),
+              (-2...40).contains(temperature),(0...45).contains(salinity),(0...1).contains(light),phProxy.map({ (7...8.3).contains($0) }) ?? true,
+              (currentX==nil)==(currentY==nil),currentX.map({ (-10...10).contains($0) }) ?? true,currentY.map({ (-2...2).contains($0) }) ?? true,
               (0...11000).contains(depthMin),(0...11000).contains(depthMax),depthMax>depthMin,surfaceAccess==(depthMin==0),
               (1...3).contains(layers.count),layers.first?.minDepth==depthMin,layers.last?.maxDepth==depthMax,
               Set(layers.map(\.id)).count==layers.count else { throw NOTransactionV1.Failure.invalidModel }
