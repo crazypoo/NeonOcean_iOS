@@ -1060,3 +1060,27 @@
 "foodweb.node.reef_shelter" = "Reef shelter";
 "foodweb.node.vegetation_shelter" = "Vegetation shelter";
 "foodweb.node.anemone_shelter" = "Anemone shelter";
+
+"foodweb.stages" = "Parasite stages";
+"foodweb.stagesHint" = "Virtual lifecycle indices; not a real parasite count.";
+"foodweb.stage.eggs" = "Egg stage";
+"foodweb.stage.larvae" = "Waterborne larvae";
+"foodweb.stage.juvenile" = "Attached juveniles";
+"foodweb.stage.mature" = "Mature load";
+"foodweb.stage.attached" = "Cumulative attachment";
+"foodweb.stage.cleaned" = "Cumulative cleaning";
+"foodweb.material" = "Five-pool material accounting";
+"foodweb.materialHint" = "Game-unit mass boundary excludes living bodies, free pellets, gases and energy.";
+"foodweb.material.digestCurrent" = "Digestible reserve";
+"foodweb.material.gutCurrent" = "Gut waste";
+"foodweb.material.mineralCurrent" = "Dissolved nutrient equivalent";
+"foodweb.material.totalOpening" = "Opening balance";
+"foodweb.material.externalInput" = "Boundary input";
+"foodweb.material.externalOutput" = "Boundary output";
+"foodweb.material.totalCurrent" = "Current total";
+"foodweb.material.residual" = "Accounting residual";
+"foodweb.material.respired" = "Respired equivalent";
+"foodweb.material.mineralExport" = "Mineral export";
+"foodweb.material.gutExport" = "Gut export";
+"foodweb.material.bodyInput" = "Body-derived input";
+"foodweb.material.removedReserve" = "Removed reserve";

@@ -196,6 +196,20 @@ final class NOEcologyViewController: NODeviceAwareViewController {
             rows.append(f.field("foodweb.parasiteLoad",f.number(load)))
             body.addArrangedSubview(NOComponents.card(rows))
         }
+        if let stages=value.parasiteStages {
+            var rows:[UIView]=[NOComponents.label(NOL10n.text("foodweb.stages"),style:.headline),NOComponents.label(NOL10n.text("foodweb.stagesHint"),secondary:true)]
+            for key in ["eggs","larvae","juvenile","mature","attached","cleaned"] {
+                if let n=stages[key] { rows.append(f.field("foodweb.stage."+key,f.number(n))) }
+            }
+            body.addArrangedSubview(NOComponents.card(rows))
+        }
+        if let material=value.materialLedger {
+            var rows:[UIView]=[NOComponents.label(NOL10n.text("foodweb.material"),style:.headline),NOComponents.label(NOL10n.text("foodweb.materialHint"),secondary:true)]
+            for key in ["digestCurrent","gutCurrent","mineralCurrent","totalOpening","externalInput","externalOutput","totalCurrent","residual","respired","mineralExport","gutExport","bodyInput","removedReserve"] {
+                if let n=material[key] { rows.append(f.field("foodweb.material."+key,f.number(n))) }
+            }
+            body.addArrangedSubview(NOComponents.card(rows))
+        }
         var population: [UIView] = [NOComponents.label(NOL10n.text("balance.population"),style:.headline)]
         for key in value.speciesCounts.keys.sorted() {
             population.append(NOComponents.label(NOLifePresentation.species(key) + ": " + String(value.speciesCounts[key] ?? 0),secondary:true))

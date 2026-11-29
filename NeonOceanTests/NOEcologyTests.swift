@@ -135,4 +135,15 @@ nonisolated final class NOEcologyTests: XCTestCase {
         try NOEcologicalBalance.validateLedger(ledger,stockCurrent:110,detritusCurrent:6)
         XCTAssertThrowsError(try NOEcologicalBalance.validateLedger(ledger,stockCurrent:111,detritusCurrent:6))
     }
+
+    func testFivePoolMaterialLedger() throws {
+        var v=Dictionary(uniqueKeysWithValues:NOEcologicalBalance.materialKeys.map{($0,0.0)})
+        v["digestOpening"]=2; v["digestCurrent"]=2
+        v["gutOpening"]=3; v["gutCurrent"]=3
+        v["mineralOpening"]=10; v["mineralCurrent"]=10
+        v["totalOpening"]=135; v["externalInput"]=5; v["externalOutput"]=5; v["totalCurrent"]=135
+        try NOEcologicalBalance.validateMaterial(v,stocks:100,waste:20)
+        v["externalInput"]=6
+        XCTAssertThrowsError(try NOEcologicalBalance.validateMaterial(v,stocks:100,waste:20))
+    }
 }

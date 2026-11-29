@@ -1060,3 +1060,27 @@
 "foodweb.node.reef_shelter" = "珊瑚礁庇護點";
 "foodweb.node.vegetation_shelter" = "植被庇護點";
 "foodweb.node.anemone_shelter" = "海葵庇護點";
+
+"foodweb.stages" = "寄生生命週期";
+"foodweb.stagesHint" = "虛擬生命週期指數，並非真實寄生蟲數量。";
+"foodweb.stage.eggs" = "蟲卵階段";
+"foodweb.stage.larvae" = "水體游離幼蟲";
+"foodweb.stage.juvenile" = "宿主附著幼體";
+"foodweb.stage.mature" = "成熟寄生負荷";
+"foodweb.stage.attached" = "累計附著";
+"foodweb.stage.cleaned" = "累計清除";
+"foodweb.material" = "五池物質收支";
+"foodweb.materialHint" = "遊戲單位物質邊界，不包括活體組織、未攝食飼料、氣體及能量。";
+"foodweb.material.digestCurrent" = "可消化儲備";
+"foodweb.material.gutCurrent" = "腸道廢物";
+"foodweb.material.mineralCurrent" = "溶解營養鹽當量";
+"foodweb.material.totalOpening" = "期初總量";
+"foodweb.material.externalInput" = "邊界輸入";
+"foodweb.material.externalOutput" = "邊界輸出";
+"foodweb.material.totalCurrent" = "目前總量";
+"foodweb.material.residual" = "收支殘差";
+"foodweb.material.respired" = "呼吸排出當量";
+"foodweb.material.mineralExport" = "礦物質排出";
+"foodweb.material.gutExport" = "腸道溢出排出";
+"foodweb.material.bodyInput" = "屍體來源輸入";
+"foodweb.material.removedReserve" = "移除個體儲備";

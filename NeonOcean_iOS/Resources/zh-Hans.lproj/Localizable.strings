@@ -1060,3 +1060,27 @@
 "foodweb.node.reef_shelter" = "珊瑚礁庇护点";
 "foodweb.node.vegetation_shelter" = "植被庇护点";
 "foodweb.node.anemone_shelter" = "海葵庇护点";
+
+"foodweb.stages" = "寄生生命周期";
+"foodweb.stagesHint" = "虚拟生命周期指数，并非真实寄生虫数量。";
+"foodweb.stage.eggs" = "虫卵阶段";
+"foodweb.stage.larvae" = "水体游离幼虫";
+"foodweb.stage.juvenile" = "宿主附着幼体";
+"foodweb.stage.mature" = "成熟寄生负荷";
+"foodweb.stage.attached" = "累计附着";
+"foodweb.stage.cleaned" = "累计清除";
+"foodweb.material" = "五池物质收支";
+"foodweb.materialHint" = "游戏单位物质边界，不包括活体组织、未摄食饲料、气体及能量。";
+"foodweb.material.digestCurrent" = "可消化储备";
+"foodweb.material.gutCurrent" = "肠道废物";
+"foodweb.material.mineralCurrent" = "溶解营养盐当量";
+"foodweb.material.totalOpening" = "期初总量";
+"foodweb.material.externalInput" = "边界输入";
+"foodweb.material.externalOutput" = "边界输出";
+"foodweb.material.totalCurrent" = "当前总量";
+"foodweb.material.residual" = "收支残差";
+"foodweb.material.respired" = "呼吸排出当量";
+"foodweb.material.mineralExport" = "矿物质排出";
+"foodweb.material.gutExport" = "肠道溢出排出";
+"foodweb.material.bodyInput" = "尸体来源输入";
+"foodweb.material.removedReserve" = "移除个体储备";
