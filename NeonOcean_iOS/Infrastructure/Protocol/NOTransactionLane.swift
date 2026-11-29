@@ -196,8 +196,15 @@ final class NOTransactionLane {
         try await transact(payload: command.encoded(), endpoint: .device, expectedRevision: nil, readOnly: true).bytes
     }
 
-    func scene(_ command: NOSceneCommand) async throws -> NOTransactionReceipt {
-        try await transact(payload: command.encoded(), endpoint: .scene, expectedRevision: command.expectedRevision, readOnly: !command.isMutation)
+    func scene(_ command: NOSceneCommand, world:NOPopulationWorld?=nil) async throws -> NOTransactionReceipt {
+        var payload=try command.encoded()
+        if let world {
+            guard world.valid,command.expectedRevision != nil,
+                  var object=try JSONSerialization.jsonObject(with:payload) as? [String:Any] else { throw NOSceneFailure.invalid }
+            object["worldId"]=world.id; object["worldEpoch"]=world.epoch
+            payload=try JSONSerialization.data(withJSONObject:object,options:.sortedKeys)
+        }
+        return try await transact(payload:payload, endpoint:.scene, expectedRevision:command.expectedRevision, readOnly:!command.isMutation)
     }
 
     private func transact(payload: Data, endpoint: NOTransactionEndpoint, expectedRevision: UInt32?, readOnly: Bool) async throws -> NOTransactionReceipt {
