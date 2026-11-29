@@ -20,6 +20,9 @@ nonisolated struct NODeviceStatus: Decodable, Equatable, Sendable {
     let snapshotId: Int64?
     let savedAt: Double?
     let recovered: Bool?
+    var worldId:String? = nil
+    var worldEpoch:Int? = nil
+    var world:NOPopulationWorld? { NOPopulationWorld.decode(id:worldId,epoch:worldEpoch) }
     let population: Int?
     let births: Int?
     let deaths: Int?
@@ -38,6 +41,7 @@ nonisolated struct NODeviceStatus: Decodable, Equatable, Sendable {
 
     func validate() throws {
         guard available else { return }
+        guard (worldId==nil && worldEpoch==nil) || world != nil else { throw NOTransactionV1.Failure.invalidModel }
         guard let snapshotId, snapshotId > 0, let savedAt, savedAt.isFinite, savedAt > 0,
               recovered != nil, let population, (0...100).contains(population),
               let births, births >= 0, let deaths, deaths >= 0, let mutations, mutations >= 0,
