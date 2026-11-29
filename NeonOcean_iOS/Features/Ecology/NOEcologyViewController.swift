@@ -359,7 +359,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                     for item in result.species ?? [] { self.speciesNames[item.id] = item.displayName }
                     self.catalog = result; self.selected = nil; self.detail = nil
                 case .list(let sid),.listPage(let sid,_): self.selected = sid; self.detail = result
-                case .add,.remove:
+                case .add,.remove,.habitatPolicy:
                     // No automatic mutation retry. Refresh authoritative state after success.
                     self.catalog = nil; self.detail = nil; self.selected = nil
                     self.status.text = NOL10n.text("population.saved"); self.run(.catalog); return
@@ -377,6 +377,25 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
         }
     }
     private var speciesNames: [String:String] = [:]
+    private func regionName(_ id: String) -> String {
+        if id == "legacy" { return NOL10n.text("foodweb.global") }
+        let key = "worlds.biome." + id
+        let value = NOL10n.text(key)
+        return value == key ? id : value
+    }
+    private func chooseHabitatPolicy(revision: Int, current: String) {
+        guard canRun else { return }
+        let dialog = UIAlertController(title:NOL10n.text("habitat.policy"),message:NOL10n.text("habitat.policyHint"),preferredStyle:.alert)
+        for policy in ["strict","free","fantasy"] where policy != current {
+            dialog.addAction(UIAlertAction(title:NOL10n.text("habitat.policy."+policy),style:.default) { [weak self] _ in
+                guard let self,self.canRun else { return }
+                self.run(.habitatPolicy(policy,revision:revision,request:UUID()))
+            })
+        }
+        dialog.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+        present(dialog,animated:true)
+    }
+
     private func draw() {
         refreshButton.isEnabled = canRun
         backButton.isHidden = selected == nil; backButton.isEnabled = canRun
@@ -400,6 +419,18 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
             }
         } else if let catalog,let revision = catalog.revision,let capacity = catalog.capacity {
             body.addArrangedSubview(NOComponents.label(NOL10n.text("population.capacity") + ": \(capacity)",style:.headline))
+            if let policy = catalog.habitatPolicy {
+                let mode = NOComponents.button(NOL10n.text("habitat.policy") + ": " + NOL10n.text("habitat.policy."+policy),symbol:"globe") { [weak self] in
+                    self?.chooseHabitatPolicy(revision:revision,current:policy)
+                }
+                mode.isEnabled = canRun
+                body.addArrangedSubview(mode)
+                body.addArrangedSubview(NOComponents.label(NOL10n.text("habitat.policyHint"),secondary:true))
+            }
+            if let biome = catalog.habitatBiome {
+                let temperature = catalog.habitatTemperature.map { " · " + NOLifePresentation.number($0) + " °C" } ?? ""
+                body.addArrangedSubview(NOComponents.label(NOL10n.text("habitat.current") + ": " + regionName(biome) + temperature,secondary:true))
+            }
             for item in catalog.species ?? [] {
                 let open = NOComponents.button("\(item.displayName ?? NOLifePresentation.species(item.id)) · \(item.count)") { [weak self] in self?.run(.list(item.id)) }
                 open.isEnabled = canRun
@@ -407,7 +438,18 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                     self?.askCount(item.id,capacity:capacity,revision:revision)
                 }
                 add.isEnabled = canRun && item.available && capacity > 0
-                body.addArrangedSubview(NOComponents.card([open,add]))
+                var rows: [UIView] = [open]
+                if !item.available {
+                    let reason = item.habitatReason ?? "unknown"
+                    rows.append(NOComponents.label(NOL10n.text("population.error."+reason),secondary:true))
+                } else if capacity == 0 {
+                    rows.append(NOComponents.label(NOL10n.text("population.error.capacity_full"),secondary:true))
+                }
+                if let recommendations = item.recommendedBiomes, !recommendations.isEmpty {
+                    rows.append(NOComponents.label(NOL10n.text("habitat.recommended") + ": " + recommendations.map { self.regionName($0) }.joined(separator:", "),secondary:true))
+                }
+                rows.append(add)
+                body.addArrangedSubview(NOComponents.card(rows))
             }
             if let next = catalog.next {
                 let button = NOComponents.button(NOL10n.text("eco.nextLocal")) { [weak self] in self?.run(.catalogPage(next)) }
