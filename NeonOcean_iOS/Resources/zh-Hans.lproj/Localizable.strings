@@ -1191,3 +1191,9 @@
 "population.error.capacity_full" = "生物剩余容量不足。";
 
 "population.error.light_required" = "光合生物需要有光照的生境。";
+
+"population.error.salinity_low" = "当前盐度过低。";
+"population.error.salinity_high" = "当前盐度过高。";
+"population.error.depth_mismatch" = "声明的深度范围不适合当前生境。";
+"population.error.regional_world_required" = "此资源需要区域海洋世界。";
+"habitat.risk" = "允许添加，但仍存在生存风险";
