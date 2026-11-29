@@ -1133,3 +1133,5 @@
 
 "ota.engineVersion" = "資源引擎版本";
 "ota.shadowed" = "此資源 ID 已由內建物種或場景佔用，僅可停用舊資源。";
+
+"ota.regionalHabitatSupported" = "支援區域棲息地資源包（引擎 1.4+）";

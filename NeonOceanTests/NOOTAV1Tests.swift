@@ -77,6 +77,22 @@ nonisolated final class NOOTAV1Tests: XCTestCase {
         let bad = Data(String(decoding:modern,as:UTF8.self).replacingOccurrences(of:"1.3.0",with:"1.3.65536").utf8)
         XCTAssertThrowsError(try JSONDecoder().decode(NOResourceCatalog.self,from:bad).validate())
     }
+    func testResourceCapabilitiesAndRegionalHabitat() throws {
+        let modern = Data(#"{"revision":5,"engineVersion":"1.4.0","species":[],"capabilities":{"revision":1,"packSchemas":[1],"maxArchive":262144,"maxVersions":4,"features":["creature","regionalHabitat"]}}"#.utf8)
+        let catalog = try JSONDecoder().decode(NOResourceCatalog.self,from:modern)
+        try catalog.validate()
+        XCTAssertTrue(catalog.supportsRegionalHabitat)
+        let old = Data(#"{"revision":4,"engineVersion":"1.3.0","species":[]}"#.utf8)
+        let legacy = try JSONDecoder().decode(NOResourceCatalog.self,from:old)
+        try legacy.validate()
+        XCTAssertFalse(legacy.supportsRegionalHabitat)
+        let bad = Data(String(decoding:modern,as:UTF8.self).replacingOccurrences(of:"1.4.0",with:"1.3.0").utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode(NOResourceCatalog.self,from:bad).validate())
+        let habitat = NORegionalResourceHabitat(biomes:["pacific_reef"],temperatureC:[20,30],salinityPSU:[30,40],depthMeters:[0,100])
+        try habitat.validate()
+        XCTAssertThrowsError(try NORegionalResourceHabitat(biomes:["legacy"],temperatureC:[20,30],salinityPSU:[30,40],depthMeters:[0,100]).validate())
+        XCTAssertThrowsError(try NORegionalResourceHabitat(biomes:["pacific_reef"],temperatureC:[30,20],salinityPSU:[30,40],depthMeters:[0,100]).validate())
+    }
     func testSoftwareGoldenStatusAndCommands() throws {
         XCTAssertEqual(NOSoftwareV1.check,Data([1,1])); XCTAssertEqual(NOSoftwareV1.install,Data([1,2]))
         let bytes = Data([1,2,0,0,0,0,0,0,5,0,0,0,3,0,0,0])

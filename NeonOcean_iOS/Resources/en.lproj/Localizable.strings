@@ -1133,3 +1133,5 @@
 
 "ota.engineVersion" = "Resource engine";
 "ota.shadowed" = "Bundled species or scene supersedes this retained resource. Deactivation only.";
+
+"ota.regionalHabitatSupported" = "Regional habitat packs supported (engine 1.4+)";

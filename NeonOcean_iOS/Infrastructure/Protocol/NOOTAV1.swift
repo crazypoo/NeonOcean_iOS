@@ -140,13 +140,54 @@ nonisolated struct NOResourceEntry: Decodable, Sendable {
         for version in versions { _ = try NOResourceVersion(version) }
     }
 }
+/// Signed payload metadata. It declares game habitat constraints, not real-world taxonomy.
+nonisolated struct NORegionalResourceHabitat: Codable, Equatable, Sendable {
+    let biomes: [String]
+    let temperatureC: [Double]
+    let salinityPSU: [Double]
+    let depthMeters: [Double]
+    func validate() throws {
+        func range(_ values: [Double],_ lower: Double,_ upper: Double) -> Bool {
+            values.count == 2 && values.allSatisfy { $0.isFinite && (lower...upper).contains($0) } && values[0] <= values[1]
+        }
+        guard (1...15).contains(biomes.count),Set(biomes).count == biomes.count,
+              biomes.allSatisfy({ $0 != "legacy" && NOFoodWebPage.biomes.contains($0) }),
+              range(temperatureC,-2,40),range(salinityPSU,0,45),range(depthMeters,0,11000) else { throw NOOTAError.invalid }
+    }
+}
+nonisolated struct NOResourceCapabilities: Decodable, Equatable, Sendable {
+    let revision: Int
+    let packSchemas: [Int]
+    let maxArchive: Int
+    let maxVersions: Int
+    let features: [String]
+    func validate() throws {
+        guard revision == 1,(1...8).contains(packSchemas.count),Set(packSchemas).count == packSchemas.count,
+              packSchemas.allSatisfy({ (1...65535).contains($0) }),
+              (1...NOResourceV1.maxArchive).contains(maxArchive),(1...4).contains(maxVersions),
+              (1...32).contains(features.count),Set(features).count == features.count,
+              features.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 48 && $0.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) } }) else { throw NOOTAError.invalid }
+    }
+}
 nonisolated struct NOResourceCatalog: Decodable, Sendable {
     let revision: UInt64
     let species: [NOResourceEntry]
     let scenes: [NOResourceEntry]?
     var engineVersion: String? = nil
+    var capabilities: NOResourceCapabilities? = nil
+    var supportsRegionalHabitat: Bool {
+        guard let engineVersion,let version = try? NOResourceVersion(engineVersion),
+              let minimum = try? NOResourceVersion("1.4.0"),version >= minimum,
+              let capabilities,capabilities.packSchemas.contains(1) else { return false }
+        return capabilities.features.contains("regionalHabitat")
+    }
     func validate() throws {
         if let engineVersion { _ = try NOResourceVersion(engineVersion) }
+        if let capabilities {
+            try capabilities.validate()
+            guard engineVersion != nil else { throw NOOTAError.invalid }
+            if capabilities.features.contains("regionalHabitat") && !supportsRegionalHabitat { throw NOOTAError.invalid }
+        }
         let groups = [species,scenes ?? []]
         for group in groups {
             guard group.count <= 64,Set(group.map(\.id)).count == group.count else { throw NOOTAError.invalid }
