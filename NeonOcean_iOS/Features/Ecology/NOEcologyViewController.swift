@@ -185,6 +185,17 @@ final class NOEcologyViewController: NODeviceAwareViewController {
         if let count = value.hazardCount { resources.append(f.field("balance.hazards",String(count))) }
         if let kind = value.hazardKind,!kind.isEmpty { resources.append(NOComponents.label(NOL10n.text("balance.hazard." + kind),secondary:true)) }
         body.addArrangedSubview(NOComponents.card(resources))
+        if let ledger=value.resourceLedger,let waste=value.detritusCurrent,let hosts=value.parasiteHosts,let load=value.parasiteLoad {
+            var rows:[UIView]=[NOComponents.label(NOL10n.text("foodweb.ledger"),style:.headline),NOComponents.label(NOL10n.text("foodweb.ledgerHint"),secondary:true)]
+            rows.append(f.field("foodweb.stockCurrent",f.number(value.stocks.values.reduce(0,+))))
+            rows.append(f.field("foodweb.detritusCurrent",f.number(waste)))
+            for key in ["stockOpening","stockAdded","stockRemoved","detritusOpening","detritusAdded","detritusScavenged","detritusMineralized","detritusOverflow","gutOverflow","foodConsumed","foodExpired"] {
+                if let n=ledger[key] { rows.append(f.field("foodweb.ledger."+key,f.number(n))) }
+            }
+            rows.append(f.field("foodweb.parasiteHosts",String(hosts)))
+            rows.append(f.field("foodweb.parasiteLoad",f.number(load)))
+            body.addArrangedSubview(NOComponents.card(rows))
+        }
         var population: [UIView] = [NOComponents.label(NOL10n.text("balance.population"),style:.headline)]
         for key in value.speciesCounts.keys.sorted() {
             population.append(NOComponents.label(NOLifePresentation.species(key) + ": " + String(value.speciesCounts[key] ?? 0),secondary:true))
@@ -424,7 +435,7 @@ private final class NOFoodWebViewController: NODeviceAwareViewController {
         return value == key ? id : value
     }
     private func name(_ id: String) -> String {
-        if ["detritus","microbial_decomposers","nutrients","sunlight","marine_snow"].contains(id) {
+        if ["detritus","microbial_decomposers","nutrients","sunlight","marine_snow","fish_ectoparasites","reef_shelter","vegetation_shelter","anemone_shelter"].contains(id) {
             return NOL10n.text("foodweb.node."+id)
         }
         return NOLifePresentation.species(id)
@@ -465,12 +476,14 @@ private final class NOFoodWebViewController: NODeviceAwareViewController {
     private func load(_ offset: Int) {
         guard canRun,let generation else { return }
         let id=UUID(),session=deviceSession,selected=biome
+        let extended=session.snapshot.dashboard.info?.capabilities.contains("food_web_extended")==true
+        let command:NODeviceCommand=extended ? .foodWebExtended(biome:selected,offset:offset,limit:20) : .foodWeb(biome:selected,offset:offset,limit:20)
         attempted=true; token=id; status.text=NOL10n.text("state.loading"); draw()
         Task { [weak self] in
             do {
-                let raw=try await session.queryLife(.foodWeb(biome:selected,offset:offset,limit:20),generation:generation)
+                let raw=try await session.queryLife(command,generation:generation)
                 let value=try NODeviceDecoder.decode(NOFoodWebPage.self,from:raw)
-                try value.validate(biome:selected,offset:offset,limit:20)
+                try value.validate(biome:selected,offset:offset,limit:20,expectedRevision:extended ? 2 : 1)
                 guard let self,self.token==id,self.generation==generation,session.snapshot.connectionGeneration==generation,self.biome==selected else { return }
                 self.page=value; self.status.text=""
             } catch {

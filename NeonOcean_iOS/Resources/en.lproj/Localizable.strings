@@ -1036,3 +1036,27 @@
 "foodweb.kind.cooperation" = "Cooperative hunting";
 "foodweb.kind.scavenging" = "Scavenging";
 "foodweb.kind.decomposition" = "Decomposition";
+
+"foodweb.ledger" = "Resource accounting";
+"foodweb.ledgerHint" = "Simulation units since the accounting baseline; not a full biological mass balance. Parasite load is a virtual index, not a diagnosis.";
+"foodweb.stockCurrent" = "Current food stocks";
+"foodweb.detritusCurrent" = "Current detritus";
+"foodweb.parasiteHosts" = "Hosts with parasite pressure";
+"foodweb.parasiteLoad" = "Total parasite load";
+"foodweb.ledger.stockOpening" = "Opening food stocks";
+"foodweb.ledger.stockAdded" = "Stock additions";
+"foodweb.ledger.stockRemoved" = "Stock withdrawals";
+"foodweb.ledger.detritusOpening" = "Opening detritus";
+"foodweb.ledger.detritusAdded" = "Detritus input";
+"foodweb.ledger.detritusScavenged" = "Scavenged";
+"foodweb.ledger.detritusMineralized" = "Mineralized";
+"foodweb.ledger.detritusOverflow" = "Overflow conversion";
+"foodweb.ledger.gutOverflow" = "Gut overflow";
+"foodweb.ledger.foodConsumed" = "Pellets consumed";
+"foodweb.ledger.foodExpired" = "Pellets expired";
+"foodweb.kind.parasitism" = "Parasitism";
+"foodweb.kind.habitat" = "Habitat support";
+"foodweb.node.fish_ectoparasites" = "Virtual fish ectoparasites";
+"foodweb.node.reef_shelter" = "Reef shelter";
+"foodweb.node.vegetation_shelter" = "Vegetation shelter";
+"foodweb.node.anemone_shelter" = "Anemone shelter";

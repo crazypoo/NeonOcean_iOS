@@ -1036,3 +1036,27 @@
 "foodweb.kind.cooperation" = "協同圍獵";
 "foodweb.kind.scavenging" = "腐食";
 "foodweb.kind.decomposition" = "分解";
+
+"foodweb.ledger" = "生態資源帳本";
+"foodweb.ledgerHint" = "自帳本基線起累計的模擬單位，並非完整生物質量守恆。寄生負荷為虛擬指數，不是疾病診斷。";
+"foodweb.stockCurrent" = "目前食物庫存";
+"foodweb.detritusCurrent" = "目前有機碎屑";
+"foodweb.parasiteHosts" = "存在寄生壓力的宿主";
+"foodweb.parasiteLoad" = "總寄生負荷";
+"foodweb.ledger.stockOpening" = "期初食物庫存";
+"foodweb.ledger.stockAdded" = "庫存增加";
+"foodweb.ledger.stockRemoved" = "庫存消耗";
+"foodweb.ledger.detritusOpening" = "期初有機碎屑";
+"foodweb.ledger.detritusAdded" = "碎屑輸入";
+"foodweb.ledger.detritusScavenged" = "腐食消耗";
+"foodweb.ledger.detritusMineralized" = "分解礦化";
+"foodweb.ledger.detritusOverflow" = "溢出轉換";
+"foodweb.ledger.gutOverflow" = "腸道廢物溢出";
+"foodweb.ledger.foodConsumed" = "已消耗飼料";
+"foodweb.ledger.foodExpired" = "過期飼料";
+"foodweb.kind.parasitism" = "寄生";
+"foodweb.kind.habitat" = "棲息地支援";
+"foodweb.node.fish_ectoparasites" = "虛擬魚類體外寄生蟲";
+"foodweb.node.reef_shelter" = "珊瑚礁庇護點";
+"foodweb.node.vegetation_shelter" = "植被庇護點";
+"foodweb.node.anemone_shelter" = "海葵庇護點";

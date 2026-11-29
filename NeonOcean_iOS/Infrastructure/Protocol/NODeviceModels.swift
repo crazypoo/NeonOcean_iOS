@@ -40,12 +40,28 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
     var foodWeb: [String:[String]]? = nil
     var foodWebRevision: Int? = nil
     var foodWebBiome: String? = nil
+    var resourceLedger: [String:Double]? = nil
+    var detritusCurrent: Double? = nil
+    var parasiteHosts: Int? = nil
+    var parasiteLoad: Double? = nil
     var stockImported: Double? = nil
     var hazardKind: String? = nil
     var hazardCount: Int? = nil
     var fecalMass: Double? = nil
     var excretions: Int? = nil
+    static let ledgerKeys: Set<String> = ["stockOpening","stockAdded","stockRemoved","detritusOpening","detritusAdded","detritusScavenged","detritusMineralized","detritusOverflow","gutOverflow","foodConsumed","foodExpired"]
+    static func validateLedger(_ ledger:[String:Double], stockCurrent:Double,detritusCurrent:Double?) throws {
+        guard Set(ledger.keys)==ledgerKeys,ledger.values.allSatisfy({$0.isFinite && $0>=0}),stockCurrent.isFinite,let waste=detritusCurrent,waste.isFinite,(0...2400).contains(waste) else { throw NOTransactionV1.Failure.invalidModel }
+        let opening=ledger["stockOpening",default:0], added=ledger["stockAdded",default:0], removed=ledger["stockRemoved",default:0]
+        let wasteOpening=ledger["detritusOpening",default:0], wasteAdded=ledger["detritusAdded",default:0]
+        let wasteRemoved=ledger["detritusScavenged",default:0]+ledger["detritusMineralized",default:0]+ledger["detritusOverflow",default:0]
+        guard abs(stockCurrent-(opening+added-removed))<=max(0.001,added*0.00000001),abs(waste-(wasteOpening+wasteAdded-wasteRemoved))<=max(0.001,wasteAdded*0.00000001) else { throw NOTransactionV1.Failure.invalidModel }
+    }
     func validate() throws {
+        if let ledger = resourceLedger {
+            try Self.validateLedger(ledger,stockCurrent:stocks.values.reduce(0,+),detritusCurrent:detritusCurrent)
+            guard let hosts=parasiteHosts, (0...100).contains(hosts), let load=parasiteLoad,load.isFinite,(0...Double(hosts)).contains(load) else { throw NOTransactionV1.Failure.invalidModel }
+        } else if detritusCurrent != nil || parasiteHosts != nil || parasiteLoad != nil { throw NOTransactionV1.Failure.invalidModel }
         let base = Set(["phyto","zoo","krill","seaweed"])
         let keys = Set(stocks.keys)
         guard keys == base || keys == base.union(["forage","benthos"]),
@@ -168,7 +184,7 @@ nonisolated struct NODashboardSnapshot: Equatable, Sendable {
 /// Read-only potential relationship page, independent of changing world snapshots.
 nonisolated struct NOFoodWebPage: Decodable, Equatable, Sendable {
     static let biomes: Set<String> = ["legacy","pacific_reef","pacific_kelp","pacific_deep","atlantic_shelf","atlantic_reef","atlantic_deep","indian_reef","indian_seagrass","indian_deep","arctic_ice","arctic_shelf","arctic_deep","southern_ice","southern_shelf","southern_open"]
-    static let kinds: Set<String> = ["predation","grazing","filter","mutualism","cleaning","competition","defense","cooperation","scavenging","decomposition"]
+    static let kinds: Set<String> = ["predation","grazing","filter","mutualism","cleaning","competition","defense","cooperation",scavenging","decomposition","parasitism","habitat"]
     struct Edge: Decodable, Equatable, Hashable, Sendable {
         let source: String
         let target: String
@@ -185,12 +201,12 @@ nonisolated struct NOFoodWebPage: Decodable, Equatable, Sendable {
     static func identifier(_ s: String) -> Bool {
         s.range(of: "^[a-z][a-z0-9_]{0,63}$", options: .regularExpression) != nil
     }
-    func validate(biome: String, offset requested: Int, limit: Int) throws {
-        guard schemaVersion == 1, revision == 1, model == "curated_gameplay_approximation",
+    func validate(biome: String, offset requested: Int, limit: Int, expectedRevision:Int=1) throws {
+        guard schemaVersion == 1, [1,2].contains(expectedRevision),revision == expectedRevision, model == "curated_gameplay_approximation",
               Self.biomes.contains(biomeId), biomeId == biome, offset == requested,
               (0...10000).contains(total), (0...10000).contains(offset), (1...20).contains(limit),
               items.count == min(limit,max(0,total-offset)), Set(items).count == items.count,
-              items.allSatisfy({ Self.identifier($0.source) && Self.identifier($0.target) && Self.kinds.contains($0.kind) && ($0.source != $0.target || $0.kind == "cooperation") }),
+              items.allSatisfy({ Self.identifier($0.source) && Self.identifier($0.target) && Self.kinds.contains($0.kind) && (revision==2 || !["parasitism","habitat"].contains($0.kind)) && ($0.source != $0.target || $0.kind == "cooperation") }),
               unsupported.count <= 16, unsupported.allSatisfy(Self.identifier) else { throw NOLifeFailure.invalid }
     }
 }

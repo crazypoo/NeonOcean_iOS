@@ -1036,3 +1036,27 @@
 "foodweb.kind.cooperation" = "协同围猎";
 "foodweb.kind.scavenging" = "腐食";
 "foodweb.kind.decomposition" = "分解";
+
+"foodweb.ledger" = "生态资源账本";
+"foodweb.ledgerHint" = "自账本基线起累计的模拟单位，并非完整生物质量守恒。寄生负荷为虚拟指数，不是疾病诊断。";
+"foodweb.stockCurrent" = "当前食物库存";
+"foodweb.detritusCurrent" = "当前有机碎屑";
+"foodweb.parasiteHosts" = "存在寄生压力的宿主";
+"foodweb.parasiteLoad" = "总寄生负荷";
+"foodweb.ledger.stockOpening" = "期初食物库存";
+"foodweb.ledger.stockAdded" = "库存增加";
+"foodweb.ledger.stockRemoved" = "库存消耗";
+"foodweb.ledger.detritusOpening" = "期初有机碎屑";
+"foodweb.ledger.detritusAdded" = "碎屑输入";
+"foodweb.ledger.detritusScavenged" = "腐食消耗";
+"foodweb.ledger.detritusMineralized" = "分解矿化";
+"foodweb.ledger.detritusOverflow" = "溢出转换";
+"foodweb.ledger.gutOverflow" = "肠道废物溢出";
+"foodweb.ledger.foodConsumed" = "已消耗饲料";
+"foodweb.ledger.foodExpired" = "过期饲料";
+"foodweb.kind.parasitism" = "寄生";
+"foodweb.kind.habitat" = "栖息地支持";
+"foodweb.node.fish_ectoparasites" = "虚拟鱼类体外寄生虫";
+"foodweb.node.reef_shelter" = "珊瑚礁庇护点";
+"foodweb.node.vegetation_shelter" = "植被庇护点";
+"foodweb.node.anemone_shelter" = "海葵庇护点";

@@ -120,4 +120,19 @@ nonisolated final class NOEcologyTests: XCTestCase {
         try page.validate(biome:"southern_ice",offset:0,limit:20)
         XCTAssertThrowsError(try page.validate(biome:"legacy",offset:0,limit:20))
     }
+
+    func testExtendedFoodWebAndLedger() throws {
+        let command=NODeviceCommand.foodWebExtended(biome:"pacific_reef",offset:0,limit:20)
+        let json=try XCTUnwrap(JSONSerialization.jsonObject(with:command.encoded()) as? [String:Any])
+        XCTAssertEqual(json["op"] as? String,"food_web_extended")
+        let data=Data(#"{"schemaVersion":1,"revision":2,"biomeId":"pacific_reef","total":1,"offset":0,"items":[{"source":"fish_ectoparasites","target":"clownfish","kind":"parasitism"}],"model":"curated_gameplay_approximation","unsupported":["physical_reef_construction"]}"#.utf8)
+        let page=try JSONDecoder().decode(NOFoodWebPage.self,from:data)
+        try page.validate(biome:"pacific_reef",offset:0,limit:20,expectedRevision:2)
+        XCTAssertThrowsError(try page.validate(biome:"pacific_reef",offset:0,limit:20))
+        var ledger=Dictionary(uniqueKeysWithValues:NOEcologicalBalance.ledgerKeys.map{($0,0.0)})
+        ledger["stockOpening"]=100; ledger["stockAdded"]=20; ledger["stockRemoved"]=10
+        ledger["detritusAdded"]=12;ledger["detritusScavenged"]=2;ledger["detritusMineralized"]=3;ledger["detritusOverflow"]=1
+        try NOEcologicalBalance.validateLedger(ledger,stockCurrent:110,detritusCurrent:6)
+        XCTAssertThrowsError(try NOEcologicalBalance.validateLedger(ledger,stockCurrent:111,detritusCurrent:6))
+    }
 }
