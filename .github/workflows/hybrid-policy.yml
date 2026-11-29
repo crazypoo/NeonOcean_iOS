@@ -24,3 +24,4 @@ jobs:
       - run: bash Scripts/validate_hybrid_policy.sh
 
       - run: bash Scripts/validate_hybrid_transport.sh
+      - run: bash Scripts/validate_protocols.sh

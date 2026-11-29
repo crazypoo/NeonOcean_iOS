@@ -15,7 +15,7 @@ print(rev)
 PY
 )"
 curl --fail --silent --show-error --location --max-time 30 "https://raw.githubusercontent.com/crazypoo/PTools/$rev/PooToolsSource/PToolsBluetooth/PTBluetooth.swift" -o "$work/Sources/PToolsBluetooth/PTBluetooth.swift"
-for name in NOProtocolV1 NOTransactionV1 NOTransactionLane NOSceneV1 NOOTAV1 NODeviceCommand NODeviceContract NOBindingV1 NOLifeModels NOEcologySettingsV1 NOGraphicsV1; do
+for name in NOProtocolV1 NOTransactionV1 NOTransactionLane NOSceneV1 NOOTAV1 NODeviceCommand NODeviceContract NOBindingV1 NOLifeModels NOEcologySettingsV1 NOGraphicsV1 NOOceanBootstrap NOWorlds NOEcologyModels; do
   cp "$root/NeonOcean_iOS/Infrastructure/Protocol/$name.swift" "$work/Sources/NeonOcean_iOS/"
 done
 cat > "$work/Tests/NeonOceanTests/TransportCompileSmokeTests.swift" <<'EOF'
