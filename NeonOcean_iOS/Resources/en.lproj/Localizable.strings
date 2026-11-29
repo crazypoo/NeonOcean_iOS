@@ -1200,3 +1200,16 @@
 
 "habitat.acclimation" = "Simulated thermal acclimation";
 "habitat.acclimationHint" = "Gradual game-model tolerance adjustment; not biological data or immunity. Strict mode ignores the adjustment.";
+
+"population.error.world_context_required" = "Update the companion app before changing this managed world.";
+"population.error.world_context_changed" = "The world has changed. Refresh before making changes.";
+"population.error.receipt_unknown" = "No matching committed receipt. Do not automatically repeat the operation.";
+"population.checkReceipt" = "Check committed receipt";
+"worlds.rename" = "Rename";
+"worlds.archive" = "Archive world";
+"worlds.restore" = "Restore archived world";
+"worlds.state.archived" = "Archived";
+"worlds.maintenanceHint" = "Archiving frees an active world slot without deleting its files. The current world and original legacy world cannot be archived.";
+"worlds.invalidName" = "Enter a name of 1–40 characters.";
+"balance.death.air_deprivation" = "Air deprivation";
+"eco.cause.air_deprivation" = "Air deprivation";
