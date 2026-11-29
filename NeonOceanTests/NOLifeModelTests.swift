@@ -66,6 +66,25 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         let altered = try JSONDecoder().decode(NOEducationCatalog.self,from:Data(String(decoding:bytes,as:UTF8.self).replacingOccurrences(of:"https://www.fisheries.noaa.gov/",with:"https://example.com/").utf8))
         XCTAssertThrowsError(try altered.validate())
     }
+    func testBundledRelationshipGraph() throws {
+        let graph = try XCTUnwrap(NOLifeRelationshipGraph.bundled)
+        try graph.validate()
+        XCTAssertEqual(graph.model,"curated_gameplay_approximation")
+        XCTAssertEqual(graph.diet.count,120)
+        XCTAssertEqual(graph.diet.values.reduce(0) { $0 + $1.count },1813)
+        XCTAssertEqual(graph.diet["blue_whale"],["krill","antarctic_krill","crystal_krill"])
+        XCTAssertEqual(graph.diet["phytoplankton"],[])
+        XCTAssertNil(graph.diet["fish_custom_test"])
+        XCTAssertTrue(graph.reverseDiet()["antarctic_krill"]?.contains("blue_whale") ?? false)
+        XCTAssertTrue(graph.partners(graph.mutualism,species:"clownfish").contains("sea_anemone"))
+        XCTAssertTrue(graph.defense["humpback_whale"]?.contains("orca") ?? false)
+        XCTAssertThrowsError(try graph.validate(expectedIDs:["blue_whale"]))
+        if let root = ProcessInfo.processInfo.environment["NEON_VISUAL_RESOURCE_ROOT"] {
+            let bytes = try Data(contentsOf:URL(fileURLWithPath:root).appendingPathComponent("species_visual_v2.json"))
+            let visual = try JSONDecoder().decode(NOSpeciesVisualCatalog.self,from:bytes)
+            try graph.validate(expectedIDs:Set(visual.species.keys))
+        }
+    }
     func testConsistentPages() throws {
         var list = NOCreatureList()
         try list.append(page(1, offset: 0,total: 2,ids:[first]), requestedOffset: 0, limit: 1)
