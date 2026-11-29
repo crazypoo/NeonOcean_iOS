@@ -22,7 +22,7 @@ final class NOSceneEditorViewController: NOScenePage {
 
     init(deviceSession: NODeviceSession,generation: UUID,catalog: NOSceneCatalog,id: String?) {
         self.catalog = catalog; self.sceneID = id
-        super.init(deviceSession:deviceSession); sceneGeneration = generation
+        super.init(deviceSession:deviceSession); sceneGeneration = generation; sceneWorld=catalog.world
     }
     required init?(coder: NSCoder) { nil }
 
