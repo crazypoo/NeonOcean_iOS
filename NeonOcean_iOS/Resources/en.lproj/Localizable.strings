@@ -1170,3 +1170,22 @@
 
 "education.scopeNote" = "Why this is shown as a group";
 "education.factSources" = "Evidence";
+
+
+// NEON-HABITAT
+"habitat.policy" = "Habitat policy";
+"habitat.policy.strict" = "Strict ecology";
+"habitat.policy.free" = "Free mixing";
+"habitat.policy.fantasy" = "Fantasy aquarium";
+"habitat.policyHint" = "Strict: regional and thermal limits. Free: built-in species may cross regions within thermal limits. Fantasy: also relaxes built-in temperature admission. Surface access, signed pack restrictions, capacity and life simulation remain enforced. Existing creatures are not removed when switching.";
+"habitat.recommended" = "Recommended model habitats";
+"population.error.unknown" = "Unavailable in this habitat or firmware has no detailed diagnostics.";
+"population.error.species_unavailable" = "Species resource is not available.";
+"population.error.region_mismatch" = "This species is not in the current region's catalog.";
+"population.error.surface_required" = "This species requires access to the water surface.";
+"population.error.custom_habitat" = "Custom pack habitat requirements are not met.";
+"population.error.temperature_low" = "Water temperature is too low for admission.";
+"population.error.temperature_high" = "Water temperature is too high for admission.";
+"population.error.catalog_unavailable" = "Regional catalog is unavailable.";
+"population.error.initialize_world_first" = "Initialize the world first.";
+"population.error.capacity_full" = "Not enough available population slots.";
