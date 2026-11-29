@@ -11,6 +11,7 @@ nonisolated enum NOWorlds {
         let mode:String?
         let timeScale:Int?
         let state:String
+        var name:String? = nil
     }
     struct Intent: Codable, Equatable, Sendable {
         let op:String
@@ -34,14 +35,30 @@ nonisolated enum NOWorlds {
         let pending:Intent?
         let last:Transition?
         let limit:Int
+        var archivedWorlds:[Entry]? = nil
+        var archiveLimit:Int? = nil
+        var lastMaintenance:Maintenance? = nil
         var busy:Bool { pending != nil || last?.state=="activating" }
         func validate() throws {
             guard schemaVersion==1,(0..<2147483647).contains(revision),limit==8,(1...limit).contains(worlds.count),Set(worlds.map(\.id)).count==worlds.count,worlds.contains(where:{$0.id==activeWorldId}),worlds.contains(where:{$0.id=="legacy"}) else { throw NOSceneFailure.invalid }
-            for w in worlds {
-                guard NOWorlds.validID(w.id),(0...100).contains(w.population),["active","paused","creating","error"].contains(w.state),w.mode.map({NOSceneSchema.modes.contains($0)}) ?? true,w.timeScale.map({(1...365).contains($0)}) ?? true,w.savedAt.map({$0.isFinite && $0>0}) ?? true else { throw NOSceneFailure.invalid }
+            let archives=archivedWorlds ?? []
+            guard archives.count <= 24,archiveLimit.map({$0==24}) ?? true,Set(archives.map(\.id)).count==archives.count,archives.allSatisfy({$0.id != "legacy" && $0.state == "archived"}),Set(archives.map(\.id)).isDisjoint(with:Set(worlds.map(\.id))) else { throw NOSceneFailure.invalid }
+            for w in worlds+archives {
+                guard NOWorlds.validID(w.id),(0...100).contains(w.population),["active","paused","creating","error","archived"].contains(w.state),w.mode.map({NOSceneSchema.modes.contains($0)}) ?? true,w.timeScale.map({(1...365).contains($0)}) ?? true,w.savedAt.map({$0.isFinite && $0>0}) ?? true else { throw NOSceneFailure.invalid }
+                if let name=w.name, !NOWorlds.validName(name) { throw NOSceneFailure.invalid }
                 if let config=w.config { try config.validate() }
             }
         }
+    }
+    static func validName(_ name:String)->Bool {
+        (1...40).contains(name.unicodeScalars.count) && name==name.trimmingCharacters(in:.whitespacesAndNewlines) && name.rangeOfCharacter(from:.controlCharacters)==nil
+    }
+    struct Maintenance: Decodable, Sendable {
+        let op:String
+        let requestId:UUID
+        let revision:Int
+        let worldId:String
+        let name:String?
     }
     struct Preview:Decodable,Sendable {
         let schemaVersion:Int
@@ -60,6 +77,7 @@ nonisolated enum NOWorlds {
         case preview(Config)
         case create(Config,token:String,request:UUID,revision:Int)
         case switchTo(String,request:UUID,revision:Int)
+        case maintain(String,target:String,name:String?,request:UUID,revision:Int)
         var isMutation:Bool { if case .preview=self { return false };return true }
         func encoded() throws -> Data {
             struct Wire:Encodable {
@@ -69,6 +87,7 @@ nonisolated enum NOWorlds {
                 var requestId:String?=nil
                 var revision:Int?=nil
                 var worldId:String?=nil
+                var name:String?=nil
             }
             let wire:Wire
             switch self {
@@ -81,6 +100,9 @@ nonisolated enum NOWorlds {
             case .switchTo(let target,let id,let rev):
                 guard NOWorlds.validID(target),(0..<2147483647).contains(rev) else { throw NOSceneFailure.invalid }
                 wire = .init(op:"world_switch",requestId:id.uuidString.lowercased(),revision:rev,worldId:target)
+            case .maintain(let op,let target,let name,let id,let rev):
+                guard ["world_rename","world_archive","world_restore"].contains(op),NOWorlds.validID(target),(0..<2147483647).contains(rev),(op=="world_rename" ? name.map(NOWorlds.validName)==true : name==nil) else { throw NOSceneFailure.invalid }
+                wire = .init(op:op,requestId:id.uuidString.lowercased(),revision:rev,worldId:target,name:name)
             }
             return try JSONEncoder().encode(wire)
         }
