@@ -384,7 +384,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                 guard let self,self.token == id,self.generation == generation else { return }
                 self.token = nil
                 if command.isMutation {
-                    self.uncertainCommand = command
+                    self.uncertainCommand = command.world == nil ? nil : command
                     self.status.text = NOL10n.text("scene.uncertain")
                     self.catalog = nil; self.detail = nil; self.selected = nil
                 } else { self.status.text = NOL10n.text(NOScenePresentation.key(error)) }
