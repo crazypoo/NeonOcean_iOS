@@ -1,2 +1,3 @@
 "NSBluetoothAlwaysUsageDescription" = "Connect to your NeonOcean aquarium.";
 "NSMotionUsageDescription" = "Use phone motion for feeding.";
+"NSFaceIDUsageDescription" = "Authenticate the device owner before installing a child's aquarium creation.";
