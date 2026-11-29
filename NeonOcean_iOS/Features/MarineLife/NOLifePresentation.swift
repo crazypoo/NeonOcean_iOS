@@ -113,7 +113,8 @@ enum NONeonPreview {
         let p = UIBezierPath(); p.move(to:first)
         for point in points.dropFirst() { p.addLine(to:point) }
         p.lineCapStyle = .round; p.lineJoinStyle = .round
-        for (factor,alpha) in [(3.8,0.10),(2.0,0.24),(1.0,1.0)] {
+        let layers: [(CGFloat,CGFloat)] = [(3.8,0.10),(2.0,0.24),(1.0,1.0)]
+        for (factor,alpha) in layers {
             color.withAlphaComponent(alpha).setStroke()
             p.lineWidth = width*factor; p.stroke()
         }
@@ -146,7 +147,7 @@ enum NONeonPreview {
                     let center = CGPoint(x:CGFloat(i)*extent.x*0.65,y:4*CGFloat(i%2))
                     let points = (0...22).map { j in
                         let a = Double(j)*2*Double.pi/22
-                        return CGPoint(x:center.x+3*cos(a),y:center.y+3*sin(a))
+                        return CGPoint(x:center.x+3*CGFloat(cos(a)),y:center.y+3*CGFloat(sin(a)))
                     }
                     stroke(points,width:1.8,color:accent)
                 }
@@ -189,14 +190,16 @@ enum NONeonPreview {
         thumbnails.setObject(rendered,forKey:key,cost:84*64*4*4)
         return rendered
     }
-    static func detail(species: String,visual: NOCreatureVisual?) -> UIImageView? {
+    static func detail(species: String,visual: NOCreatureVisual?) -> NOAnimatedCreatureImageView? {
         guard let value = resolve(species:species,visual:visual),
               let first = image(value,size:CGSize(width:300,height:170),frame:0,thumbnail:false) else { return nil }
         let view = NOAnimatedCreatureImageView(image:first)
         view.contentMode = .scaleAspectFit
         view.heightAnchor.constraint(equalToConstant:170).isActive = true
         view.isAccessibilityElement = false
-        if !UIAccessibility.isReduceMotionEnabled {
+        do {
+            // Keep one bounded set of frames for this detail, so toggling Reduce
+            // Motion can resume without rebuilding or fetching the individual.
             view.animationImages = [first] + (1..<12).compactMap { image(value,size:CGSize(width:300,height:170),frame:$0,thumbnail:false) }
             var rate = 7.0
             if ["whale","orca","turtle","humpback","sperm"].contains(value.shape) { rate = 2.4 }
@@ -213,6 +216,7 @@ enum NONeonPreview {
 @MainActor
 final class NOAnimatedCreatureImageView: UIImageView {
     private var observing = false
+    var previewEnabled = false
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if !observing {
@@ -226,7 +230,7 @@ final class NOAnimatedCreatureImageView: UIImageView {
     }
     @objc func stopPreview() { stopAnimating() }
     @objc func updateAnimation() {
-        if window != nil,UIApplication.shared.applicationState == .active,
+        if previewEnabled,window != nil,UIApplication.shared.applicationState == .active,
            !UIAccessibility.isReduceMotionEnabled,(animationImages?.count ?? 0)>1 {
             if !isAnimating { startAnimating() }
         } else { stopAnimating() }

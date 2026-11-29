@@ -14,7 +14,10 @@ final class NOIndividualViewController: NODeviceAwareViewController {
     private var attempted = false
     private var built = false
     private let body = UIStackView()
-    private weak var creaturePreview: NOAnimatedCreatureImageView?
+    private var creaturePreview: NOAnimatedCreatureImageView?
+    private var previewVisual: NOCreatureVisual?
+    private var previewSpecies: String?
+    private var previewVisible = false
     private lazy var refresh = NOComponents.button(NOL10n.text("life.refresh")) { [weak self] in self?.load() }
     private lazy var lineage = NOComponents.button(NOL10n.text("life.lineage"), symbol: "point.3.connected.trianglepath.dotted") { [weak self] in
         guard let self, self.deviceSession.snapshot.connectionGeneration == self.generation else { return }
@@ -38,17 +41,25 @@ final class NOIndividualViewController: NODeviceAwareViewController {
     }
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        previewVisible = true
+        creaturePreview?.previewEnabled = true
         creaturePreview?.updateAnimation()
     }
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        previewVisible = false
+        creaturePreview?.previewEnabled = false
         creaturePreview?.stopPreview()
     }
     override func renderDevice(_ snapshot: NODeviceSnapshot) {
         super.renderDevice(snapshot)
         guard built else { return }
         let valid = generation == snapshot.connectionGeneration
-        if !valid { value = nil; stamp = nil; available = nil }
+        if !valid {
+            value = nil; stamp = nil; available = nil
+            creaturePreview?.stopPreview()
+            creaturePreview = nil; previewVisual = nil; previewSpecies = nil
+        }
         refresh.isEnabled = valid && snapshot.canQueryLife && !loading
         lineage.isEnabled = valid && !loading && !snapshot.lifeBusy
         if valid && snapshot.canQueryLife && !attempted { load(); return }
@@ -86,9 +97,14 @@ final class NOIndividualViewController: NODeviceAwareViewController {
         if let stamp { body.addArrangedSubview(NOComponents.label(NOLifePresentation.stamp(stamp), secondary: true)) }
         guard let v = value else { message(available == false ? "device.noSnapshot" : available == true ? "life.individualMissing" : "life.loadHint"); return }
         let f = NOLifePresentation.self
-        if let preview = NONeonPreview.detail(species:v.spec.id,visual:v.visual) {
-            creaturePreview = preview as? NOAnimatedCreatureImageView
+        if previewSpecies != v.spec.id || previewVisual != v.visual {
+            creaturePreview = NONeonPreview.detail(species:v.spec.id,visual:v.visual)
+            previewSpecies = v.spec.id; previewVisual = v.visual
+        }
+        if let preview = creaturePreview {
+            preview.previewEnabled = previewVisible
             body.addArrangedSubview(preview)
+            preview.updateAnimation()
         }
         body.addArrangedSubview(NOComponents.card([
             NOComponents.label(v.spec.displayName ?? f.species(v.spec.id), style: .title2),
