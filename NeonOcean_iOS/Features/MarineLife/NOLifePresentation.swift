@@ -120,21 +120,32 @@ final class NOEducationDetailViewController: NOBaseViewController {
         var overview = [NOComponents.label(NOL10n.text(scope),style:.headline),
                         NOComponents.label(t(group.title))]
         if let scientific = entry.scientificName {
-            let name = NOComponents.label(scientific,style:.title2)
-            overview.append(name)
+            overview.append(NOComponents.label(scientific,style:.title2))
         }
+        if let note = entry.taxonomyNote { overview.append(NOComponents.label(t(note),secondary:true)) }
         add(NOComponents.card(overview))
+        if let note = entry.scopeNote {
+            add(NOComponents.card([NOComponents.label(NOL10n.text("education.scopeNote"),style:.headline),NOComponents.label(t(note))]))
+        }
         add(NOComponents.card([NOComponents.label(NOL10n.text("education.groupFact"),style:.headline),NOComponents.label(t(group.fact))]))
         if entry.kind == .species,let facts = entry.facts {
             var views: [UIView] = []
             for field in NOEducationCatalog.fields {
                 views.append(NOComponents.label(NOL10n.text("education.field."+field),style:.headline))
                 views.append(NOComponents.label(facts[field].map(t) ?? NOL10n.text("education.unknown"),secondary:facts[field] == nil))
+                if let ids = entry.factSources?[field] {
+                    let names = ids.compactMap { catalog.sources[$0] }.map { $0.organization + " · " + $0.title }
+                    if !names.isEmpty { views.append(NOComponents.label(NOL10n.text("education.factSources") + ": " + names.joined(separator:"; "),secondary:true)) }
+                }
             }
             add(NOComponents.card(views))
         }
         var refs = group.sources
         if let source = entry.source { refs.insert(source,at:0) }
+        if let tax = entry.taxonomySource { refs.insert(tax,at:0) }
+        if let fieldSources = entry.factSources {
+            for ids in fieldSources.values { refs.append(contentsOf:ids) }
+        }
         var seen = Set<String>()
         var credits: [UIView] = [NOComponents.label(NOL10n.text("education.sources"),style:.headline)]
         for id in refs where seen.insert(id).inserted {

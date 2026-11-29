@@ -38,8 +38,23 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         let catalog = try JSONDecoder().decode(NOEducationCatalog.self,from:bytes)
         try catalog.validate(expectedIDs:Set(visual.species.keys))
         XCTAssertEqual(catalog.entries.count,120)
+        XCTAssertEqual(catalog.entries.values.filter{$0.kind == .species}.count,79)
+        XCTAssertEqual(catalog.entries.values.filter{$0.kind == .group}.count,41)
         XCTAssertEqual(catalog.entries["blue_whale"]?.scientificName,"Balaenoptera musculus")
+        XCTAssertEqual(catalog.entries["humphead_wrasse"]?.scientificName,"Crassilabrus undulatus")
+        XCTAssertEqual(catalog.entries["reef_manta_ray"]?.scientificName,"Mobula alfredi")
         XCTAssertEqual(catalog.entries["emperor_penguin"]?.group,"penguin")
+        XCTAssertEqual(catalog.entries["common_octopus"]?.kind,.group)
+        XCTAssertEqual(catalog.entries["crown_of_thorns"]?.kind,.group)
+        XCTAssertNotNil(catalog.entries["common_octopus"]?.scopeNote)
+        XCTAssertTrue(catalog.entries["whale_shark"]?.facts?["conservation"]?["en"]?.contains("IUCN") ?? false)
+        for entry in catalog.entries.values where entry.kind == .species {
+            let facts = entry.facts ?? [:]
+            let citations = entry.factSources ?? [:]
+            XCTAssertNotNil(entry.taxonomySource)
+            XCTAssertEqual(Set(citations.keys),Set(facts.keys))
+            XCTAssertTrue(citations.values.allSatisfy{!$0.isEmpty})
+        }
         XCTAssertNil(catalog.entries["neon_fish"]?.scientificName)
         XCTAssertNil(catalog.entries["fish_custom_test"])
         XCTAssertEqual(NOEducationCatalog.localized(["en":"English","zh-Hans":"简体","zh-Hant":"繁體"],language:"zh-HK"),"繁體")

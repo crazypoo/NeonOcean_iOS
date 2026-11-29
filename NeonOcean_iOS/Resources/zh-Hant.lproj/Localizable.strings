@@ -1167,3 +1167,6 @@
 "education.field.lifespan" = "真實壽命";
 "education.field.curiosity" = "你知道嗎？";
 "education.field.conservation" = "保育狀態";
+
+"education.scopeNote" = "為什麼這裡顯示為類群資料";
+"education.factSources" = "資料依據";

@@ -1167,3 +1167,6 @@
 "education.field.lifespan" = "真实寿命";
 "education.field.curiosity" = "你知道吗？";
 "education.field.conservation" = "保护状态";
+
+"education.scopeNote" = "为什么这里显示为类群资料";
+"education.factSources" = "资料依据";

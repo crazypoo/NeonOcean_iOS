@@ -258,11 +258,13 @@ nonisolated struct NOEducationCatalog: Decodable, Sendable {
         let organization: String
         let title: String
         let url: String
+        let role: String
         let checkedAt: String
         let use: String
         var safeURL: URL? {
+            let hosts = ["www.fisheries.noaa.gov","oceanservice.noaa.gov","oceanexplorer.noaa.gov","ocean.si.edu","www.antarctica.gov.au","soe.dcceew.gov.au","www.dfo-mpo.gc.ca","wdfw.wa.gov","www.aquariumofpacific.org","nas.er.usgs.gov","assets.publishing.service.gov.uk","www.ccamlr.org","dugong.cms.int","fishery-aquaculture-market-observatory.ec.europa.eu","www.montereybayaquarium.org","www.fao.org","australian.museum","www.australian.museum","www.gov.nt.ca","arcticgenomics.org","researcharchive.calacademy.org","doi.org","www.marinemammals.in","www.nhm.at","www.cms.int","www.floridamuseum.ufl.edu","www.canada.ca","www.fws.gov","pmc.ncbi.nlm.nih.gov","helcom.fi","www.adfg.alaska.gov"]
             guard let c = URLComponents(string:url),c.scheme == "https",c.user == nil,c.password == nil,c.port == nil,
-                  let host = c.host,["www.fisheries.noaa.gov","oceanservice.noaa.gov","oceanexplorer.noaa.gov","ocean.si.edu","www.antarctica.gov.au"].contains(host) else { return nil }
+                  let host = c.host,hosts.contains(host) else { return nil }
             return c.url
         }
     }
@@ -276,7 +278,11 @@ nonisolated struct NOEducationCatalog: Decodable, Sendable {
         let kind: Kind
         let scientificName: String?
         let source: String?
+        let taxonomySource: String?
         let facts: [String:Localized]?
+        let factSources: [String:[String]]?
+        let taxonomyNote: Localized?
+        let scopeNote: Localized?
     }
     let schemaVersion: Int
     let edition: String
@@ -296,12 +302,13 @@ nonisolated struct NOEducationCatalog: Decodable, Sendable {
         func date(_ value: String) -> Bool {
             value.range(of:"^[0-9]{4}-[0-9]{2}-[0-9]{2}$",options:.regularExpression) != nil
         }
+        let roles:Set<String> = ["group-reference","species-profile","taxonomy","conservation","research"]
         guard schemaVersion == 1,date(edition),(1...512).contains(entries.count),
               (1...256).contains(sources.count),(1...128).contains(groups.count),
               expectedIDs.map({$0 == Set(entries.keys)}) ?? true else { throw NOLifeFailure.invalid }
         for source in sources.values {
             guard source.safeURL != nil,date(source.checkedAt),source.checkedAt <= edition,
-                  !source.organization.isEmpty,!source.title.isEmpty,!source.use.isEmpty else { throw NOLifeFailure.invalid }
+                  roles.contains(source.role),!source.organization.isEmpty,!source.title.isEmpty,!source.use.isEmpty else { throw NOLifeFailure.invalid }
         }
         for group in groups.values {
             guard valid(group.title),valid(group.fact),!group.sources.isEmpty,
@@ -312,11 +319,23 @@ nonisolated struct NOEducationCatalog: Decodable, Sendable {
             guard NOSceneSchema.id(id),groups[entry.group] != nil else { throw NOLifeFailure.invalid }
             if entry.kind == .species {
                 guard let name = entry.scientificName,name.range(of:"^[A-Z][a-z]+ [a-z-]+$",options:.regularExpression) != nil,
-                      let source = entry.source,sources[source] != nil,let facts = entry.facts,!facts.isEmpty,
-                      Set(facts.keys).isSubset(of:Set(Self.fields)),facts.values.allSatisfy(valid) else { throw NOLifeFailure.invalid }
-                if let conservation = facts["conservation"],conservation["en"]?.contains("ESA") != true { throw NOLifeFailure.invalid }
+                      let source = entry.source,sources[source] != nil,
+                      let tax = entry.taxonomySource,let taxSource = sources[tax],
+                      ["taxonomy","species-profile","research"].contains(taxSource.role),
+                      let facts = entry.facts,!facts.isEmpty,let citations = entry.factSources,
+                      Set(citations.keys) == Set(facts.keys),
+                      Set(facts.keys).isSubset(of:Set(Self.fields)),facts.values.allSatisfy(valid),
+                      citations.values.allSatisfy({!$0.isEmpty && Set($0).count == $0.count && $0.allSatisfy({sources[$0] != nil})}),
+                      entry.taxonomyNote.map(valid) ?? true else { throw NOLifeFailure.invalid }
+                if let conservation = facts["conservation"] {
+                    let value = (conservation["en"] ?? "").lowercased()
+                    let scopes = ["iucn","esa","cites","cms","mmpa","california","helcom","u.s. atlantic"]
+                    guard scopes.contains(where:{value.contains($0)}) else { throw NOLifeFailure.invalid }
+                }
             } else {
-                guard entry.scientificName == nil,entry.source == nil,entry.facts == nil else { throw NOLifeFailure.invalid }
+                guard entry.scientificName == nil,entry.source == nil,entry.facts == nil,
+                      entry.taxonomySource == nil,entry.factSources == nil,entry.taxonomyNote == nil,
+                      entry.scopeNote.map(valid) ?? true else { throw NOLifeFailure.invalid }
             }
         }
     }

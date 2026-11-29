@@ -1167,3 +1167,6 @@
 "education.field.lifespan" = "Lifespan";
 "education.field.curiosity" = "Did you know?";
 "education.field.conservation" = "Conservation";
+
+"education.scopeNote" = "Why this is shown as a group";
+"education.factSources" = "Evidence";
