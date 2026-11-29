@@ -3,6 +3,7 @@ import Foundation
 /// Closed read-only command set. No arbitrary JSON or mutation API.
 nonisolated enum NODeviceCommand: Sendable {
     case info, status, diagnostics
+    case bootstrapStatus, oceanCatalog, oceanBiomes(String)
     case creatures(offset: Int, limit: Int)
     case events(offset: Int, limit: Int)
     case territories(offset: Int, limit: Int)
@@ -11,6 +12,9 @@ nonisolated enum NODeviceCommand: Sendable {
     case lineage(uuid: String)
     var rawValue: String {
         switch self {
+        case .bootstrapStatus: "bootstrap_status"
+        case .oceanCatalog: "ocean_catalog"
+        case .oceanBiomes: "ocean_biomes"
         case .info: "info"
         case .status: "status"
         case .diagnostics: "diagnostics"
@@ -28,6 +32,7 @@ nonisolated enum NODeviceCommand: Sendable {
             var offset: Int? = nil
             var limit: Int? = nil
             var uuid: String? = nil
+            var oceanId: String? = nil
         }
         var request = Request(op: rawValue)
         switch self {
@@ -43,6 +48,9 @@ nonisolated enum NODeviceCommand: Sendable {
             }
             guard (0...maximum).contains(offset), (1...20).contains(limit) else { throw NOLifeFailure.invalid }
             request.offset = offset; request.limit = limit
+        case .oceanBiomes(let id):
+            guard NOOceanBootstrap.oceans.contains(id) else { throw NOLifeFailure.invalid }
+            request.oceanId = id
         case .individual(let uuid), .lineage(let uuid):
             guard NOLifeValidation.validID(uuid) else { throw NOLifeFailure.invalid }
             request.uuid = uuid // preserve exact server key casing

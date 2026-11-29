@@ -160,6 +160,8 @@ nonisolated struct NOSceneMutation: Decodable, Sendable {
 nonisolated enum NOSceneCommand: Sendable {
     case list, get(String), export(String)
     case population(NOPopulationCommand)
+    case bootstrapPreview(NOOceanBootstrap.Config)
+    case bootstrapConfirm(NOOceanBootstrap.Config, token: String, request: UUID)
     case clone(source: String, newID: String, name: String, revision: UInt32)
     case patch(NOSceneConfig, revision: UInt32)
     case save(NOSceneConfig, revision: UInt32)
@@ -172,12 +174,13 @@ nonisolated enum NOSceneCommand: Sendable {
 
     var isMutation: Bool {
         if case .population(let command) = self { return command.isMutation }
+        if case .bootstrapConfirm = self { return true }
         return expectedRevision != nil
     }
 
     var expectedRevision: UInt32? {
         switch self {
-        case .list,.get,.export,.population: nil
+        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm: nil
         case .clone(_,_,_,let r),.patch(_,let r),.save(_,let r),.importScene(_,let r),.preview(_,let r),
              .cancelPreview(let r),.activate(_,let r),.delete(_,let r),.schedule(_,let r): r
         }
@@ -206,6 +209,8 @@ nonisolated enum NOSceneCommand: Sendable {
         let request: Request
         switch self {
         case .population(let command): return try command.encoded()
+        case .bootstrapPreview(let config): return try NOOceanBootstrap.encode(config:config,token:nil,request:nil)
+        case .bootstrapConfirm(let config,let token,let request): return try NOOceanBootstrap.encode(config:config,token:token,request:request)
         case .list: request = .init(op:"list")
         case .get(let id): request = .init(op:"get",id:id)
         case .export(let id): request = .init(op:"export",id:id)

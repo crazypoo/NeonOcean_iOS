@@ -44,6 +44,7 @@
               "path": "Dashboard",
               "children": [
                 { "path": "NODashboardViewController.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
+                { "path": "NOOceanSetupViewController.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
               ],
             }, {
               "kind": "group",
@@ -170,6 +171,7 @@
               "children": [
                 { "path": "NOBindingV1.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NODeviceCommand.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
+                { "path": "NOOceanBootstrap.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NODeviceContract.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NODeviceModels.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NOEcologyModels.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
@@ -265,6 +267,7 @@
         { "path": "NOProtocolV1Tests.swift", "target-membership": [ "NeonOceanTests/compile-sources" ] },
         { "path": "NORecoveryPolicyTests.swift", "target-membership": [ "NeonOceanTests/compile-sources" ] },
         { "path": "NOSceneV1Tests.swift", "target-membership": [ "NeonOceanTests/compile-sources" ] },
+        { "path": "NOOceanBootstrapTests.swift", "target-membership": [ "NeonOceanTests/compile-sources" ] },
         { "path": "NOTransactionV1Tests.swift", "target-membership": [ "NeonOceanTests/compile-sources" ] },
       ],
     }, {

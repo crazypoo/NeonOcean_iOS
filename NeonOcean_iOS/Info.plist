@@ -8,6 +8,8 @@
 	<array>
 		<string>_neonocean._tcp</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Optionally recommend an ocean region during aquarium setup. Coordinates stay on this phone.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Read aquarium information faster over the local network using your authenticated Bluetooth connection.</string>
 	<key>NSFaceIDUsageDescription</key>

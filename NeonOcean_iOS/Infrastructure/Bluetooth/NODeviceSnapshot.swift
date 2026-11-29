@@ -120,6 +120,9 @@ nonisolated struct NODeviceSnapshot: Sendable {
         // Legacy operator-trusted MAC mode has no Binding role.
         return details.authorization == nil && details.transport == .notification
     }
+    var bootstrapSupported: Bool {
+        sceneAuthorized && details?.authorization?.role == .owner && details?.stableID != nil && dashboard.info?.capabilities.contains("bootstrap_status") == true && dashboard.info?.capabilities.contains("bootstrap_preview") == true && dashboard.info?.capabilities.contains("bootstrap_confirm") == true
+    }
     var canQueryScene: Bool {
         active && sceneAuthorized && softwarePending == nil && !softwareIntentFault && !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
     }
@@ -132,7 +135,7 @@ nonisolated struct NODeviceSnapshot: Sendable {
         return family.count == 4 && (1...4).contains(auth.slot) && family[Int(auth.slot)-1] == 2
     }
     var canFeed: Bool {
-        familyFeedingAllowed && feedingProximityAllowed && active && softwarePending == nil && !softwareIntentFault && phase == .ready && details?.capabilities.contains(.feeding) == true &&
+        !(dashboard.info?.capabilities.contains("bootstrap_status") == true && dashboard.status?.available != true) && familyFeedingAllowed && feedingProximityAllowed && active && softwarePending == nil && !softwareIntentFault && phase == .ready && details?.capabilities.contains(.feeding) == true &&
         !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
     }
     var bindingInfo: NOBindingV1.Info?

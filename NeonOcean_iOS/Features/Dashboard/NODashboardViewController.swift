@@ -17,6 +17,8 @@ final class NODashboardViewController: NODeviceAwareViewController {
     private var renderedSupported: Bool?
     private var renderedReady: Bool?
     private var built = false
+    private var promptedGeneration: UUID?
+    private lazy var setupButton = NOComponents.button(NOL10n.text("setup.title"),symbol:"globe") { [weak self] in self?.openOceanSetup() }
 
 //    deinit { freshnessTask?.cancel() }
 
@@ -30,6 +32,7 @@ final class NODashboardViewController: NODeviceAwareViewController {
             self.navigationController?.pushViewController(NOEcologyViewController(deviceSession:self.deviceSession),animated:true)
         })
         progress.color = NOTheme.color(.accent)
+        add(setupButton)
         add(refreshButton)
         add(progress)
         for (title, stack) in [
@@ -59,6 +62,20 @@ final class NODashboardViewController: NODeviceAwareViewController {
         }
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        offerSetup(deviceSession.snapshot)
+    }
+    private func offerSetup(_ snapshot: NODeviceSnapshot) {
+        guard snapshot.bootstrapSupported,snapshot.dashboard.status?.available == false,snapshot.canQueryScene,snapshot.canQueryLife,let generation=snapshot.connectionGeneration,promptedGeneration != generation,viewIfLoaded?.window != nil,navigationController?.topViewController === self,presentedViewController == nil,tabBarController?.presentedViewController == nil,navigationController?.transitionCoordinator == nil else { return }
+        promptedGeneration=generation
+        openOceanSetup()
+    }
+    private func openOceanSetup() {
+        guard deviceSession.snapshot.bootstrapSupported,navigationController?.topViewController === self else { return }
+        navigationController?.pushViewController(NOOceanSetupViewController(deviceSession:deviceSession),animated:true)
+    }
+
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         freshnessTask?.cancel()
@@ -69,6 +86,9 @@ final class NODashboardViewController: NODeviceAwareViewController {
         super.renderDevice(snapshot)
         lastSnapshot = snapshot
         guard built else { return }
+        setupButton.isHidden = !snapshot.bootstrapSupported || snapshot.dashboard.status?.available == true
+        setupButton.isEnabled = snapshot.canQueryScene && snapshot.canQueryLife
+        offerSetup(snapshot)
         let supported = snapshot.phase == .ready && snapshot.details?.capabilities.contains(.device) == true
         refreshButton.isEnabled = supported && snapshot.canQueryLife
         if snapshot.dashboard.loading { progress.startAnimating() } else { progress.stopAnimating() }

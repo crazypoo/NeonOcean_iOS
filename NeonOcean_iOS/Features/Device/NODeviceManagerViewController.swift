@@ -159,6 +159,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
     private let actions = UIStackView()
     private let results = UIStackView()
     private var rendered: NODeviceSnapshot?
+    private var promptedSetup: UUID?
     private var observation: Task<Void, Never>?
 
     init(deviceSession: NODeviceSession) {
@@ -200,6 +201,10 @@ final class NODeviceManagerViewController: NOBaseViewController {
         observation = nil
     }
 
+    private func openSetup() {
+        guard deviceSession.snapshot.bootstrapSupported,navigationController?.topViewController === self else { return }
+        navigationController?.pushViewController(NOOceanSetupViewController(deviceSession:deviceSession),animated:true)
+    }
     private func clear(_ stack: UIStackView) {
         for view in stack.arrangedSubviews {
             stack.removeArrangedSubview(view)
@@ -223,7 +228,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
            last.members == snapshot.members,last.family == snapshot.family,last.authorizationError == snapshot.authorizationError,
            last.authorizationBusy == snapshot.authorizationBusy,last.dashboard.loading == snapshot.dashboard.loading,
            last.feedingReserved == snapshot.feedingReserved,last.lifeBusy == snapshot.lifeBusy,
-           last.softwarePending == snapshot.softwarePending,last.softwareIntentFault == snapshot.softwareIntentFault { return }
+           last.softwarePending == snapshot.softwarePending,last.softwareIntentFault == snapshot.softwareIntentFault,last.dashboard.info == snapshot.dashboard.info,last.dashboard.status?.available == snapshot.dashboard.status?.available { return }
         rendered = snapshot
         status.text = NODevicePresentation.status(snapshot)
         status.textColor = NOTheme.color(snapshot.phase == .ready ? .success : .textPrimary)
@@ -261,6 +266,15 @@ final class NODeviceManagerViewController: NOBaseViewController {
             actions.addArrangedSubview(NOComponents.card([NOComponents.label(info, secondary: true)]))
             actions.addArrangedSubview(NOComponents.label(NOL10n.text(details.transport == .readStatus ? "binding.transport.read" : "binding.transport.notify"), secondary: true))
             if let auth = details.authorization { renderAuthorization(auth, snapshot: snapshot) }
+            if snapshot.bootstrapSupported && snapshot.dashboard.status?.available != true {
+                let setup=NOComponents.button(NOL10n.text("setup.title"),symbol:"globe") { [weak self] in self?.openSetup() }
+                setup.isEnabled=snapshot.canQueryScene && snapshot.canQueryLife
+                actions.addArrangedSubview(setup)
+                if snapshot.dashboard.status?.available == false,snapshot.canQueryScene,snapshot.canQueryLife,let generation=snapshot.connectionGeneration,promptedSetup != generation,viewIfLoaded?.window != nil,navigationController?.topViewController === self,navigationController?.transitionCoordinator == nil,presentedViewController == nil {
+                    promptedSetup=generation
+                    openSetup()
+                }
+            }
             if snapshot.graphicsAuthorized {
                 let graphicsButton = NOComponents.button(NOL10n.text("graphics.title"),symbol:"display") { [weak self] in
                     guard let self else { return }
