@@ -4,6 +4,7 @@ import Foundation
 nonisolated enum NODeviceCommand: Sendable {
     case info, status, diagnostics
     case bootstrapStatus, oceanCatalog, oceanBiomes(String), worldList
+    case foodWeb(biome: String, offset: Int, limit: Int)
     case creatures(offset: Int, limit: Int)
     case events(offset: Int, limit: Int)
     case territories(offset: Int, limit: Int)
@@ -12,6 +13,7 @@ nonisolated enum NODeviceCommand: Sendable {
     case lineage(uuid: String)
     var rawValue: String {
         switch self {
+        case .foodWeb: "food_web"
         case .worldList: "world_list"
         case .bootstrapStatus: "bootstrap_status"
         case .oceanCatalog: "ocean_catalog"
@@ -34,6 +36,7 @@ nonisolated enum NODeviceCommand: Sendable {
             var limit: Int? = nil
             var uuid: String? = nil
             var oceanId: String? = nil
+            var biomeId: String? = nil
         }
         var request = Request(op: rawValue)
         switch self {
@@ -49,6 +52,9 @@ nonisolated enum NODeviceCommand: Sendable {
             }
             guard (0...maximum).contains(offset), (1...20).contains(limit) else { throw NOLifeFailure.invalid }
             request.offset = offset; request.limit = limit
+        case .foodWeb(let biome, let offset, let limit):
+            guard NOFoodWebPage.biomes.contains(biome), (0...10000).contains(offset), (1...20).contains(limit) else { throw NOLifeFailure.invalid }
+            request.biomeId = biome; request.offset = offset; request.limit = limit
         case .oceanBiomes(let id):
             guard NOOceanBootstrap.oceans.contains(id) else { throw NOLifeFailure.invalid }
             request.oceanId = id

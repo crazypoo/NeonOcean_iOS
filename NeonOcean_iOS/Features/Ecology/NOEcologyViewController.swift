@@ -208,7 +208,14 @@ final class NOEcologyViewController: NODeviceAwareViewController {
             }
             body.addArrangedSubview(NOComponents.card(history))
         }
-        if let web = value.foodWeb {
+        if value.foodWebRevision == 1, let biome = value.foodWebBiome {
+            let button = NOComponents.button(NOL10n.text("foodweb.open"),symbol:"point.3.connected.trianglepath.dotted") { [weak self] in
+                guard let self, self.deviceSession.snapshot.canQueryLife else { return }
+                self.navigationController?.pushViewController(NOFoodWebViewController(deviceSession:self.deviceSession,biome:biome),animated:true)
+            }
+            button.isEnabled = deviceSession.snapshot.canQueryLife && !loading
+            body.addArrangedSubview(NOComponents.card([NOComponents.label(NOL10n.text("foodweb.hint"),secondary:true),button]))
+        } else if let web = value.foodWeb {
             let aliases = ["phyto":"phytoplankton","zoo":"zooplankton","fish":"neon_fish","whale":"blue_whale","humpback":"humpback_whale","pilot":"pilot_whale","sperm":"sperm_whale","jelly":"jellyfish","turtle":"sea_turtle","seal":"seal","anemone":"sea_anemone","hermit":"hermit_crab","snail":"sea_snail"]
             var rows: [UIView] = [NOComponents.label(NOL10n.text("balance.foodWeb"),style:.headline),NOComponents.label(NOL10n.text("balance.foodWebHint"),secondary:true)]
             for predator in web.keys.sorted() {
@@ -364,5 +371,114 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
             self?.run(.remove(species:species,uuid:individual.uuid,revision:revision,request:UUID()))
         })
         present(dialog,animated:true)
+    }
+}
+
+
+@MainActor
+private final class NOFoodWebViewController: NODeviceAwareViewController {
+    private let body = UIStackView()
+    private let status = NOComponents.label("",secondary:true)
+    private let initialBiome: String
+    private var biome: String
+    private var generation: UUID?
+    private var page: NOFoodWebPage?
+    private var token: UUID?
+    private var built = false
+    private var attempted = false
+    private lazy var region = NOComponents.button(NOL10n.text("foodweb.region"),symbol:"globe") { [weak self] in self?.chooseRegion() }
+    private lazy var refreshButton = NOComponents.button(NOL10n.text("life.refresh"),symbol:"arrow.clockwise") { [weak self] in self?.load(0) }
+    init(deviceSession: NODeviceSession, biome: String) {
+        self.initialBiome = biome
+        self.biome = biome
+        super.init(deviceSession:deviceSession)
+    }
+    required init?(coder: NSCoder) { nil }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        titleSet(NOL10n.text("foodweb.open"))
+        heading(NOL10n.text("foodweb.open"),detail:NOL10n.text("foodweb.hint"))
+        addDeviceStatus(); add(status); add(region); add(refreshButton)
+        body.axis = .vertical; body.spacing = 10; add(body)
+        built = true
+        renderDevice(deviceSession.snapshot)
+    }
+    private var canRun: Bool {
+        token == nil && generation != nil && deviceSession.snapshot.connectionGeneration == generation && deviceSession.snapshot.canQueryLife && deviceSession.snapshot.dashboard.info?.capabilities.contains("food_web") == true
+    }
+    override func renderDevice(_ snapshot: NODeviceSnapshot) {
+        super.renderDevice(snapshot)
+        guard built else { return }
+        if generation != snapshot.connectionGeneration {
+            generation = snapshot.connectionGeneration
+            page = nil; token = nil; attempted = false; biome = initialBiome
+            status.text = ""
+        }
+        draw()
+        if canRun && !attempted { load(0) }
+    }
+    private func regionName(_ id: String) -> String {
+        if id == "legacy" { return NOL10n.text("foodweb.global") }
+        let key = "worlds.biome." + id
+        let value = NOL10n.text(key)
+        return value == key ? id : value
+    }
+    private func name(_ id: String) -> String {
+        if ["detritus","microbial_decomposers","nutrients","sunlight","marine_snow"].contains(id) {
+            return NOL10n.text("foodweb.node."+id)
+        }
+        return NOLifePresentation.species(id)
+    }
+    private func chooseRegion() {
+        guard canRun else { return }
+        let menu = UIAlertController(title:NOL10n.text("foodweb.region"),message:nil,preferredStyle:.alert)
+        for id in NOFoodWebPage.biomes.sorted() {
+            menu.addAction(UIAlertAction(title:regionName(id),style:.default) { [weak self] _ in
+                guard let self,self.canRun else { return }
+                self.biome = id; self.page = nil; self.load(0)
+            })
+        }
+        menu.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+        present(menu,animated:true)
+    }
+    private func draw() {
+        region.isEnabled = canRun; refreshButton.isEnabled = canRun
+        NOLifePresentation.clear(body)
+        body.addArrangedSubview(NOComponents.label(regionName(biome),style:.headline))
+        guard let page else { return }
+        let lower = page.items.isEmpty ? 0 : page.offset+1
+        body.addArrangedSubview(NOComponents.label("\(lower)–\(page.offset+page.items.count) / \(page.total)",secondary:true))
+        for edge in page.items {
+            let label = NOL10n.text("foodweb.kind."+edge.kind)
+            let arrow = ["mutualism","cleaning","competition","cooperation"].contains(edge.kind) ? " ↔ " : " → "
+            body.addArrangedSubview(NOComponents.card([NOComponents.label(label,style:.headline),NOComponents.label(name(edge.source)+arrow+name(edge.target),secondary:true)]))
+        }
+        if page.offset > 0 {
+            let prev = NOComponents.button(NOL10n.text("foodweb.previous")) { [weak self] in self?.load(max(0,page.offset-20)) }
+            prev.isEnabled = canRun; body.addArrangedSubview(prev)
+        }
+        if page.offset+page.items.count < page.total {
+            let next = NOComponents.button(NOL10n.text("eco.nextLocal")) { [weak self] in self?.load(page.offset+page.items.count) }
+            next.isEnabled = canRun; body.addArrangedSubview(next)
+        }
+    }
+    private func load(_ offset: Int) {
+        guard canRun,let generation else { return }
+        let id=UUID(),session=deviceSession,selected=biome
+        attempted=true; token=id; status.text=NOL10n.text("state.loading"); draw()
+        Task { [weak self] in
+            do {
+                let raw=try await session.queryLife(.foodWeb(biome:selected,offset:offset,limit:20),generation:generation)
+                let value=try NODeviceDecoder.decode(NOFoodWebPage.self,from:raw)
+                try value.validate(biome:selected,offset:offset,limit:20)
+                guard let self,self.token==id,self.generation==generation,session.snapshot.connectionGeneration==generation,self.biome==selected else { return }
+                self.page=value; self.status.text=""
+            } catch {
+                guard let self,self.token==id,self.generation==generation else { return }
+                self.status.text=NOL10n.text(NOLifePresentation.error(error))
+            }
+            guard let self,self.token==id,self.generation==generation else { return }
+            self.token=nil;self.draw()
+        }
     }
 }

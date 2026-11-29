@@ -108,4 +108,16 @@ nonisolated final class NOEcologyTests: XCTestCase {
         let birth = try JSONDecoder().decode(NOLifeEvent.self,from:Data(json.replacingOccurrences(of:"creature.life.brood",with:"creature.life.birth").utf8))
         XCTAssertThrowsError(try birth.validate())
     }
+
+    func testFoodWebPageAndCommand() throws {
+        let cmd=NODeviceCommand.foodWeb(biome:"southern_ice",offset:0,limit:20)
+        let json=try XCTUnwrap(JSONSerialization.jsonObject(with:cmd.encoded()) as? [String:Any])
+        XCTAssertEqual(json["op"] as? String,"food_web")
+        XCTAssertEqual(json["biomeId"] as? String,"southern_ice")
+        XCTAssertThrowsError(try NODeviceCommand.foodWeb(biome:"../bad",offset:0,limit:20).encoded())
+        let bytes=Data(#"{"schemaVersion":1,"revision":1,"biomeId":"southern_ice","total":1,"offset":0,"items":[{"source":"emperor_penguin","target":"leopard_seal","kind":"predation"}],"model":"curated_gameplay_approximation","unsupported":["parasitism"]}"#.utf8)
+        let page=try JSONDecoder().decode(NOFoodWebPage.self,from:bytes)
+        try page.validate(biome:"southern_ice",offset:0,limit:20)
+        XCTAssertThrowsError(try page.validate(biome:"legacy",offset:0,limit:20))
+    }
 }

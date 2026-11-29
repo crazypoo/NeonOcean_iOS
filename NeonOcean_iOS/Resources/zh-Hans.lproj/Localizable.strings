@@ -1015,3 +1015,24 @@
 "life.species.tube_worm" = "海洋管虫";
 "life.species.marine_diatoms" = "海洋硅藻";
 "life.species.marine_dinoflagellates" = "海洋甲藻";
+
+"foodweb.open" = "区域食物网";
+"foodweb.hint" = "游戏模型中的潜在关系，并非实际捕杀或科学验证的食性。食物 → 消费者；防御：防御者 → 威胁。未开放区域仅供预览。";
+"foodweb.region" = "选择生态区域";
+"foodweb.global" = "全球目录／原有海洋馆";
+"foodweb.previous" = "上一页";
+"foodweb.node.detritus" = "有机碎屑";
+"foodweb.node.microbial_decomposers" = "微生物分解者";
+"foodweb.node.nutrients" = "营养盐";
+"foodweb.node.sunlight" = "阳光";
+"foodweb.node.marine_snow" = "海洋雪";
+"foodweb.kind.predation" = "捕食";
+"foodweb.kind.grazing" = "植食";
+"foodweb.kind.filter" = "滤食";
+"foodweb.kind.mutualism" = "互利共生";
+"foodweb.kind.cleaning" = "清洁";
+"foodweb.kind.competition" = "竞争";
+"foodweb.kind.defense" = "防御";
+"foodweb.kind.cooperation" = "协同围猎";
+"foodweb.kind.scavenging" = "腐食";
+"foodweb.kind.decomposition" = "分解";

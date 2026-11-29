@@ -38,6 +38,8 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
     let history: [Sample]
     let extinct: [String]
     var foodWeb: [String:[String]]? = nil
+    var foodWebRevision: Int? = nil
+    var foodWebBiome: String? = nil
     var stockImported: Double? = nil
     var hazardKind: String? = nil
     var hazardCount: Int? = nil
@@ -54,6 +56,7 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
               speciesCounts.values.reduce(0,+) <= 100,extinct.count <= 128,
               history.count <= 24,history.allSatisfy({ NOLifeValidation.time($0.clock) && (0...100).contains($0.population) && (0...100).contains($0.species) && $0.births >= 0 && $0.deaths >= 0 && $0.immigrants >= 0 }),
               history.dropFirst().enumerated().allSatisfy({ history[$0.offset].clock <= $0.element.clock }),
+              (foodWebRevision == nil && foodWebBiome == nil || foodWebRevision == 1 && foodWebBiome.map(NOFoodWebPage.biomes.contains) == true),
               foodWeb.map({ $0.count <= 32 && $0.values.allSatisfy({ $0.count <= 32 && $0.allSatisfy(NOLifeValidation.validText) }) }) ?? true
         else { throw NOTransactionV1.Failure.invalidModel }
     }
@@ -159,4 +162,35 @@ nonisolated struct NODashboardSnapshot: Equatable, Sendable {
     var errorKey: String?
     var infoErrorKey: String?
     var diagnosticsErrorKey: String?
+}
+
+
+/// Read-only potential relationship page, independent of changing world snapshots.
+nonisolated struct NOFoodWebPage: Decodable, Equatable, Sendable {
+    static let biomes: Set<String> = ["legacy","pacific_reef","pacific_kelp","pacific_deep","atlantic_shelf","atlantic_reef","atlantic_deep","indian_reef","indian_seagrass","indian_deep","arctic_ice","arctic_shelf","arctic_deep","southern_ice","southern_shelf","southern_open"]
+    static let kinds: Set<String> = ["predation","grazing","filter","mutualism","cleaning","competition","defense","cooperation","scavenging","decomposition"]
+    struct Edge: Decodable, Equatable, Hashable, Sendable {
+        let source: String
+        let target: String
+        let kind: String
+    }
+    let schemaVersion: Int
+    let revision: Int
+    let biomeId: String
+    let total: Int
+    let offset: Int
+    let items: [Edge]
+    let model: String
+    let unsupported: [String]
+    static func identifier(_ s: String) -> Bool {
+        s.range(of: "^[a-z][a-z0-9_]{0,63}$", options: .regularExpression) != nil
+    }
+    func validate(biome: String, offset requested: Int, limit: Int) throws {
+        guard schemaVersion == 1, revision == 1, model == "curated_gameplay_approximation",
+              Self.biomes.contains(biomeId), biomeId == biome, offset == requested,
+              (0...10000).contains(total), (0...10000).contains(offset), (1...20).contains(limit),
+              items.count == min(limit,max(0,total-offset)), Set(items).count == items.count,
+              items.allSatisfy({ Self.identifier($0.source) && Self.identifier($0.target) && Self.kinds.contains($0.kind) && ($0.source != $0.target || $0.kind == "cooperation") }),
+              unsupported.count <= 16, unsupported.allSatisfy(Self.identifier) else { throw NOLifeFailure.invalid }
+    }
 }

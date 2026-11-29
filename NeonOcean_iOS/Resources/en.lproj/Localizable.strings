@@ -1015,3 +1015,24 @@
 "life.species.tube_worm" = "Marine tube worms";
 "life.species.marine_diatoms" = "Marine diatoms";
 "life.species.marine_dinoflagellates" = "Marine dinoflagellates";
+
+"foodweb.open" = "Regional food web";
+"foodweb.hint" = "Potential game-model relationships, not observed kills or scientifically verified diets. Food → consumer; defense: defender → threat. Unsupported habitats are previews.";
+"foodweb.region" = "Select habitat";
+"foodweb.global" = "Global catalog / legacy aquarium";
+"foodweb.previous" = "Previous page";
+"foodweb.node.detritus" = "Detritus";
+"foodweb.node.microbial_decomposers" = "Microbial decomposers";
+"foodweb.node.nutrients" = "Nutrients";
+"foodweb.node.sunlight" = "Sunlight";
+"foodweb.node.marine_snow" = "Marine snow";
+"foodweb.kind.predation" = "Predation";
+"foodweb.kind.grazing" = "Grazing";
+"foodweb.kind.filter" = "Filter feeding";
+"foodweb.kind.mutualism" = "Mutualism";
+"foodweb.kind.cleaning" = "Cleaning";
+"foodweb.kind.competition" = "Competition";
+"foodweb.kind.defense" = "Defense";
+"foodweb.kind.cooperation" = "Cooperative hunting";
+"foodweb.kind.scavenging" = "Scavenging";
+"foodweb.kind.decomposition" = "Decomposition";
