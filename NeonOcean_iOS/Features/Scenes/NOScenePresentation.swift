@@ -5,8 +5,8 @@ nonisolated enum NOSceneResult: Sendable {
 }
 @MainActor
 enum NOSceneClient {
-    static func run(_ command: NOSceneCommand, session: NODeviceSession, generation: UUID) async throws -> NOSceneResult {
-        let receipt = try await session.queryScene(command,generation:generation)
+    static func run(_ command: NOSceneCommand, session: NODeviceSession, generation: UUID,world:NOPopulationWorld?=nil) async throws -> NOSceneResult {
+        let receipt = try await session.queryScene(command,generation:generation,world:world)
         do {
             switch command {
             case .list:
@@ -22,7 +22,7 @@ enum NOSceneClient {
             default:
                 let result = try NODeviceDecoder.decode(NOSceneMutation.self,from:receipt.bytes)
                 try NOSceneReceipt.checkJSON(result.revision,receipt:receipt.revision)
-                guard NOSceneSchema.id(result.active) else { throw NOSceneFailure.invalid }
+                guard world.map({$0==result.world}) ?? true,NOSceneSchema.id(result.active) else { throw NOSceneFailure.invalid }
                 if case .activate(let id,_) = command, result.active != id { throw NOSceneFailure.invalid }
                 return .mutation(result)
             }
@@ -96,6 +96,7 @@ class NOScenePage: NODeviceAwareViewController {
     let message = NOComponents.label("",secondary:true)
     let spinner = UIActivityIndicatorView(style:.medium)
     var sceneGeneration: UUID?
+    private var sceneWorld:NOPopulationWorld?
     private(set) var running = false
     private(set) var visible = false
     private var token: UUID?
@@ -114,6 +115,7 @@ class NOScenePage: NODeviceAwareViewController {
     }
     func addProgress() { add(message); add(spinner); spinner.isHidden = true }
     func connectionLost() {
+        sceneWorld=nil
         if mutationInFlight { message.text = NOL10n.text("scene.uncertain") }
         else if message.text != NOL10n.text("scene.uncertain") { message.text = NOL10n.text("life.connectionChanged") }
         token = nil; running = false; mutationInFlight = false
@@ -124,14 +126,21 @@ class NOScenePage: NODeviceAwareViewController {
         // Local validation before reserving the BLE lane.
         do { _ = try command.encoded() } catch { message.text = NOL10n.text("scene.invalid"); return }
         let id = UUID(), session = deviceSession
+        let world=command.expectedRevision == nil ? nil : sceneWorld
+        if command.expectedRevision != nil && session.snapshot.dashboard.info?.capabilities.contains("world_scene_v1")==true && world==nil { message.text=NOL10n.text("scene.conflict");return }
         token = id; running = true; mutationInFlight = command.expectedRevision != nil
         message.text = NOL10n.text("state.loading")
         spinner.isHidden = false; spinner.startAnimating()
         renderDevice(session.snapshot)
         Task { [weak self] in
             do {
-                let result = try await NOSceneClient.run(command,session:session,generation:generation)
+                let result = try await NOSceneClient.run(command,session:session,generation:generation,world:world)
                 guard let self,self.token == id,session.snapshot.connectionGeneration == generation else { return }
+                switch result {
+                case .catalog(let value): self.sceneWorld=value.world
+                case .detail(let value): self.sceneWorld=value.world
+                case .mutation(let value): self.sceneWorld=value.world
+                }
                 self.message.text = command.expectedRevision == nil ? "" : NOL10n.text("scene.committed")
                 completion(result)
             } catch {
@@ -147,10 +156,11 @@ class NOScenePage: NODeviceAwareViewController {
     }
     func confirm(_ key: String, destructive: Bool = false, action: @escaping @MainActor ()->Void) {
         guard canRun,presentedViewController == nil else { return }
+        let expectedGeneration=sceneGeneration,expectedWorld=sceneWorld
         let alert = UIAlertController(title:NOL10n.text("binding.confirm"),message:NOL10n.text(key),preferredStyle:.alert)
         alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
         alert.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:destructive ? .destructive : .default) { [weak self] _ in
-            guard self?.canRun == true else { return }; action()
+            guard let self,self.canRun,self.sceneGeneration==expectedGeneration,self.sceneWorld==expectedWorld else { return }; action()
         })
         present(alert,animated:true)
     }
