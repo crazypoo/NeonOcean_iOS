@@ -611,60 +611,41 @@ private enum NONeonPreview {
         let rgb = UInt32(hex.dropFirst(),radix:16) ?? 0
         return UIColor(red:CGFloat((rgb >> 16)&255)/255,green:CGFloat((rgb >> 8)&255)/255,blue:CGFloat(rgb&255)/255,alpha:1)
     }
+    private struct Stroke: Decodable {
+        let layer: String
+        let width: CGFloat
+        let points: [[Double]]
+    }
+    private struct Poses: Decodable {
+        let version: Int
+        let frames: Int
+        let shapes: [String:[[Stroke]]]
+    }
+    private static let poses: Poses? = {
+        guard let url = Bundle.main.url(forResource:"creature_poses_v1",withExtension:"json"),
+              let data = try? Data(contentsOf:url), let value = try? JSONDecoder().decode(Poses.self,from:data),
+              value.version == 1,value.frames == 12 else { return nil }
+        return value
+    }()
     static func draw(_ shape: String, phase: Double, body: UIColor, accent: UIColor, fin: UIColor, pattern: Int) {
-        let wave = sin(phase)*5
-        func path(_ points: [[Double]],_ color: UIColor,_ width: CGFloat = 2.4) {
-            guard let first = points.first else { return }
-            let p = UIBezierPath(); p.move(to:CGPoint(x:first[0],y:first[1]))
-            for pt in points.dropFirst() { p.addLine(to:CGPoint(x:pt[0],y:pt[1])) }
-            p.lineCapStyle = .round; p.lineJoinStyle = .round
-            color.withAlphaComponent(0.17).setStroke(); p.lineWidth = width*3; p.stroke()
-            color.setStroke(); p.lineWidth = width; p.stroke()
-        }
-        func ring(_ x: Double,_ y: Double,_ radius: Double,_ color: UIColor,_ width: CGFloat = 1.6) {
-            path((0...22).map { i in let a = Double(i)*2*Double.pi/22; return [x+cos(a)*radius,y+sin(a)*radius] },color,width)
-        }
-        switch shape {
-        case "fish":
-            path([[-34,-12+wave],[-16,0],[-34,12-wave],[-34,-12+wave]],body)
-            for i in 0..<3 { let x = Double(-6+i*12); path([[x,-14],[x-7,-7],[x-9,0],[x-7,7],[x,14]],body) }
-            ring(27,0,4,body); path([[35,-6],[43,0],[35,6]],body)
-            path([[-34,-12+wave],[-16,0],[-34,12-wave]],fin,2.6)
-        case "shark":
-            path([[-55,0],[-32,-13],[-6,-19],[25,-13],[49,-5],[58,0],[32,10],[-8,18],[-55,5],[-72,22+wave],[-66,0],[-72,-22-wave],[-55,0]],body)
-            path([[-18,-17],[-2,-41],[9,-16]],fin,2.6); path([[-4,15],[-24,34],[16,15]],body)
-            for i in 0..<3 { let x = Double(12+i*5); path([[x,-7],[x,6]],body,1.6) }; ring(41,-5,2.4,body)
-        case "whale":
-            path([[-64,-5],[-40,-19],[-7,-25],[37,-23],[66,-15],[77,0],[65,15],[36,23],[-9,24],[-39,17],[-64,6],[-83,18+wave],[-76,0],[-83,-18-wave],[-64,-5]],body)
-            path([[-13,20],[-32,36],[-44,26],[-32,17]],fin,2.6); path([[24,9],[43,15],[65,8]],body,1.7); ring(62,-7,2.5,body)
-        case "dolphin":
-            path([[-48,4],[-28,-13],[-4,-23],[20,-19],[39,-8],[60,-2],[60,5],[34,7],[18,19],[-17,21],[-48,12],[-65,23+wave],[-58,6],[-65,-9-wave],[-48,4]],body)
-            path([[-12,-21],[-11,-39],[7,-33],[4,-21]],fin,2.6); path([[4,17],[-18,36],[-21,24],[-12,15]],body); ring(32,-7,2.5,body)
-        case "jelly":
-            path([[-28,0],[-26,-17],[-17,-29],[0,-35],[17,-29],[26,-17],[28,0],[14,8],[0,0],[-14,8],[-28,0]],body)
-            for i in 0..<6 {
-                let pts = (0..<16).map { j -> [Double] in
-                    let f = Double(j)/15
-                    return [-22+Double(i)*44/5+sin(phase+f*5+Double(i))*10*f,7+f*(i%3==0 ? 55:43)]
-                }
-                path(pts,body,1.8)
+        guard let frames = poses?.shapes[shape],frames.count==12 else { return }
+        let index = Int((phase/(2*Double.pi)*12).rounded()) % 12
+        for stroke in frames[(index+12)%12] {
+            let color: UIColor
+            switch stroke.layer {
+            case "body": color = body
+            case "stripe": color = tint("#F4EDFF")
+            case "fin": color = fin
+            case "stripes": guard pattern==1 else { continue }; color = accent
+            case "spots": guard pattern==2 else { continue }; color = accent
+            default: continue
             }
-            for x in [-14.0,0,14] { path([[x,4],[x+wave,17],[x,28]],fin,2) }
-        case "turtle":
-            path([[-39,0],[-29,-20],[0,-27],[29,-20],[39,0],[29,20],[0,27],[-29,20],[-39,0]],body)
-            path([[30,-9],[43,-15],[58,-9],[60,1],[48,9],[34,8]],body)
-            path([[-22,-17],[-6,-34-wave],[8,-27],[-1,-19]],fin,2.6)
-            path([[14,18],[-6,44+wave],[-23,39],[-15,21]],body); path([[-38,-2],[-53,0],[-38,6]],body)
-            path([[-19,-8],[0,-19],[19,-8],[19,8],[0,19],[-19,8],[-19,-8]],body,1.7); ring(51,-5,2,body)
-        default: // clownfish
-            path([[-38,0],[-20,-19],[8,-22],[28,-12],[39,0],[28,12],[8,22],[-20,19],[-38,0],[-53,-19+wave],[-53,19-wave],[-38,0]],body)
-            for x in [-18.0,6] { path([[x,-18],[x+6,-5],[x+6,5],[x,18]],tint("#F4EDFF"),4) }
-            ring(25,-5,3,body); path([[-38,0],[-53,-19+wave],[-53,19-wave],[-38,0]],fin,2.6)
-        }
-        let extent: (Double,Double) = ["whale","shark"].contains(shape) ? (38,14) : shape=="jelly" ? (15,6) : shape=="turtle" ? (20,14) : (24,12)
-        for i in [-1.0,0,1] {
-            if pattern==1 { let x = i*extent.0*0.55; path([[x,-extent.1],[x+3,0],[x,extent.1]],accent,2) }
-            if pattern==2 { ring(i*extent.0*0.65,4*Double(Int(i)%2),3,accent,1.8) }
+            guard let first = stroke.points.first,first.count==2 else { continue }
+            let p = UIBezierPath(); p.move(to:CGPoint(x:first[0],y:first[1]))
+            for point in stroke.points.dropFirst() where point.count==2 { p.addLine(to:CGPoint(x:point[0],y:point[1])) }
+            p.lineCapStyle = .round; p.lineJoinStyle = .round
+            color.withAlphaComponent(0.17).setStroke(); p.lineWidth = stroke.width*3; p.stroke()
+            color.setStroke(); p.lineWidth = stroke.width; p.stroke()
         }
     }
 }

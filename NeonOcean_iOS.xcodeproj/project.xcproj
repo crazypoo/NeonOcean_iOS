@@ -197,6 +197,7 @@
           "kind": "group",
           "path": "Resources",
           "children": [
+            { "path": "creature_poses_v1.json", "target-membership": [ "NeonOcean_iOS/resources" ] },
             {
               "kind": "variant-group",
               "name": "InfoPlist.strings",
