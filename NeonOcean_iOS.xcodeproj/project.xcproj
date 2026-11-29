@@ -270,6 +270,7 @@
         { "path": "NORecoveryPolicyTests.swift", "target-membership": [ "NeonOceanTests/compile-sources" ] },
         { "path": "NOSceneV1Tests.swift", "target-membership": [ "NeonOceanTests/compile-sources" ] },
         { "path": "NOOceanBootstrapTests.swift", "target-membership": [ "NeonOceanTests/compile-sources" ] },
+        { "path": "NOWorldsTests.swift", "target-membership": [ "NeonOceanTests/compile-sources" ] },
         { "path": "NOTransactionV1Tests.swift", "target-membership": [ "NeonOceanTests/compile-sources" ] },
       ],
     }, {

@@ -6,6 +6,13 @@ import LocalAuthentication
 @MainActor
 final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurrency CLLocationManagerDelegate {
     private typealias B = NOOceanBootstrap
+    private let additionalWorld: Bool
+    private var worldRevision: Int?
+    init(deviceSession: NODeviceSession, additionalWorld: Bool = false) {
+        self.additionalWorld=additionalWorld
+        super.init(deviceSession:deviceSession)
+    }
+    required init?(coder: NSCoder) { nil }
     private let locationManager = CLLocationManager()
     private var locating=false
     private var locationTimer: Task<Void,Never>?
@@ -44,8 +51,8 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        titleSet(NOL10n.text("setup.title"))
-        heading(NOL10n.text("setup.title"),detail:NOL10n.text("setup.intro"))
+        titleSet(NOL10n.text(additionalWorld ? "worlds.create":"setup.title"))
+        heading(NOL10n.text(additionalWorld ? "worlds.create":"setup.title"),detail:NOL10n.text(additionalWorld ? "worlds.createHint":"setup.intro"))
         addDeviceStatus()
         add(NOComponents.card([stateLabel,feedback,refreshButton]))
         locationManager.delegate=self
@@ -98,7 +105,7 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
         super.viewWillDisappear(animated)
     }
 
-    private func pendingKey(_ id:UUID)->String { "neonocean.bootstrap.pending."+id.uuidString.lowercased() }
+    private func pendingKey(_ id:UUID)->String { (additionalWorld ? "neonocean.world.create.pending.":"neonocean.bootstrap.pending.")+id.uuidString.lowercased() }
     private func savePending(_ value:B.Pending) -> Bool {
         guard let deviceID,let bytes=try? JSONEncoder().encode(value) else { return false }
         UserDefaults.standard.set(bytes,forKey:pendingKey(deviceID))
@@ -115,7 +122,7 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
     }
     private var canRun: Bool {
         let s=deviceSession.snapshot
-        return visible && !running && generation != nil && s.connectionGeneration==generation && s.details?.stableID==deviceID && s.bootstrapSupported && s.canQueryLife && s.canQueryScene
+        return visible && !running && generation != nil && s.connectionGeneration==generation && s.details?.stableID==deviceID && (additionalWorld ? s.worldsSupported:s.bootstrapSupported) && s.canQueryLife && s.canQueryScene
     }
     private var draft:B.Config? {
         guard let ocean,let biome,biome.oceanId==ocean.id,let raw=scale.text,let rate=Int(raw.trimmingCharacters(in:.whitespacesAndNewlines)),(1...365).contains(rate),(0..<3).contains(mode.selectedSegmentIndex),consent.isOn else { return nil }
@@ -128,7 +135,7 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
         let id=snapshot.details?.stableID
         if next != generation || id != deviceID {
             operation=nil;running=false;generation=next;deviceID=id
-            status=nil;catalog=nil;regions=[];ocean=nil;biome=nil;preview=nil
+            status=nil;catalog=nil;regions=[];ocean=nil;biome=nil;preview=nil;worldRevision=nil
             attemptedStatus=false
             pollTask?.cancel();pollTask=nil
             locating=false;locationTimer?.cancel();locationTimer=nil;locationManager.stopUpdatingLocation()
@@ -214,9 +221,19 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
         attemptedStatus=true
         run { [weak self] session,g in
             guard let self else { return }
-            let bytes=try await session.queryLife(.bootstrapStatus,generation:g)
-            let value=try NODeviceDecoder.decode(B.Status.self,from:bytes)
-            try value.validate()
+            let value: B.Status
+            if self.additionalWorld {
+                let bytes=try await session.queryLife(.worldList,generation:g)
+                let list=try NODeviceDecoder.decode(NOWorlds.Listing.self,from:bytes)
+                try list.validate()
+                guard self.current(g,session) else { return }
+                self.worldRevision=list.revision
+                value=self.additionalStatus(list)
+            } else {
+                let bytes=try await session.queryLife(.bootstrapStatus,generation:g)
+                value=try NODeviceDecoder.decode(B.Status.self,from:bytes)
+                try value.validate()
+            }
             guard self.current(g,session) else { return }
             self.applyStatus(value)
             if value.state=="paired",self.catalog==nil {
@@ -231,6 +248,14 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
             }
         }
     }
+    private func additionalStatus(_ list:NOWorlds.Listing)->B.Status {
+        let request=pending?.request
+        let completed=request != nil && list.last?.command.requestId==request && list.last?.state=="completed"
+        let failed=request != nil && list.last?.command.requestId==request && list.last?.state=="failed"
+        let state=completed ? "running":failed ? "error":list.busy ? "generating":list.worlds.count>=list.limit ? "error":"paired"
+        let config=pending?.config
+        return .init(schemaVersion:1,state:state,ownerBound:true,legacyWorld:nil,requestId:request,config:config,snapshotId:nil,error:nil)
+    }
     private func applyStatus(_ value:B.Status) {
         status=value
         feedback.text=""
@@ -244,7 +269,7 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
             if let pending,value.requestId != pending.request { feedback.text=NOL10n.text("setup.otherWorld") }
             startPolling()
         } else if value.state=="error" {
-            feedback.text=NOL10n.text("setup.deviceError")
+            feedback.text=NOL10n.text(additionalWorld ? "worlds.failed":"setup.deviceError")
             pollTask?.cancel();pollTask=nil
         } else {
             pollTask?.cancel();pollTask=nil
@@ -287,8 +312,18 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
         view.endEditing(true)
         preview=nil;drawPreview()
         run { [weak self] session,g in
-            let receipt=try await session.queryScene(.bootstrapPreview(draft),generation:g)
-            let p=try NODeviceDecoder.decode(B.Preview.self,from:receipt.bytes)
+            let p:B.Preview
+            if self?.additionalWorld==true {
+                let receipt=try await session.queryScene(.world(.preview(draft)),generation:g)
+                let result=try NODeviceDecoder.decode(NOWorlds.Preview.self,from:receipt.bytes)
+                try result.validate(draft)
+                guard let self,self.current(g,session) else { return }
+                self.worldRevision=result.revision
+                p = .init(schemaVersion:1,state:"configuring",config:result.config,previewToken:result.previewToken,population:result.population,count:result.count,ready:result.ready,provisional:true,blockedReason:nil,requirements:[])
+            } else {
+                let receipt=try await session.queryScene(.bootstrapPreview(draft),generation:g)
+                p=try NODeviceDecoder.decode(B.Preview.self,from:receipt.bytes)
+            }
             try p.validate(expected:draft,biome:biome)
             guard let self,self.current(g,session),self.draft==draft else { return }
             self.preview=p;self.feedback.text="";self.drawPreview()
@@ -296,7 +331,7 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
     }
     private func confirm() {
         guard canRun,status?.state=="paired",let preview,preview.ready,preview.config==draft,let generation,let deviceID else { return }
-        let alert=UIAlertController(title:NOL10n.text("setup.confirm"),message:NOL10n.text("setup.confirmHint")+"\n"+(biome.map{localized($0.names)} ?? "")+" · \(preview.config.timeScale)× · \(preview.count)",preferredStyle:.alert)
+        let alert=UIAlertController(title:NOL10n.text("setup.confirm"),message:NOL10n.text(additionalWorld ? "worlds.createHint":"setup.confirmHint")+"\n"+(biome.map{localized($0.names)} ?? "")+" · \(preview.config.timeScale)× · \(preview.count)",preferredStyle:.alert)
         alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
         alert.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.default) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -319,6 +354,14 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
         // by an explicit status read, not by automatically retrying on BLE.
         preview=nil;drawPreview();status=nil
         run({ [weak self] session,g in
+            if self?.additionalWorld==true {
+                guard let self,let revision=self.worldRevision else { throw NOSceneFailure.invalid }
+                let receipt=try await session.queryScene(.world(.create(record.config,token:p.previewToken,request:record.request,revision:revision)),generation:g)
+                let list=try NODeviceDecoder.decode(NOWorlds.Listing.self,from:receipt.bytes)
+                try list.validate()
+                guard self.current(g,session),list.pending?.requestId==record.request || list.last?.command.requestId==record.request else { throw NOSceneFailure.uncertain }
+                self.applyStatus(self.additionalStatus(list));return
+            }
             let receipt=try await session.queryScene(.bootstrapConfirm(record.config,token:p.previewToken,request:record.request),generation:g)
             let value=try NODeviceDecoder.decode(B.Status.self,from:receipt.bytes)
             try value.validate()

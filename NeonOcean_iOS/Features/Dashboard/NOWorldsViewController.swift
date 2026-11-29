@@ -1,0 +1,170 @@
+import UIKit
+import LocalAuthentication
+
+@MainActor
+final class NOWorldsViewController:NODeviceAwareViewController {
+    private let rows=UIStackView()
+    private let message=NOComponents.label("",secondary:true)
+    private var listing:NOWorlds.Listing?
+    private var generation:UUID?
+    private var deviceID:UUID?
+    private var inFlight:UUID?
+    private var visible=false
+    private var built=false
+    private var attempted=false
+    private var poll:Task<Void,Never>?
+    private lazy var refresh=NOComponents.button(NOL10n.text("device.refresh"),symbol:"arrow.clockwise"){ [weak self] in self?.load() }
+    private lazy var reconnect=NOComponents.button(NOL10n.text("ble.reconnect"),symbol:"antenna.radiowaves.left.and.right"){ [weak self] in self?.deviceSession.reconnect() }
+    private lazy var create=NOComponents.button(NOL10n.text("worlds.create"),symbol:"plus"){ [weak self] in
+        guard let self,self.canRun,self.listing?.busy==false else { return }
+        self.navigationController?.pushViewController(NOOceanSetupViewController(deviceSession:self.deviceSession,additionalWorld:true),animated:true)
+    }
+    private var canRun:Bool {
+        let s=deviceSession.snapshot
+        return visible && inFlight==nil && generation != nil && s.connectionGeneration==generation && s.details?.stableID==deviceID && s.worldsSupported && s.canQueryLife && s.canQueryScene
+    }
+    private var key:String? { deviceID.map{"neonocean.world.switch.pending."+$0.uuidString.lowercased()} }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        titleSet(NOL10n.text("worlds.title"))
+        heading(NOL10n.text("worlds.title"),detail:NOL10n.text("worlds.hint"))
+        addDeviceStatus()
+        rows.axis = .vertical;rows.spacing=10
+        add(message);add(refresh);add(reconnect);add(create);add(rows)
+        built=true;renderDevice(deviceSession.snapshot)
+    }
+    override func viewWillAppear(_ animated:Bool) {
+        visible=true;attempted=false
+        super.viewWillAppear(animated)
+        renderDevice(deviceSession.snapshot)
+    }
+    override func viewWillDisappear(_ animated:Bool) {
+        visible=false;poll?.cancel();poll=nil
+        super.viewWillDisappear(animated)
+    }
+    override func renderDevice(_ snapshot:NODeviceSnapshot) {
+        super.renderDevice(snapshot)
+        guard built else { return }
+        if generation != snapshot.connectionGeneration || deviceID != snapshot.details?.stableID {
+            generation=snapshot.connectionGeneration;deviceID=snapshot.details?.stableID;listing=nil;inFlight=nil;attempted=false
+            poll?.cancel();poll=nil
+        }
+        draw()
+        if canRun && !attempted { load() }
+    }
+    private func title(_ row:NOWorlds.Entry)->String {
+        guard let config=row.config else { return NOL10n.text("worlds.legacy") }
+        let key="worlds.biome."+config.biomeId
+        let value=NOL10n.text(key)
+        return value==key ? config.biomeId:value
+    }
+    private func draw() {
+        refresh.isEnabled=canRun
+        reconnect.isHidden=deviceSession.snapshot.phase == .ready
+        reconnect.isEnabled=deviceSession.snapshot.canStart
+        create.isEnabled=canRun && listing?.busy==false && (listing.map{$0.worlds.count<$0.limit} ?? false)
+        NOLifePresentation.clear(rows)
+        guard let listing else { return }
+        for row in listing.worlds {
+            var views:[UIView]=[NOComponents.label(title(row),style:.headline),
+                NOComponents.label(NOL10n.text("worlds.state."+row.state)+" · "+NOL10n.text("setup.population")+": "+String(row.population),secondary:true)]
+            if let rate=row.timeScale,let mode=row.mode {
+                views.append(NOComponents.label(NOL10n.text("setup.mode."+mode)+" · "+String(rate)+"×",secondary:true))
+            }
+            if let stamp=row.savedAt,stamp<253402300800 {
+                views.append(NOComponents.label(Date(timeIntervalSince1970:stamp).formatted(date:.abbreviated,time:.standard),secondary:true))
+            }
+            if row.id != listing.activeWorldId && row.state=="paused" {
+                let button=NOComponents.button(NOL10n.text("worlds.switch"),symbol:"arrow.left.arrow.right"){ [weak self] in self?.confirm(row) }
+                button.isEnabled=canRun && !listing.busy
+                views.append(button)
+            }
+            rows.addArrangedSubview(NOComponents.card(views))
+        }
+    }
+    private func load() {
+        guard canRun,let generation else { return }
+        attempted=true
+        let id=UUID(),session=deviceSession
+        inFlight=id;draw()
+        Task { [weak self] in
+            guard let self else { return }
+            defer { if self.inFlight==id { self.inFlight=nil;self.draw() } }
+            do {
+                let bytes=try await session.queryLife(.worldList,generation:generation)
+                let value=try NODeviceDecoder.decode(NOWorlds.Listing.self,from:bytes)
+                try value.validate()
+                guard self.inFlight==id,session.snapshot.connectionGeneration==generation else { return }
+                self.apply(value)
+            } catch {
+                guard self.inFlight==id else { return }
+                self.message.text=NOL10n.text("setup.queryError")
+            }
+        }
+    }
+    private func apply(_ value:NOWorlds.Listing) {
+        listing=value
+        message.text=NOL10n.text(value.busy ? "worlds.transition":"worlds.hint")
+        if let last=value.last, last.state=="failed" { message.text=NOL10n.text("worlds.failed") }
+        if let key,let pending=UserDefaults.standard.string(forKey:key) {
+            if value.last?.command.requestId.uuidString.lowercased()==pending && !value.busy {
+                UserDefaults.standard.removeObject(forKey:key)
+                message.text=NOL10n.text(value.last?.state=="completed" ? "worlds.completed":"worlds.failed")
+            } else if !value.busy {
+                // A fresh authoritative list permits a new explicit action, never a replay.
+                UserDefaults.standard.removeObject(forKey:key)
+                message.text=NOL10n.text("worlds.reconciled")
+            }
+        }
+        if value.busy {
+            if poll==nil {
+                poll=Task { [weak self] in
+                    for _ in 0..<30 {
+                        do { try await Task.sleep(for:.seconds(4)) } catch { return }
+                        guard let self,self.visible,self.listing?.busy==true else { return }
+                        if self.canRun { self.load() }
+                    }
+                    self?.poll=nil
+                }
+            }
+        } else { poll?.cancel();poll=nil }
+        draw()
+    }
+    private func confirm(_ row:NOWorlds.Entry) {
+        guard canRun,let listing,!listing.busy,let generation,let deviceID else { return }
+        let alert=UIAlertController(title:NOL10n.text("worlds.switch"),message:NOL10n.text("worlds.switchHint")+"\n"+title(row),preferredStyle:.alert)
+        alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+        alert.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.default){ [weak self] _ in
+            Task { @MainActor [weak self] in
+                let auth=LAContext()
+                var error:NSError?
+                guard auth.canEvaluatePolicy(.deviceOwnerAuthentication,error:&error),
+                    (try? await auth.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:NOL10n.text("worlds.switch")))==true,
+                    let self,self.canRun,self.generation==generation,self.deviceID==deviceID,self.listing?.revision==listing.revision,self.listing?.busy==false else { return }
+                self.send(row.id,revision:listing.revision,generation:generation)
+            }
+        })
+        present(alert,animated:true)
+    }
+    private func send(_ target:String,revision:Int,generation:UUID) {
+        guard canRun,let key else { return }
+        let request=UUID(),id=UUID(),session=deviceSession
+        UserDefaults.standard.set(request.uuidString.lowercased(),forKey:key)
+        inFlight=id;listing=nil;message.text=NOL10n.text("worlds.transition");draw()
+        Task { [weak self] in
+            guard let self else { return }
+            defer { if self.inFlight==id { self.inFlight=nil;self.draw() } }
+            do {
+                let result=try await session.queryScene(.world(.switchTo(target,request:request,revision:revision)),generation:generation)
+                let value=try NODeviceDecoder.decode(NOWorlds.Listing.self,from:result.bytes)
+                try value.validate()
+                guard self.inFlight==id,session.snapshot.connectionGeneration==generation else { return }
+                guard value.pending?.requestId==request || value.last?.command.requestId==request else { throw NOSceneFailure.uncertain }
+                self.apply(value)
+            } catch {
+                guard self.inFlight==id else { return }
+                self.message.text=NOL10n.text("worlds.uncertain")
+            }
+        }
+    }
+}
