@@ -773,3 +773,7 @@
 "creator.accent" = "花紋顏色";
 "creator.finColor" = "鰭部顏色";
 "creator.engineRequired" = "命名生物及自訂花紋需要海洋館引擎 1.3.0 或以上版本。";
+"family.disableFeed" = "禁止此兒童手機投餵";
+"family.enableFeed" = "允許此兒童手機投餵";
+"family.feedAllowed" = "家長已允許投餵。";
+"family.feedBlocked" = "家長已限制投餵。權限修改後請重新整理。";

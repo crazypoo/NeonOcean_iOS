@@ -773,3 +773,7 @@
 "creator.accent" = "Pattern color";
 "creator.finColor" = "Fin color";
 "creator.engineRequired" = "Named creatures and custom colors require aquarium engine 1.3.0 or later.";
+"family.disableFeed" = "Disable child phone feeding";
+"family.enableFeed" = "Allow child phone feeding";
+"family.feedAllowed" = "Feeding allowed by the aquarium owner.";
+"family.feedBlocked" = "Feeding is restricted by the aquarium owner. Refresh permissions after a change.";

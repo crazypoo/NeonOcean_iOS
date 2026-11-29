@@ -23,6 +23,7 @@ nonisolated struct NODeviceDetails: Sendable, Equatable {
     var authorization: NOBindingV1.Authorization? = nil
     var transport: NOAckTransport = .notification
     var combatSupported = false
+    var familySupported = false
 }
 
 nonisolated struct NODeviceSnapshot: Sendable {
@@ -112,12 +113,17 @@ nonisolated struct NODeviceSnapshot: Sendable {
         active && softwarePending == nil && !softwareIntentFault && phase == .ready && details?.capabilities.contains(.device) == true &&
         !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
     }
+    var familyFeedingAllowed: Bool {
+        guard details?.familySupported == true,let auth = details?.authorization,auth.role == .member else { return true }
+        return family.count == 4 && (1...4).contains(auth.slot) && family[Int(auth.slot)-1] == 2
+    }
     var canFeed: Bool {
-        feedingProximityAllowed && active && softwarePending == nil && !softwareIntentFault && phase == .ready && details?.capabilities.contains(.feeding) == true &&
+        familyFeedingAllowed && feedingProximityAllowed && active && softwarePending == nil && !softwareIntentFault && phase == .ready && details?.capabilities.contains(.feeding) == true &&
         !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
     }
     var bindingInfo: NOBindingV1.Info?
     var members: [NOBindingV1.Slot] = []
+    var family: [UInt8] = []
     var authorizationBusy = false
     var authorizationError: String?
     var autoReconnect = false

@@ -773,3 +773,7 @@
 "creator.accent" = "花纹颜色";
 "creator.finColor" = "鳍部颜色";
 "creator.engineRequired" = "命名生物和自定义花纹需要海洋馆引擎 1.3.0 或以上版本。";
+"family.disableFeed" = "禁止此儿童手机投喂";
+"family.enableFeed" = "允许此儿童手机投喂";
+"family.feedAllowed" = "家长已允许投喂。";
+"family.feedBlocked" = "家长已限制投喂。权限修改后请刷新。";

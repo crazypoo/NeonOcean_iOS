@@ -7,6 +7,16 @@ nonisolated enum NOBindingV1 {
     static let control = NODeviceContract.uuid("8d7e0042")
     static let status = NODeviceContract.uuid("8d7e0043")
     static let members = NODeviceContract.uuid("8d7e0044")
+    static let family = NODeviceContract.uuid("8d7e0045")
+    static func decodeFamily(_ data: Data) throws -> [UInt8] {
+        let b = Array(data)
+        guard b.count == 5,b[0] == 1,b.dropFirst().allSatisfy({$0<=3}) else { throw Failure.invalidFrame }
+        return Array(b.dropFirst())
+    }
+    static func setFamily(slot: UInt8,feed: Bool) throws -> Data {
+        guard (1...4).contains(slot) else { throw Failure.invalidFrame }
+        return Data([1,4,slot,feed ? 1:0])
+    }
     enum Role: UInt8, Codable, Sendable { case none = 0, member = 1, owner = 2 }
     enum Failure: Error, Equatable, Sendable {
         case invalidFrame, identityMismatch, windowClosed, unauthorized, denied, legacyChanged

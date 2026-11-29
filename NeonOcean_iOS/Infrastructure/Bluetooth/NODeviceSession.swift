@@ -149,6 +149,7 @@ final class NODeviceSession {
             authorizationTask = nil
             snapshot.authorizationBusy = false
             snapshot.members = []
+            snapshot.family = []
             if phase != .pairing && phase != .verifying { snapshot.bindingInfo = nil }
             snapshot.authorizationError = nil
         }
@@ -393,7 +394,12 @@ final class NODeviceSession {
             snapshot.details = .init(identifier: device.identifier, name: device.name, capabilities: capabilities,
                                      responseLength: responseLength, streamLength: streamLength, characteristicCount: characteristics.count,
                                      stableID: stableID, authorization: authorization, transport: transport,
-                                     combatSupported: capabilities.contains(.ecology) && characteristics.contains { $0.service == NOCombatV1.service.uppercased() && $0.characteristic == NOCombatV1.characteristic.uppercased() && $0.properties & 0x0A == 0x0A })
+                                     combatSupported: capabilities.contains(.ecology) && characteristics.contains { $0.service == NOCombatV1.service.uppercased() && $0.characteristic == NOCombatV1.characteristic.uppercased() && $0.properties & 0x0A == 0x0A },
+                                     familySupported: binding && characteristics.contains { $0.service == NOBindingV1.service.uppercased() && $0.characteristic == NOBindingV1.family.uppercased() && $0.properties & 0x02 != 0 })
+            if snapshot.details?.familySupported == true {
+                snapshot.family = try NOBindingV1.decodeFamily(await bindingRead(connection,NOBindingV1.family))
+                try check(id)
+            }
             operation = nil
             operationID = nil
             candidate = nil
@@ -1334,7 +1340,9 @@ final class NODeviceSession {
                                    characteristic: .init(rawValue: NOBindingV1.control), withResponse: true, timeout: timeout)
     }
 
-    private enum AuthorizationAction { case refresh, open, remove(UInt8) }
+    private enum AuthorizationAction { case refresh, open, remove(UInt8), family(UInt8,Bool) }
+
+    func setFamilyFeeding(slot: UInt8,allowed: Bool) { manageAuthorization(.family(slot,allowed)) }
 
     func refreshAuthorization() { manageAuthorization(.refresh) }
     func openBindingWindow() { manageAuthorization(.open) }
@@ -1347,6 +1355,8 @@ final class NODeviceSession {
         switch action {
         case .refresh: break
         case .open: guard auth.role == .owner else { return }
+        case .family(let slot,_):
+            guard auth.role == .owner,snapshot.details?.familySupported == true,snapshot.members.contains(where:{$0.number==slot && $0.role == .member}) else { return }
         case .remove(let slot):
             guard (auth.role == .member && slot == auth.slot) ||
                 (auth.role == .owner && snapshot.members.contains(where: { $0.number == slot && $0.role == .member })) else { return }
@@ -1379,6 +1389,11 @@ final class NODeviceSession {
                 case .open:
                     guard before.role == .owner else { throw NOBindingV1.Failure.denied }
                     try await self.bindingWrite(connection, NOBindingV1.open)
+                case .family(let slot,let allowed):
+                    guard before.role == .owner else { throw NOBindingV1.Failure.denied }
+                    let slots = try NOBindingV1.decodeMembers(await self.bindingRead(connection,NOBindingV1.members))
+                    guard self.authorizationCurrent(token,generation),slots.contains(where:{$0.number==slot && $0.role == .member}) else { throw NOBindingV1.Failure.denied }
+                    try await self.bindingWrite(connection,try NOBindingV1.setFamily(slot:slot,feed:allowed))
                 case .remove(let slot):
                     if before.role == .owner {
                         let slots = try NOBindingV1.decodeMembers(await self.bindingRead(connection, NOBindingV1.members))
@@ -1403,13 +1418,16 @@ final class NODeviceSession {
                 guard self.authorizationCurrent(token, generation), info.deviceID == self.snapshot.details?.stableID,
                       current.role == before.role, current.slot == before.slot else { throw NOBindingV1.Failure.unauthorized }
                 let members = current.role == .owner ? try NOBindingV1.decodeMembers(await self.bindingRead(connection, NOBindingV1.members)) : []
+                let family = self.snapshot.details?.familySupported == true ? try NOBindingV1.decodeFamily(await self.bindingRead(connection,NOBindingV1.family)) : []
                 guard self.authorizationCurrent(token, generation) else { return }
+                self.snapshot.family = family
                 self.snapshot.bindingInfo = info
                 self.snapshot.details?.authorization = current
                 self.snapshot.members = members
             } catch {
                 guard self.authorizationCurrent(token, generation) else { return }
                 self.snapshot.members = []
+                self.snapshot.family = []
                 self.snapshot.authorizationError = "binding.error.action"
                 self.publish()
                 if Self.isSecurityError(error) || (error as? NOBindingV1.Failure) == .unauthorized {

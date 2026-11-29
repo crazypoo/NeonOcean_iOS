@@ -52,3 +52,13 @@ nonisolated final class NOBindingV1Tests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(NORememberedDevice.self, from: JSONEncoder().encode(bound)), bound)
     }
 }
+
+
+extension NOBindingV1Tests {
+    func testFamilyPolicyWire() throws {
+        XCTAssertEqual(try NOBindingV1.decodeFamily(Data([1,3,2,0,0])),[3,2,0,0])
+        XCTAssertEqual(try NOBindingV1.setFamily(slot:2,feed:false),Data([1,4,2,0]))
+        XCTAssertThrowsError(try NOBindingV1.decodeFamily(Data([1,4,0,0,0])))
+        XCTAssertThrowsError(try NOBindingV1.setFamily(slot:0,feed:true))
+    }
+}

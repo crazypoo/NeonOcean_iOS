@@ -1,4 +1,5 @@
 import UIKit
+import LocalAuthentication
 import PToolsBluetooth
 import PToolsTheme
 import ptools
@@ -219,7 +220,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
            last.storageWarning == snapshot.storageWarning,last.active == snapshot.active,
            last.autoReconnect == snapshot.autoReconnect,last.reconnectAttempt == snapshot.reconnectAttempt,
            last.scanCompleted == snapshot.scanCompleted,last.bindingInfo == snapshot.bindingInfo,
-           last.members == snapshot.members,last.authorizationError == snapshot.authorizationError,
+           last.members == snapshot.members,last.family == snapshot.family,last.authorizationError == snapshot.authorizationError,
            last.authorizationBusy == snapshot.authorizationBusy,last.dashboard.loading == snapshot.dashboard.loading,
            last.feedingReserved == snapshot.feedingReserved,last.lifeBusy == snapshot.lifeBusy,
            last.softwarePending == snapshot.softwarePending,last.softwareIntentFault == snapshot.softwareIntentFault { return }
@@ -355,6 +356,21 @@ final class NODeviceManagerViewController: NOBaseViewController {
                 let title = NOL10n.text("binding.slot") + " \(slot.number) · " + NOL10n.text("binding.role." + (slot.role == .owner ? "owner" : slot.role == .member ? "member" : "none"))
                 actions.addArrangedSubview(NOComponents.label(title))
                 if slot.role == .member {
+                    if snapshot.family.count == 4 {
+                        let allowed = snapshot.family[Int(slot.number)-1] == 2
+                        let policy = NOComponents.button(NOL10n.text(allowed ? "family.disableFeed" : "family.enableFeed")) { [weak self] in
+                            Task { @MainActor [weak self] in
+                                let context = LAContext()
+                                var error: NSError?
+                                guard context.canEvaluatePolicy(.deviceOwnerAuthentication,error:&error),
+                                      (try? await context.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:NOL10n.text("creator.parent"))) == true else { return }
+                                guard let self,self.deviceSession.snapshot.connectionGeneration == snapshot.connectionGeneration else { return }
+                                self.deviceSession.setFamilyFeeding(slot:slot.number,allowed:!allowed)
+                            }
+                        }
+                        policy.isEnabled = enabled
+                        actions.addArrangedSubview(policy)
+                    }
                     let button = NOComponents.button(NOL10n.text("binding.remove") + " \(slot.number)") { [weak self] in
                         self?.confirm(title: NOL10n.text("binding.remove"), message: NOL10n.text("binding.removeMessage") + " \(slot.number)", destructive: true) { [weak self] in
                             self?.deviceSession.removeAuthorization(slot: slot.number)
@@ -365,6 +381,9 @@ final class NODeviceManagerViewController: NOBaseViewController {
                 }
             }
         } else {
+            if snapshot.details?.familySupported == true {
+                actions.addArrangedSubview(NOComponents.label(NOL10n.text(snapshot.familyFeedingAllowed ? "family.feedAllowed" : "family.feedBlocked"),secondary:true))
+            }
             let leave = NOComponents.button(NOL10n.text("binding.leave")) { [weak self] in
                 self?.confirm(title: NOL10n.text("binding.leave"), message: NOL10n.text("binding.leaveMessage"), destructive: true) { [weak self] in
                     self?.deviceSession.removeAuthorization(slot: auth.slot)
