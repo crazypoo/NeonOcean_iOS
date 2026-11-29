@@ -1189,3 +1189,5 @@
 "population.error.catalog_unavailable" = "Regional catalog is unavailable.";
 "population.error.initialize_world_first" = "Initialize the world first.";
 "population.error.capacity_full" = "Not enough available population slots.";
+
+"population.error.light_required" = "Photosynthetic producers require a light-accessible habitat.";
