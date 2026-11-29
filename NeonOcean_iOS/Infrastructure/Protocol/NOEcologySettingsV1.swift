@@ -11,6 +11,7 @@ nonisolated enum NOEcologySettingsV1 {
         var competition: UInt8
     }
     struct Status: Equatable, Sendable {
+        var world:NOPopulationWorld? = nil
         let requested: Settings
         let revision: UInt32
         let applied: Bool
@@ -65,6 +66,7 @@ nonisolated enum NOLifeModeV1 {
     static let characteristic = NODeviceContract.uuid("8d7e0074")
     struct Settings: Equatable, Sendable { var mode: UInt8 }
     struct Status: Equatable, Sendable {
+        var world:NOPopulationWorld? = nil
         let requested: Settings
         let revision: UInt32
         let applied: Bool
@@ -106,6 +108,7 @@ nonisolated enum NOBalancePolicyV1 {
     static let characteristic = NODeviceContract.uuid("8d7e0075")
     struct Settings: Equatable, Sendable { var flags: UInt8 }
     struct Status: Equatable, Sendable {
+        var world:NOPopulationWorld? = nil
         let requested: Settings
         let revision: UInt32
         let applied: Bool
@@ -147,6 +150,7 @@ nonisolated enum NOLifetimeV1 {
     static let characteristic = NODeviceContract.uuid("8d7e0076")
     struct Settings: Equatable, Sendable { var scale: UInt16 }
     struct Status: Equatable, Sendable {
+        var world:NOPopulationWorld? = nil
         let requested: Settings
         let revision: UInt32
         let applied: Bool
