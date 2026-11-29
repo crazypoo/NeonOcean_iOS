@@ -1170,3 +1170,22 @@
 
 "education.scopeNote" = "为什么这里显示为类群资料";
 "education.factSources" = "资料依据";
+
+
+// NEON-HABITAT
+"habitat.policy" = "生境策略";
+"habitat.policy.strict" = "严格生态";
+"habitat.policy.free" = "自由生态";
+"habitat.policy.fantasy" = "幻想海洋馆";
+"habitat.policyHint" = "严格：保留区域和温度限制。自由：内置生物在适宜水温下可以跨区域混养。幻想：进一步放宽内置生物的添加温度限制。水面呼吸、签名资源限制、容量及生命模拟仍然有效。切换不会移除现有生物。";
+"habitat.recommended" = "模型推荐生境";
+"population.error.unknown" = "当前生境不可用，或固件未提供详细诊断。";
+"population.error.species_unavailable" = "物种资源不可用。";
+"population.error.region_mismatch" = "该物种不属于当前区域目录。";
+"population.error.surface_required" = "该生物需要可呼吸的水面。";
+"population.error.custom_habitat" = "自定义资源的生境要求未满足（区域、水温、盐度或深度）。";
+"population.error.temperature_low" = "当前水温过低。";
+"population.error.temperature_high" = "当前水温过高。";
+"population.error.catalog_unavailable" = "区域目录不可用。";
+"population.error.initialize_world_first" = "请先初始化海洋世界。";
+"population.error.capacity_full" = "生物剩余容量不足。";
