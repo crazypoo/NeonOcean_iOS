@@ -75,6 +75,198 @@ enum NOLifePresentation {
 }
 
 
+
+/// Bundled, offline snapshot of the Raspberry gameplay graph (not a scientific food web).
+/// Source blob: 5e18b4a49e0321e7da23e3ed422bf24154ced0f6; schema 1, revision 1.
+/// Do not treat potential edges as observed encounters or apply them to custom pack species.
+@MainActor
+enum NOLifeRelationships {
+    private static let diet: [String:[String]] = [
+        "adelie_penguin": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "american_lobster": ["shrimp", "giant_tiger_prawn", "northern_shrimp", "sea_snail", "queen_conch", "giant_clam", "atlantic_sea_scallop"],
+        "antarctic_krill": ["phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates"],
+        "antarctic_silverfish": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "antarctic_squid": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "krill", "antarctic_krill", "crystal_krill"],
+        "antarctic_toothfish": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "arctic_char": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "arctic_cod": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "arctic_copepod": ["phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates"],
+        "atlantic_bluefin_tuna": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "atlantic_cod": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "atlantic_goliath_grouper": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "atlantic_herring": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "atlantic_mackerel": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "atlantic_sea_scallop": ["zooplankton", "arctic_copepod", "phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates"],
+        "bearded_seal": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "beluga": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid"],
+        "black_rockfish": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "blue_whale": ["krill", "antarctic_krill", "crystal_krill"],
+        "bowhead_whale": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "california_sea_lion": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "california_sheephead": ["crab", "hermit_crab", "japanese_spider_crab", "american_lobster", "caribbean_spiny_lobster", "sea_snail", "queen_conch", "giant_clam", "atlantic_sea_scallop", "sea_urchin", "shrimp", "giant_tiger_prawn", "northern_shrimp"],
+        "capelin": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "caribbean_spiny_lobster": ["shrimp", "giant_tiger_prawn", "northern_shrimp", "sea_snail", "queen_conch", "giant_clam", "atlantic_sea_scallop"],
+        "chinstrap_penguin": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "chum_salmon": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "clownfish": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "cold_water_coral": ["zooplankton", "arctic_copepod", "phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates"],
+        "common_octopus": ["shrimp", "giant_tiger_prawn", "northern_shrimp", "crab", "hermit_crab", "japanese_spider_crab", "american_lobster", "caribbean_spiny_lobster", "sea_snail", "queen_conch", "giant_clam", "atlantic_sea_scallop", "neon_fish"],
+        "coral": ["zooplankton", "arctic_copepod", "phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates"],
+        "crab": ["shrimp", "giant_tiger_prawn", "northern_shrimp", "sea_snail", "queen_conch", "giant_clam", "atlantic_sea_scallop"],
+        "crabeater_seal": ["krill", "antarctic_krill", "crystal_krill"],
+        "crown_of_thorns": ["coral", "cold_water_coral"],
+        "crystal_krill": ["phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates"],
+        "deep_sea_anglerfish": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "deep_sea_brittle_star": [],
+        "dolphin": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid"],
+        "dugong": ["seagrass"],
+        "emperor_penguin": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "european_hake": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "garibaldi": ["zooplankton", "arctic_copepod", "seaweed", "kelp"],
+        "gentoo_penguin": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "giant_clam": ["zooplankton", "arctic_copepod", "phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates"],
+        "giant_pacific_octopus": ["shrimp", "giant_tiger_prawn", "northern_shrimp", "crab", "hermit_crab", "japanese_spider_crab", "american_lobster", "caribbean_spiny_lobster", "sea_snail", "queen_conch", "giant_clam", "atlantic_sea_scallop", "neon_fish"],
+        "giant_squid": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "krill", "antarctic_krill", "crystal_krill"],
+        "giant_tiger_prawn": ["phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates", "zooplankton", "arctic_copepod"],
+        "giant_trevally": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "gray_seal": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "green_sea_turtle": ["seagrass", "seaweed", "kelp"],
+        "greenland_shark": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid", "seal", "hawaiian_monk_seal", "ringed_seal", "leopard_seal", "crabeater_seal", "california_sea_lion", "gray_seal", "bearded_seal", "harp_seal", "hooded_seal", "weddell_seal", "southern_elephant_seal", "walrus"],
+        "haddock": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "harbor_porpoise": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid"],
+        "harp_seal": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "hawaiian_monk_seal": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "hawksbill_turtle": ["sea_anemone", "jellyfish", "moon_jelly"],
+        "hermit_crab": ["seaweed", "kelp", "phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates"],
+        "hooded_seal": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "humpback_whale": ["krill", "antarctic_krill", "crystal_krill", "neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin"],
+        "humphead_wrasse": ["crab", "hermit_crab", "japanese_spider_crab", "american_lobster", "caribbean_spiny_lobster", "sea_snail", "queen_conch", "giant_clam", "atlantic_sea_scallop", "sea_urchin", "shrimp", "giant_tiger_prawn", "northern_shrimp"],
+        "ice_algae": [],
+        "indian_mackerel": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "indian_ocean_bottlenose": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid"],
+        "indian_ocean_humpback_dolphin": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid"],
+        "japanese_spider_crab": ["shrimp", "giant_tiger_prawn", "northern_shrimp", "sea_snail", "queen_conch", "giant_clam", "atlantic_sea_scallop"],
+        "jellyfish": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "kelp": [],
+        "krill": ["phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates"],
+        "leopard_seal": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill", "emperor_penguin", "adelie_penguin", "chinstrap_penguin", "gentoo_penguin", "crabeater_seal", "weddell_seal", "ringed_seal"],
+        "longnose_butterflyfish": ["zooplankton", "arctic_copepod", "seaweed", "kelp"],
+        "mackerel_icefish": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "marine_diatoms": [],
+        "marine_dinoflagellates": [],
+        "moon_jelly": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "moorish_idol": ["zooplankton", "arctic_copepod", "seaweed", "kelp"],
+        "narwhal": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid"],
+        "neon_fish": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "north_atlantic_right_whale": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "northern_shrimp": ["phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates", "zooplankton", "arctic_copepod"],
+        "oceanic_manta": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "octopus": ["shrimp", "giant_tiger_prawn", "northern_shrimp", "crab", "hermit_crab", "japanese_spider_crab", "american_lobster", "caribbean_spiny_lobster", "sea_snail", "queen_conch", "giant_clam", "atlantic_sea_scallop", "neon_fish"],
+        "orca": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid", "seal", "hawaiian_monk_seal", "ringed_seal", "leopard_seal", "crabeater_seal", "california_sea_lion", "gray_seal", "bearded_seal", "harp_seal", "hooded_seal", "weddell_seal", "southern_elephant_seal", "walrus", "emperor_penguin", "adelie_penguin", "chinstrap_penguin", "gentoo_penguin", "blue_whale", "humpback_whale", "sperm_whale", "pilot_whale", "dolphin", "beluga", "bowhead_whale", "north_atlantic_right_whale", "narwhal", "harbor_porpoise", "pacific_white_sided_dolphin", "indian_ocean_humpback_dolphin", "indian_ocean_bottlenose", "shark", "greenland_shark", "tiger_shark", "sea_turtle", "green_sea_turtle", "hawksbill_turtle", "sea_otter"],
+        "pacific_bluefin_tuna": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "pacific_halibut": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "pacific_sardine": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "pacific_white_sided_dolphin": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid"],
+        "phytoplankton": [],
+        "pilot_whale": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid"],
+        "powder_blue_tang": ["seaweed", "kelp", "phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates"],
+        "queen_angelfish": ["zooplankton", "arctic_copepod", "seaweed", "kelp"],
+        "queen_conch": ["seaweed", "kelp", "phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates"],
+        "reef_manta_ray": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "regal_angelfish": ["zooplankton", "arctic_copepod", "seaweed", "kelp"],
+        "ringed_seal": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "sea_anemone": ["shrimp", "giant_tiger_prawn", "northern_shrimp", "zooplankton", "arctic_copepod"],
+        "sea_cucumber": [],
+        "sea_otter": ["sea_snail", "queen_conch", "giant_clam", "atlantic_sea_scallop", "crab", "hermit_crab", "japanese_spider_crab", "american_lobster", "caribbean_spiny_lobster", "sea_urchin", "starfish"],
+        "sea_snail": ["seaweed", "kelp", "phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates"],
+        "sea_turtle": ["jellyfish", "moon_jelly", "seaweed", "kelp", "seagrass"],
+        "sea_urchin": ["seaweed", "kelp", "phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates"],
+        "seagrass": [],
+        "seahorse": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "seal": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "seaweed": [],
+        "seychelles_anemonefish": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "shark": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid", "seal", "hawaiian_monk_seal", "ringed_seal", "leopard_seal", "crabeater_seal", "california_sea_lion", "gray_seal", "bearded_seal", "harp_seal", "hooded_seal", "weddell_seal", "southern_elephant_seal", "walrus", "green_sea_turtle", "sea_turtle", "hawksbill_turtle"],
+        "shorthorn_sculpin": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "shrimp": ["phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates", "zooplankton", "arctic_copepod"],
+        "southern_elephant_seal": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "sperm_whale": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid"],
+        "squid": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "shrimp", "giant_tiger_prawn", "northern_shrimp", "krill", "antarctic_krill", "crystal_krill"],
+        "starfish": ["sea_snail", "queen_conch", "giant_clam", "atlantic_sea_scallop"],
+        "stoplight_parrotfish": ["seaweed", "kelp", "phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates"],
+        "tiger_shark": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid", "seal", "hawaiian_monk_seal", "ringed_seal", "leopard_seal", "crabeater_seal", "california_sea_lion", "gray_seal", "bearded_seal", "harp_seal", "hooded_seal", "weddell_seal", "southern_elephant_seal", "walrus", "green_sea_turtle", "sea_turtle", "hawksbill_turtle"],
+        "tube_worm": [],
+        "walrus": ["sea_snail", "queen_conch", "giant_clam", "atlantic_sea_scallop", "crab", "hermit_crab", "japanese_spider_crab", "american_lobster", "caribbean_spiny_lobster", "sea_urchin", "starfish"],
+        "weddell_seal": ["neon_fish", "clownfish", "seychelles_anemonefish", "seahorse", "pacific_sardine", "atlantic_herring", "atlantic_mackerel", "indian_mackerel", "arctic_cod", "antarctic_silverfish", "capelin", "atlantic_cod", "pacific_bluefin_tuna", "atlantic_bluefin_tuna", "atlantic_goliath_grouper", "pacific_halibut", "chum_salmon", "black_rockfish", "haddock", "european_hake", "garibaldi", "california_sheephead", "queen_angelfish", "stoplight_parrotfish", "powder_blue_tang", "regal_angelfish", "moorish_idol", "humphead_wrasse", "giant_trevally", "longnose_butterflyfish", "shorthorn_sculpin", "arctic_char", "antarctic_toothfish", "mackerel_icefish", "wolf_eel", "squid", "giant_squid", "antarctic_squid", "krill", "antarctic_krill", "crystal_krill"],
+        "west_indian_ocean_coelacanth": ["squid", "giant_squid", "shrimp", "neon_fish", "deep_sea_anglerfish"],
+        "whale_shark": ["zooplankton", "arctic_copepod", "krill", "antarctic_krill", "crystal_krill"],
+        "wolf_eel": ["crab", "hermit_crab", "japanese_spider_crab", "american_lobster", "caribbean_spiny_lobster", "sea_snail", "queen_conch", "giant_clam", "atlantic_sea_scallop", "sea_urchin", "shrimp", "giant_tiger_prawn", "northern_shrimp"],
+        "zooplankton": ["phytoplankton", "ice_algae", "marine_diatoms", "marine_dinoflagellates"]
+    ]
+    private static let mutualism: [(String,String)] = [("clownfish", "sea_anemone"), ("seychelles_anemonefish", "sea_anemone")]
+    private static let cleaning: [(String,String)] = [("shrimp", "neon_fish"), ("shrimp", "clownfish"), ("shrimp", "seychelles_anemonefish")]
+    private static let competition: [(String,String)] = [("sea_urchin", "sea_snail"), ("sea_urchin", "queen_conch"), ("atlantic_cod", "haddock"), ("atlantic_herring", "atlantic_mackerel"), ("powder_blue_tang", "regal_angelfish")]
+    private static let defense: [String:[String]] = [
+        "humpback_whale": ["orca"],
+        "sperm_whale": ["orca"],
+        "pilot_whale": ["orca"]
+    ]
+    private static let predators: [String:[String]] = {
+        var reverse: [String:[String]] = [:]
+        for (consumer, prey) in diet {
+            for id in prey { reverse[id,default:[]].append(consumer) }
+        }
+        return reverse
+    }()
+    static func scienceCard(species: String) -> UIView? {
+        guard let catalog = NOEducationLibrary.catalog,
+              let entry = catalog.entries[species], entry.kind == .species,
+              let fact = entry.facts?["diet"], let refs = entry.factSources?["diet"], !refs.isEmpty else { return nil }
+        let names = refs.compactMap { catalog.sources[$0] }.map { $0.organization + " · " + $0.title }
+        guard names.count == refs.count else { return nil }
+        return NOComponents.card([
+            NOComponents.label(NOL10n.text("education.separate"),style:.headline),
+            NOComponents.label(NOL10n.text("education.field.diet"),style:.headline),
+            NOComponents.label(NOEducationLibrary.text(fact)),
+            NOComponents.label(NOL10n.text("education.factSources") + ": " + names.joined(separator:"; "),secondary:true)
+        ])
+    }
+    static func simulationCard(species: String) -> UIView? {
+        guard let prey = diet[species] else { return nil }
+        let lang = Bundle.main.preferredLocalizations.first ?? Locale.preferredLanguages.first ?? "en"
+        func t(_ en: String,_ zh: String,_ tw: String) -> String {
+            NOEducationCatalog.localized(["en":en,"zh-Hans":zh,"zh-Hant":tw],language:lang)
+        }
+        func others(_ pairs: [(String,String)]) -> [String] {
+            pairs.compactMap { a,b in a == species ? b : (b == species ? a : nil) }
+        }
+        func names(_ ids: [String]) -> String {
+            let values = Set(ids).map { NOLifePresentation.species($0) }.sorted()
+            return values.isEmpty ? "—" : values.joined(separator:", ")
+        }
+        let groups: [(String,[String])] = [
+            (t("Potential food","可能的食物","可能的食物"),prey),
+            (t("Potential predators","可能的捕食者","可能的捕食者"),predators[species] ?? []),
+            (t("Mutualism","互利共生","互利共生"),others(mutualism)),
+            (t("Cleaning","清洁关系","清潔關係"),others(cleaning)),
+            (t("Competition","竞争关系","競爭關係"),others(competition)),
+            (t("Defense against","防御对象","防禦對象"),defense[species] ?? [])
+        ]
+        var views: [UIView] = [
+            NOComponents.label(t("Aquarium model relationships","海洋馆模拟生态关系","海洋館模擬生態關係"),style:.headline),
+            NOComponents.label(t("Bundled gameplay possibilities, not live events or verified wild-animal relationships.","内置游戏模型中的可能关系，并非实时事件或已证实的野外生态关系。","內建遊戲模型中的可能關係，並非即時事件或已證實的野外生態關係。"),secondary:true)
+        ]
+        for (label, ids) in groups where !ids.isEmpty {
+            views.append(NOComponents.label(label,style:.headline))
+            views.append(NOComponents.label(names(ids)))
+        }
+        if views.count == 2 {
+            views.append(NOComponents.label(t("No listed relationships in this model.","当前模型没有列出相关关系。","目前模型沒有列出相關關係。"),secondary:true))
+        }
+        return NOComponents.card(views)
+    }
+}
+
 /// Local encyclopedia; no device connection, remote request or game values required.
 @MainActor
 enum NOEducationLibrary {
