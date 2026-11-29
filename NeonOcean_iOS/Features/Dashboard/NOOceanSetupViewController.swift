@@ -46,6 +46,7 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
     private lazy var previewButton=NOComponents.button(NOL10n.text("setup.preview"),symbol:"list.bullet") { [weak self] in self?.requestPreview() }
     private lazy var confirmButton=NOComponents.button(NOL10n.text("setup.confirm"),symbol:"checkmark.circle") { [weak self] in self?.confirm() }
     private lazy var refreshButton=NOComponents.button(NOL10n.text("device.refresh"),symbol:"arrow.clockwise") { [weak self] in self?.refresh() }
+    private lazy var reconnectButton=NOComponents.button(NOL10n.text("ble.reconnect"),symbol:"antenna.radiowaves.left.and.right") { [weak self] in self?.deviceSession.reconnect() }
     private lazy var doneButton=NOComponents.button(NOL10n.text("common.close")) { [weak self] in self?.navigationController?.popViewController(animated:true) }
     private var form: UIView?
 
@@ -54,7 +55,7 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
         titleSet(NOL10n.text(additionalWorld ? "worlds.create":"setup.title"))
         heading(NOL10n.text(additionalWorld ? "worlds.create":"setup.title"),detail:NOL10n.text(additionalWorld ? "worlds.createHint":"setup.intro"))
         addDeviceStatus()
-        add(NOComponents.card([stateLabel,feedback,refreshButton]))
+        add(NOComponents.card([stateLabel,feedback,refreshButton,reconnectButton]))
         locationManager.delegate=self
         locationManager.desiredAccuracy=kCLLocationAccuracyKilometer
         locationLabel.text=NOL10n.text("setup.locationHint")
@@ -166,6 +167,8 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
         biomeButton.isEnabled=editing && !regions.isEmpty
         scale.isEnabled=editing;mode.isEnabled=editing;consent.isEnabled=editing
         refreshButton.isEnabled=canRun
+        reconnectButton.isHidden=s.phase == .ready
+        reconnectButton.isEnabled=s.canStart
         previewButton.isEnabled=editing && draft != nil
         confirmButton.isEnabled=editing && preview?.ready==true && preview?.config==draft
         oceanButton.setTitle(ocean.map{localized($0.names)} ?? NOL10n.text("setup.chooseOcean"),for:.normal)
@@ -250,7 +253,7 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
     }
     private func additionalStatus(_ list:NOWorlds.Listing)->B.Status {
         let request=pending?.request
-        let completed=request != nil && list.last?.command.requestId==request && list.last?.state=="completed"
+        let completed=request != nil && (list.last?.command.requestId==request && list.last?.state=="completed" || list.worlds.contains { $0.id==request?.uuidString.lowercased() && ["active","paused"].contains($0.state) && !list.busy })
         let failed=request != nil && list.last?.command.requestId==request && list.last?.state=="failed"
         let state=completed ? "running":failed ? "error":list.busy ? "generating":list.worlds.count>=list.limit ? "error":"paired"
         let config=pending?.config
@@ -270,6 +273,7 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
             startPolling()
         } else if value.state=="error" {
             feedback.text=NOL10n.text(additionalWorld ? "worlds.failed":"setup.deviceError")
+            if additionalWorld { clearPending() }
             pollTask?.cancel();pollTask=nil
         } else {
             pollTask?.cancel();pollTask=nil
