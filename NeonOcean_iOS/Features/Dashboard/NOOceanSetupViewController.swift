@@ -25,7 +25,6 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
     private var recommendations: [String]=[]
     private var pending: B.Pending?
     private var attemptedStatus=false
-    private var attemptedCatalog=false
 
     private let stateLabel=NOComponents.label("",style:.headline)
     private let feedback=NOComponents.label("",secondary:true)
@@ -130,7 +129,7 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
         if next != generation || id != deviceID {
             operation=nil;running=false;generation=next;deviceID=id
             status=nil;catalog=nil;regions=[];ocean=nil;biome=nil;preview=nil
-            attemptedStatus=false;attemptedCatalog=false
+            attemptedStatus=false
             pollTask?.cancel();pollTask=nil
             locating=false;locationTimer?.cancel();locationTimer=nil;locationManager.stopUpdatingLocation()
             recommendations=[];locationLabel.text=NOL10n.text("setup.locationHint")
@@ -149,7 +148,11 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
     private func updateControls() {
         let s=deviceSession.snapshot
         stateLabel.text = !s.bootstrapSupported ? NOL10n.text("setup.unavailable") : NOL10n.text("setup.state."+(status?.state ?? "checking"))
-        let editing=status?.state=="paired" && canRun
+        if let config=status?.config,["generating","running"].contains(status?.state ?? "") {
+            let name=catalog?.oceans.first(where:{$0.id==config.oceanId}).map{localized($0.names)} ?? config.oceanId
+            stateLabel.text=(stateLabel.text ?? "")+"\n"+name+" · "+NOL10n.text("setup.mode."+config.mode)+" · "+String(config.timeScale)+"×"
+        }
+        let editing=status?.state=="paired" && status?.ownerBound==true && canRun
         form?.isHidden=status?.state != "paired"
         locationButton.isEnabled=editing && !locating
         oceanButton.isEnabled=editing && catalog != nil
@@ -166,7 +169,7 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
             return UIAction(title:title,state:ocean?.id==value.id ? .on:.off) { [weak self] _ in self?.selectOcean(value) }
         })
         biomeButton.menu=UIMenu(children:regions.map { value in
-            UIAction(title:localized(value.names),subtitle:"\(value.seedCapacity)",state:biome?.id==value.id ? .on:.off) { [weak self] _ in
+            UIAction(title:localized(value.names)+" · "+String(value.seedCapacity),state:biome?.id==value.id ? .on:.off) { [weak self] _ in
                 guard let self,self.canRun,self.status?.state=="paired" else { return }
                 self.biome=value;self.invalidatePreview()
             }
@@ -217,7 +220,6 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
             guard self.current(g,session) else { return }
             self.applyStatus(value)
             if value.state=="paired",self.catalog==nil {
-                self.attemptedCatalog=true
                 let data=try await session.queryLife(.oceanCatalog,generation:g)
                 let catalog=try NODeviceDecoder.decode(B.Catalog.self,from:data)
                 try catalog.validate()
@@ -309,7 +311,9 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
         present(alert,animated:true)
     }
     private func submit(_ p:B.Preview) {
-        let record=pending?.config==p.config ? pending! : B.Pending(request:UUID(),config:p.config)
+        let record: B.Pending
+        if let pending,pending.config==p.config { record=pending }
+        else { record=B.Pending(request:UUID(),config:p.config) }
         guard savePending(record) else { feedback.text=NOL10n.text("setup.queryError");return }
         // Clear the actionable preview before sending. A failure must be reconciled
         // by an explicit status read, not by automatically retrying on BLE.

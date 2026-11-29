@@ -1,7 +1,7 @@
 import XCTest
 @testable import NeonOcean_iOS
 
-final class NOOceanBootstrapTests:XCTestCase {
+nonisolated final class NOOceanBootstrapTests:XCTestCase {
     func testConfigurationAndWire() throws {
         let c=NOOceanBootstrap.Config(oceanId:"pacific",biomeId:"pacific_reef",timeScale:30)
         let id=UUID()

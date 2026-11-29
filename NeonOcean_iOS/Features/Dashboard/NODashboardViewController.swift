@@ -18,6 +18,7 @@ final class NODashboardViewController: NODeviceAwareViewController {
     private var renderedReady: Bool?
     private var built = false
     private var promptedGeneration: UUID?
+    private var dashboardVisible=false
     private lazy var setupButton = NOComponents.button(NOL10n.text("setup.title"),symbol:"globe") { [weak self] in self?.openOceanSetup() }
 
 //    deinit { freshnessTask?.cancel() }
@@ -64,16 +65,22 @@ final class NODashboardViewController: NODeviceAwareViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        dashboardVisible=true
         offerSetup(deviceSession.snapshot)
     }
     private func offerSetup(_ snapshot: NODeviceSnapshot) {
-        guard snapshot.bootstrapSupported,snapshot.dashboard.status?.available == false,snapshot.canQueryScene,snapshot.canQueryLife,let generation=snapshot.connectionGeneration,promptedGeneration != generation,viewIfLoaded?.window != nil,navigationController?.topViewController === self,presentedViewController == nil,tabBarController?.presentedViewController == nil,navigationController?.transitionCoordinator == nil else { return }
+        guard dashboardVisible,snapshot.bootstrapSupported,snapshot.dashboard.status?.available == false,snapshot.canQueryScene,snapshot.canQueryLife,let generation=snapshot.connectionGeneration,promptedGeneration != generation,viewIfLoaded?.window != nil,navigationController?.topViewController === self,presentedViewController == nil,tabBarController?.presentedViewController == nil,navigationController?.transitionCoordinator == nil else { return }
         promptedGeneration=generation
         openOceanSetup()
     }
     private func openOceanSetup() {
         guard deviceSession.snapshot.bootstrapSupported,navigationController?.topViewController === self else { return }
         navigationController?.pushViewController(NOOceanSetupViewController(deviceSession:deviceSession),animated:true)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        dashboardVisible=false
+        super.viewWillDisappear(animated)
     }
 
     override func viewDidDisappear(_ animated: Bool) {
