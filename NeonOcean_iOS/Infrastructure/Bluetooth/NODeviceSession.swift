@@ -665,23 +665,45 @@ final class NODeviceSession {
 
     /// Scene shares the existing reservation with life, feeding and authorization.
     private var populationIntentKey:String? {
-        snapshot.details?.stableID.map { "neonocean.population.pending.v1."+($0.uuidString.lowercased()) }
+        guard let id=snapshot.details?.stableID else { return nil }
+        return "neonocean.population.pending.v1."+id.uuidString.lowercased()
     }
-    var populationIntentFault:Bool {
-        guard let key=populationIntentKey,UserDefaults.standard.object(forKey:key) != nil else { return false }
-        return pendingPopulationRequest == nil
+    private func populationIntentURL() throws -> URL {
+        guard let key=populationIntentKey else { throw NOSceneFailure.unsupported }
+        let folder=try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true).appendingPathComponent("PopulationIntents",isDirectory:true)
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        return folder.appendingPathComponent(key+".json")
     }
+    private var hasPopulationIntent:Bool {
+        guard let key=populationIntentKey else { return false }
+        // A storage access failure blocks new writes; never guess the intent is absent.
+        guard let url=try? populationIntentURL() else { return true }
+        return FileManager.default.fileExists(atPath:url.path) || UserDefaults.standard.object(forKey:key) != nil
+    }
+    var populationIntentFault:Bool { hasPopulationIntent && pendingPopulationRequest == nil }
     var pendingPopulationRequest:NOPopulationPending? {
-        guard let key=populationIntentKey,let bytes=UserDefaults.standard.data(forKey:key),
+        guard let key=populationIntentKey,let url=try? populationIntentURL() else { return nil }
+        let bytes:Data?
+        if FileManager.default.fileExists(atPath:url.path) {
+            bytes=try? Data(contentsOf:url)
+        } else {
+            bytes=UserDefaults.standard.data(forKey:key)
+        }
+        guard let bytes,bytes.count<=4096,
               let value=try? JSONDecoder().decode(NOPopulationPending.self,from:bytes),
               value.valid,value.device==snapshot.details?.stableID,
               value.ownerSlot==snapshot.details?.authorization?.slot,
               snapshot.details?.authorization?.role == .owner else { return nil }
         return value
     }
+    private func removePopulationIntent() throws {
+        let url=try populationIntentURL()
+        if FileManager.default.fileExists(atPath:url.path) { try FileManager.default.removeItem(at:url) }
+        if let key=populationIntentKey { UserDefaults.standard.removeObject(forKey:key) }
+    }
     func dismissPopulationIntent() {
-        guard snapshot.details?.authorization?.role == .owner,let key=populationIntentKey else { return }
-        UserDefaults.standard.removeObject(forKey:key)
+        guard snapshot.details?.authorization?.role == .owner else { return }
+        try? removePopulationIntent()
         publish()
     }
     private func reservePopulationIntent(_ command:NOPopulationCommand) throws -> NOPopulationPending? {
@@ -691,17 +713,19 @@ final class NODeviceSession {
             return nil
         }
         guard let device=snapshot.details?.stableID,let auth=snapshot.details?.authorization,auth.role == .owner,
-              let request=command.requestID,let key=populationIntentKey,UserDefaults.standard.object(forKey:key)==nil else { throw NOSceneFailure.uncertain }
+              let request=command.requestID,!hasPopulationIntent else { throw NOSceneFailure.uncertain }
         let value=NOPopulationPending(device:device,ownerSlot:auth.slot,request:request,world:world)
         guard value.valid else { throw NOSceneFailure.invalid }
         let data=try JSONEncoder().encode(value)
-        UserDefaults.standard.set(data,forKey:key)
-        guard UserDefaults.standard.data(forKey:key)==data else { throw NOSceneFailure.uncertain }
+        let url=try populationIntentURL()
+        // Atomic replacement is complete before the first transport write.
+        try data.write(to:url,options:.atomic)
+        guard try Data(contentsOf:url)==data else { throw NOSceneFailure.uncertain }
         return value
     }
     private func clearPopulationIntent(_ intent:NOPopulationPending) {
-        guard pendingPopulationRequest==intent,let key=populationIntentKey else { return }
-        UserDefaults.standard.removeObject(forKey:key)
+        guard pendingPopulationRequest==intent else { return }
+        try? removePopulationIntent()
     }
 
     func queryScene(_ command: NOSceneCommand, generation: UUID, world:NOPopulationWorld?=nil) async throws -> NOTransactionReceipt {
