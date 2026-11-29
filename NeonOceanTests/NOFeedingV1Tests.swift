@@ -3,6 +3,14 @@ import XCTest
 @testable import NeonOcean_iOS
 
 nonisolated final class NOFeedingV1Tests: XCTestCase {
+    func testWorldScopedBegin() throws {
+        let legacy=try NOFeedingV1.begin(session:1,food:.flake)
+        let scoped=try NOFeedingV1.begin(session:1,food:.flake,worldEpoch:19)
+        XCTAssertEqual(legacy.count,7)
+        XCTAssertEqual(Array(scoped),Array(legacy)+[19,0,0,0])
+        XCTAssertThrowsError(try NOFeedingV1.begin(session:1,food:.flake,worldEpoch:-1))
+    }
+
     private let id: UInt32 = 0x12345678
     func testGoldenBeginStreamEnd() throws {
         XCTAssertEqual(try NOFeedingV1.begin(session: id, food: .flake), Data([1,1,0x78,0x56,0x34,0x12,0]))
