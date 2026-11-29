@@ -15,6 +15,20 @@ nonisolated struct NODeviceInfo: Decodable, Equatable, Sendable {
     }
 }
 
+nonisolated struct NORendererRecovery: Decodable, Equatable, Sendable {
+    let source: Int64
+    let replaced: Int64
+    let promoted: Int64
+    enum CodingKeys: String, CodingKey {
+        case source = "from", replaced = "head", promoted
+    }
+    func validate(snapshot: Int64) throws {
+        guard source > 0, source < replaced, replaced < promoted, promoted <= snapshot else {
+            throw NOTransactionV1.Failure.invalidModel
+        }
+    }
+}
+
 nonisolated struct NODeviceStatus: Decodable, Equatable, Sendable {
     let available: Bool
     let snapshotId: Int64?
@@ -38,6 +52,7 @@ nonisolated struct NODeviceStatus: Decodable, Equatable, Sendable {
     let relations: Int?
     var balance: NOEcologicalBalance? = nil
     var regionalEnvironment: NORegionalEnvironment? = nil
+    var rendererRecovery: NORendererRecovery? = nil
 
     func validate() throws {
         guard available else { return }
@@ -50,6 +65,7 @@ nonisolated struct NODeviceStatus: Decodable, Equatable, Sendable {
               let timeScale, timeScale.isFinite, timeScale >= 0,
               let oxygen, (0...100).contains(oxygen), let quality, (0...100).contains(quality),
               let nutrients, (0...100).contains(nutrients) else { throw NOTransactionV1.Failure.invalidModel }
+        try rendererRecovery?.validate(snapshot:snapshotId)
         try balance?.validate()
         try regionalEnvironment?.validate()
         if let column=regionalEnvironment?.waterColumn,!column.isEmpty,abs(column.map(\.nutrients).reduce(0,+)-nutrients)>0.0001 { throw NOTransactionV1.Failure.invalidModel }
