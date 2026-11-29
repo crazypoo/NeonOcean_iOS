@@ -153,15 +153,15 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
               !record.installAttempted,!record.terminal,entry.archive == record.archive,deviceSession.snapshot.details?.authorization?.role == .owner else { return }
         let id = UUID(),session = deviceSession
         token = id; message.text = NOL10n.text("state.loading")
-        task = Task { [weak self] in
+        task = Task { @MainActor [weak self] in
             var installed = false
             do {
-                func check() throws {
+                @MainActor func check() throws {
                     try Task.checkCancellation()
                     guard session.snapshot.connectionGeneration == generation,session.snapshot.active,
                           session.snapshot.details?.authorization?.role == .owner else { throw NOOTAError.uncertain }
                 }
-                func transfer(_ action: NOResourceAction,phase: NOResourceV1.Phase) async throws -> NOResourceV1.Ack {
+                @MainActor func transfer(_ action: NOResourceAction,phase: NOResourceV1.Phase) async throws -> NOResourceV1.Ack {
                     try check()
                     guard case .transfer(let ack) = try await session.queryResource(action,generation:generation),
                           ack.status == .ok,ack.phase == phase,ack.offset == record.archive.count else { throw NOOTAError.uncertain }
