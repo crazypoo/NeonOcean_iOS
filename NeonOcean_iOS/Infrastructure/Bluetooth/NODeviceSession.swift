@@ -397,6 +397,7 @@ final class NODeviceSession {
                                      combatSupported: capabilities.contains(.ecology) && characteristics.contains { $0.service == NOCombatV1.service.uppercased() && $0.characteristic == NOCombatV1.characteristic.uppercased() && $0.properties & 0x0A == 0x0A },
                                      modeSupported: capabilities.contains(.ecology) && characteristics.contains { $0.service == NOLifeModeV1.service.uppercased() && $0.characteristic == NOLifeModeV1.characteristic.uppercased() && $0.properties & 0x0A == 0x0A },
                                      balanceSupported: capabilities.contains(.ecology) && characteristics.contains { $0.service == NOBalancePolicyV1.service.uppercased() && $0.characteristic == NOBalancePolicyV1.characteristic.uppercased() && $0.properties & 0x0A == 0x0A },
+                                     lifetimeSupported: capabilities.contains(.ecology) && characteristics.contains { $0.service == NOLifetimeV1.service.uppercased() && $0.characteristic == NOLifetimeV1.characteristic.uppercased() && $0.properties & 0x0A == 0x0A },
                                      familySupported: binding && characteristics.contains { $0.service == NOBindingV1.service.uppercased() && $0.characteristic == NOBindingV1.family.uppercased() && $0.properties & 0x02 != 0 })
             if snapshot.details?.familySupported == true {
                 snapshot.family = try NOBindingV1.decodeFamily(await bindingRead(connection,NOBindingV1.family))
@@ -1077,6 +1078,86 @@ final class NODeviceSession {
             }
         } while ContinuousClock().now < deadline
         guard let lastPersisted else { throw NOBalancePolicyV1.Failure.uncertain }
+        return .persisted(lastPersisted)
+    }
+
+    // MARK: - Biological lifetime scale
+    func queryLifetime(generation: UUID, draft: NOLifetimeV1.Settings? = nil,
+                       baseline: NOLifetimeV1.Status? = nil) async throws -> NOLifetimeV1.Result {
+        guard (snapshot.ecologyAuthorized && snapshot.details?.lifetimeSupported == true) else { throw NOLifetimeV1.Failure.unsupported }
+        guard snapshot.canQueryLifetime, linkID == generation, let connection = link,
+              lifeID == nil,feedingRun == nil,dashboardTask == nil,authorizationTask == nil else {
+            throw NOLifetimeV1.Failure.busy
+        }
+        let token = UUID()
+        lifeID = token; snapshot.lifeBusy = true; publish()
+        defer { if lifeID == token { lifeID = nil; snapshot.lifeBusy = false; publish() } }
+
+        @MainActor func check() throws {
+            try Task.checkCancellation()
+            guard snapshot.active,(snapshot.ecologyAuthorized && snapshot.details?.lifetimeSupported == true),linkID == generation,lifeID == token else {
+                throw NOLifetimeV1.Failure.disconnected
+            }
+        }
+        @MainActor func read() async throws -> NOLifetimeV1.Status {
+            try check()
+            if let lane = transactionLane,lane.canUseLANSettings {
+                do {
+                    let bytes = try await lane.settings(kind:"lifetime")
+                    try check()
+                    return try NOLifetimeV1.decode(bytes)
+                } catch { try check() } // read-only fallback is safe
+            }
+            guard !snapshot.lanOnly else { throw NOLifetimeV1.Failure.disconnected }
+            let bytes = try await connection.read(service:.init(rawValue:NOLifetimeV1.service),
+                characteristic:.init(rawValue:NOLifetimeV1.characteristic),timeout:5)
+            try check()
+            return try NOLifetimeV1.decode(bytes)
+        }
+
+        let before = try await read()
+        guard let draft else { return .read(before) }
+        guard let baseline else { throw NOLifetimeV1.Failure.invalidFrame }
+        guard before.revision == baseline.revision,before.requested == baseline.requested else { return .conflict(before) }
+        guard draft != before.requested else { return .read(before) }
+        let frame = try NOLifetimeV1.encode(draft,revision:before.revision)
+        try check()
+        var lastPersisted: NOLifetimeV1.Status?
+        // A failed write response may hide a successful persistence. Read back
+        // on this generation if possible; never send the SET twice.
+        do {
+            if let lane = transactionLane,lane.canUseLANSettings {
+                _ = try await lane.settings(kind:"lifetime",frame:frame)
+            } else {
+                guard !snapshot.lanOnly else { throw NOLifetimeV1.Failure.disconnected }
+                try await connection.write(frame,service:.init(rawValue:NOLifetimeV1.service),
+                    characteristic:.init(rawValue:NOLifetimeV1.characteristic),withResponse:true,timeout:5)
+            }
+        } catch {
+            guard let after = try? await read() else { throw NOLifetimeV1.Failure.uncertain }
+            let result = NOLifetimeV1.readBack(after,settings:draft,baseRevision:before.revision)
+            // If persisted, continue the same bounded application read-back.
+            if case .persisted(let status) = result { lastPersisted = status } else { return result }
+        }
+        let deadline = ContinuousClock().now.advanced(by:.seconds(12))
+        repeat {
+            do {
+                let after = try await read()
+                let result = NOLifetimeV1.readBack(after,settings:draft,baseRevision:before.revision)
+                if case .persisted(let status) = result { lastPersisted = status }
+                else { return result }
+                if ContinuousClock().now >= deadline { break }
+                try await Task.sleep(for:.seconds(1))
+            } catch {
+                // Only return a previously confirmed durable status while still on
+                // the same connection. Otherwise force an explicit refresh.
+                if let lastPersisted,linkID == generation,lifeID == token,snapshot.active, (snapshot.ecologyAuthorized && snapshot.details?.lifetimeSupported == true) {
+                    return .persisted(lastPersisted)
+                }
+                throw NOLifetimeV1.Failure.uncertain
+            }
+        } while ContinuousClock().now < deadline
+        guard let lastPersisted else { throw NOLifetimeV1.Failure.uncertain }
         return .persisted(lastPersisted)
     }
 

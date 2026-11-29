@@ -836,3 +836,8 @@
 "ota.draftHint" = "离线也可暂存资源，安装时需要连接已授权的海洋馆。";
 "balance.fecalMass" = "累计排泄有机物";
 "balance.excretions" = "排泄次数";
+
+"lifetime.title" = "生命周期倍率";
+"lifetime.hint" = "1× 为真实时间年龄增长，输入 1～365。游动和代谢不会加速；部分物种仍采用估算参数。";
+"lifetime.confirm" = "修改后仅影响未来年龄增长，可能使自然死亡提前。请确认倍率。";
+"lifetime.actual" = "实际倍率";

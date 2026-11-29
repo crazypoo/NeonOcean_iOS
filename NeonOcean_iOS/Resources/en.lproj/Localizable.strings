@@ -836,3 +836,8 @@
 "ota.draftHint" = "Packages can be saved offline; installation requires a connected authorized aquarium.";
 "balance.fecalMass" = "Cumulative fecal organic matter";
 "balance.excretions" = "Excretion events";
+
+"lifetime.title" = "Biological time scale";
+"lifetime.hint" = "1× means real-time aging. Enter 1–365; movement and metabolism are not accelerated. Species profiles may be approximations.";
+"lifetime.confirm" = "Changing this setting affects future aging and may bring natural death sooner. Confirm the new scale.";
+"lifetime.actual" = "Actual scale";

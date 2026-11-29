@@ -836,3 +836,8 @@
 "ota.draftHint" = "離線也可暫存資源，安裝時需要連接已授權的海洋館。";
 "balance.fecalMass" = "累計排泄有機物";
 "balance.excretions" = "排泄次數";
+
+"lifetime.title" = "生命週期倍率";
+"lifetime.hint" = "1× 為真實時間年齡增長，輸入 1～365。游動和代謝不會加速；部分物種仍採用估算參數。";
+"lifetime.confirm" = "修改後僅影響未來年齡增長，可能使自然死亡提前。請確認倍率。";
+"lifetime.actual" = "實際倍率";

@@ -50,3 +50,15 @@ extension NOEcologySettingsV1Tests {
         XCTAssertThrowsError(try NOBalancePolicyV1.encode(.init(flags:16),revision:0))
     }
 }
+
+extension NOEcologySettingsV1Tests {
+    func testLifetimeWire() throws {
+        let settings = NOLifetimeV1.Settings(scale:365)
+        XCTAssertEqual(try NOLifetimeV1.encode(settings,revision:0),Data([1,1,109,1,0,0,0,0]))
+        let status = try NOLifetimeV1.decode(Data([1,109,1,1,0,0,0,1,109,1,1]))
+        XCTAssertEqual(NOLifetimeV1.readBack(status,settings:settings,baseRevision:0),.applied(status))
+        XCTAssertThrowsError(try NOLifetimeV1.encode(.init(scale:366),revision:0))
+        XCTAssertThrowsError(try NOLifetimeV1.encode(.init(scale:0),revision:0))
+        XCTAssertThrowsError(try NOLifetimeV1.decode(Data([1,109,1,1,0,0,0,1,0,0,0])))
+    }
+}

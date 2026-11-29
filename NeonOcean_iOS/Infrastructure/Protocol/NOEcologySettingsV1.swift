@@ -140,3 +140,47 @@ nonisolated enum NOBalancePolicyV1 {
         return status.confirmedApplied ? .applied(status) : .persisted(status)
     }
 }
+
+
+nonisolated enum NOLifetimeV1 {
+    static let service = NOEcologySettingsV1.service
+    static let characteristic = NODeviceContract.uuid("8d7e0076")
+    struct Settings: Equatable, Sendable { var scale: UInt16 }
+    struct Status: Equatable, Sendable {
+        let requested: Settings
+        let revision: UInt32
+        let applied: Bool
+        let actual: UInt16?
+        let fresh: Bool
+        var confirmedApplied: Bool { applied && fresh && actual != nil && actual == requested.scale }
+    }
+    enum Failure: Error, Equatable, Sendable { case invalidFrame, exhaustedRevision, busy, unsupported, disconnected, conflict, uncertain }
+    enum Result: Equatable, Sendable {
+        case read(Status), applied(Status), persisted(Status), conflict(Status), uncertain(Status)
+        var status: Status {
+            switch self { case .read(let s),.applied(let s),.persisted(let s),.conflict(let s),.uncertain(let s): s }
+        }
+    }
+    static func encode(_ settings: Settings,revision: UInt32) throws -> Data {
+        guard (1...365).contains(settings.scale) else { throw Failure.invalidFrame }
+        guard revision < UInt32.max else { throw Failure.exhaustedRevision }
+        var bytes: [UInt8] = [1,1,UInt8(truncatingIfNeeded:settings.scale),UInt8(settings.scale >> 8)]
+        NOTransactionV1.append32(revision,to:&bytes)
+        return Data(bytes)
+    }
+    static func decode(_ raw: Data) throws -> Status {
+        let b = Array(raw)
+        guard b.count == 11,b[0] == 1,b[7]<=1,b[10]<=1 else { throw Failure.invalidFrame }
+        let scale = UInt16(NOTransactionV1.read16(b,1))
+        let actual = UInt16(NOTransactionV1.read16(b,8))
+        guard (1...365).contains(scale),actual<=365,(b[10]==1)==(actual != 0),
+              b[7]==0 || (b[10]==1 && actual==scale) else { throw Failure.invalidFrame }
+        return .init(requested:.init(scale:scale),revision:NOTransactionV1.read32(b,3),applied:b[7]==1,actual:actual==0 ? nil : actual,fresh:b[10]==1)
+    }
+    static func readBack(_ status: Status,settings: Settings,baseRevision: UInt32) -> Result {
+        guard baseRevision < UInt32.max else { return .conflict(status) }
+        if status.revision == baseRevision { return .uncertain(status) }
+        guard status.revision == baseRevision+1,status.requested == settings else { return .conflict(status) }
+        return status.confirmedApplied ? .applied(status) : .persisted(status)
+    }
+}
