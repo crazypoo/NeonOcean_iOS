@@ -12,6 +12,23 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
     private func object(_ command: NOSceneCommand) throws -> [String:Any] {
         try XCTUnwrap(JSONSerialization.jsonObject(with:command.encoded()) as? [String:Any])
     }
+    func testWorldScopedPopulationAndReceipt() throws {
+        let request=UUID()
+        let world=NOPopulationWorld(id:"legacy",epoch:3)
+        let command=NOPopulationCommand.habitatPolicy("free",revision:0,request:request,world:world)
+        let json=try object(.population(command))
+        XCTAssertEqual(json["worldId"] as? String,"legacy")
+        XCTAssertEqual(json["worldEpoch"] as? Int,3)
+        let query=NOPopulationCommand.receipt(request,world:world)
+        XCTAssertFalse(query.isMutation)
+        XCTAssertEqual(try object(.population(query))["op"] as? String,"population_receipt")
+        let raw=Data(#"{"ok":true,"revision":1,"habitatPolicy":"free","affected":[],"worldId":"legacy","worldEpoch":3}"#.utf8)
+        let reply=try JSONDecoder().decode(NOPopulationReply.self,from:raw)
+        try reply.validate(for:command)
+        try reply.validate(for:query)
+        XCTAssertThrowsError(try reply.validate(for:.receipt(request,world:.init(id:"legacy",epoch:4))))
+        XCTAssertThrowsError(try NOPopulationCommand.receipt(request,world:.init(id:"../bad",epoch:3)).encoded())
+    }
     func testHabitatPolicyAndLegacyCatalog() throws {
         let id = UUID()
         let command = NOPopulationCommand.habitatPolicy("free",revision:3,request:id)
