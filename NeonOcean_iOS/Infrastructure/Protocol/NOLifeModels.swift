@@ -35,7 +35,7 @@ nonisolated struct NOCreatureSummary: Decodable, Sendable {
     var displayName: String? = nil
     func validate() throws {
         guard NOLifeValidation.validID(uuid), [species,sex,stage].allSatisfy(NOLifeValidation.validText),
-              displayName.map({NOPlayfulResourceDraft.validName($0)}) ?? true,
+              displayName.map({NOSceneSchema.validName($0)}) ?? true,
               NOLifeValidation.time(age), NOLifeValidation.score(health), (0...4096).contains(generation) else { throw NOLifeFailure.invalid }
     }
 }

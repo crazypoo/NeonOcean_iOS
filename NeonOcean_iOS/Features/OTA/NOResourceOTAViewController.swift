@@ -462,10 +462,7 @@ nonisolated enum NOPlayfulResourceDraft {
     static let backgrounds = ["#031D35","#280C3C","#06352C","#311B24","#02070C"]
     static let species = ["neon_fish","clownfish","jellyfish","sea_turtle","dolphin","blue_whale"]
     static let patterns = ["none","stripes","spots"]
-    static func validName(_ name: String) -> Bool {
-        (1...60).contains(name.unicodeScalars.count) && name == name.trimmingCharacters(in:.whitespacesAndNewlines) &&
-        !name.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) || CharacterSet.illegalCharacters.contains($0) || ($0.properties.generalCategory == .format) }
-    }
+    static func validName(_ name: String) -> Bool { NOSceneSchema.validName(name) }
     static func creature(id: String, shape: Int, color: Int, size: Int, speed: Int, school: Bool,
                          name: String? = nil, pattern: Int = 0, accent: Int = 0, fin: Int = 0) throws -> String {
         guard NOSceneSchema.id(id), shapes.indices.contains(shape),colors.indices.contains(color),

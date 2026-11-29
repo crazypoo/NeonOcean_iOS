@@ -16,6 +16,10 @@ nonisolated enum NOSceneSchema {
     static func color(_ value: String) -> Bool {
         value.range(of:"\\A#[0-9a-fA-F]{6}\\z",options:.regularExpression) != nil
     }
+    static func validName(_ name: String) -> Bool {
+        (1...60).contains(name.unicodeScalars.count) && name == name.trimmingCharacters(in:.whitespacesAndNewlines) &&
+        !name.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) || CharacterSet.illegalCharacters.contains($0) || ($0.properties.generalCategory == .format) }
+    }
     static func name(_ value: String) -> Bool { (1...80).contains(value.unicodeScalars.count) }
 }
 
