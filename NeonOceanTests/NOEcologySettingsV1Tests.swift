@@ -25,3 +25,18 @@ final class NOEcologySettingsV1Tests: XCTestCase {
         XCTAssertEqual(NODeviceContract.requirements(for:[.feeding,.binding,.ecology]).filter { $0.service == NOEcologySettingsV1.service }.count,2)
     }
 }
+
+extension NOEcologySettingsV1Tests {
+    func testIndependentLifeModeWire() throws {
+        let initial = try NOLifeModeV1.decode(Data([1,255,0,0,0,0,0,1,1]))
+        XCTAssertEqual(initial.requested.mode,255)
+        XCTAssertEqual(initial.actual,1)
+        let desired = NOLifeModeV1.Settings(mode:2)
+        XCTAssertEqual(try NOLifeModeV1.encode(desired,revision:0),Data([1,1,2,0,0,0,0]))
+        let pending = try NOLifeModeV1.decode(Data([1,2,1,0,0,0,0,1,1]))
+        XCTAssertEqual(NOLifeModeV1.readBack(pending,settings:desired,baseRevision:0),.persisted(pending))
+        let applied = try NOLifeModeV1.decode(Data([1,2,1,0,0,0,1,2,1]))
+        XCTAssertEqual(NOLifeModeV1.readBack(applied,settings:desired,baseRevision:0),.applied(applied))
+        XCTAssertThrowsError(try NOLifeModeV1.encode(.init(mode:255),revision:0))
+    }
+}

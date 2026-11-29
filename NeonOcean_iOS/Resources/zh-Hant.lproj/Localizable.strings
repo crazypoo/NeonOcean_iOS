@@ -777,3 +777,10 @@
 "family.enableFeed" = "允許此兒童手機投餵";
 "family.feedAllowed" = "家長已允許投餵。";
 "family.feedBlocked" = "家長已限制投餵。權限修改後請重新整理。";
+"lifeMode.title" = "全域生命生態模式";
+"lifeMode.hint" = "選擇獨立於場景的生命模式。";
+"lifeMode.confirm" = "套用至現有海洋館？不會重設場景或生物。";
+"lifeMode.naturalWarning" = "自然模式允許自然死亡及可能致死的捕食。確定切換現有海洋館？";
+"lifeMode.unsupported" = "需要新版海洋館軟體及所有者授權。";
+"lifeMode.followScene" = "尚未儲存全域模式，目前跟隨場景。";
+"lifeMode.actual" = "實際運行模式";

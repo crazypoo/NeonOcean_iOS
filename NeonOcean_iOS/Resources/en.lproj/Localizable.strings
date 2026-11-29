@@ -777,3 +777,10 @@
 "family.enableFeed" = "Allow child phone feeding";
 "family.feedAllowed" = "Feeding allowed by the aquarium owner.";
 "family.feedBlocked" = "Feeding is restricted by the aquarium owner. Refresh permissions after a change.";
+"lifeMode.title" = "Global life mode";
+"lifeMode.hint" = "Choose a mode independent of the active scene.";
+"lifeMode.confirm" = "Apply to the living aquarium without resetting the scene or creatures?";
+"lifeMode.naturalWarning" = "Natural mode permits aging deaths and potentially lethal predation. Apply to the existing aquarium?";
+"lifeMode.unsupported" = "Requires updated aquarium software and owner authorization.";
+"lifeMode.followScene" = "Following scene until a global mode is saved.";
+"lifeMode.actual" = "Actual mode";
