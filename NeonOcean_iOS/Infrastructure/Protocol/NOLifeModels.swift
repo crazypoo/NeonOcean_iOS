@@ -69,6 +69,7 @@ nonisolated struct NOSharedPoseCatalog: Decodable, Sendable {
                 }
             }
         }
+        guard referencedSources == Set(sources.keys) else { throw NOLifeFailure.invalid }
     }
 }
 nonisolated struct NOSpeciesVisualCatalog: Decodable, Sendable {
@@ -310,10 +311,12 @@ nonisolated struct NOEducationCatalog: Decodable, Sendable {
             guard source.safeURL != nil,date(source.checkedAt),source.checkedAt <= edition,
                   roles.contains(source.role),!source.organization.isEmpty,!source.title.isEmpty,!source.use.isEmpty else { throw NOLifeFailure.invalid }
         }
+        var referencedSources = Set<String>()
         for group in groups.values {
             guard valid(group.title),valid(group.fact),!group.sources.isEmpty,
                   Set(group.sources).count == group.sources.count,
                   group.sources.allSatisfy({sources[$0] != nil}) else { throw NOLifeFailure.invalid }
+            referencedSources.formUnion(group.sources)
         }
         for (id,entry) in entries {
             guard NOSceneSchema.id(id),groups[entry.group] != nil else { throw NOLifeFailure.invalid }
@@ -327,6 +330,9 @@ nonisolated struct NOEducationCatalog: Decodable, Sendable {
                       Set(facts.keys).isSubset(of:Set(Self.fields)),facts.values.allSatisfy(valid),
                       citations.values.allSatisfy({!$0.isEmpty && Set($0).count == $0.count && $0.allSatisfy({sources[$0] != nil})}),
                       entry.taxonomyNote.map(valid) ?? true else { throw NOLifeFailure.invalid }
+                referencedSources.insert(source)
+                referencedSources.insert(tax)
+                for ids in citations.values { referencedSources.formUnion(ids) }
                 if let conservation = facts["conservation"] {
                     let value = (conservation["en"] ?? "").lowercased()
                     let scopes = ["iucn","esa","cites","cms","mmpa","california","helcom","u.s. atlantic"]
