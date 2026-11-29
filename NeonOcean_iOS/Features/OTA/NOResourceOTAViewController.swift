@@ -240,6 +240,21 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         else { NOOTAPresentation.confirm(self,key:"ota.discardConfirm",destructive:true,action:action) }
     }
     private func run(_ action: NOResourceAction) {
+        switch action {
+        case .install,.select,.cancel:
+            guard canRun,let generation else { return }
+            Task { @MainActor [weak self] in
+                guard let self,await NOParentApproval.request() else { self?.message.text = NOL10n.text("creator.parentRequired"); return }
+                guard self.generation == generation,self.deviceSession.snapshot.connectionGeneration == generation else { return }
+                if let original = action.record {
+                    guard self.record?.id == original.id,self.record?.digest == original.digest else { return }
+                }
+                self.runApproved(action)
+            }
+        default: runApproved(action)
+        }
+    }
+    private func runApproved(_ action: NOResourceAction) {
         guard canRun,let generation else { return }
         if action.record != nil && !matches(deviceSession.snapshot) { return }
         let id = UUID(),session = deviceSession
@@ -579,6 +594,82 @@ private final class NOChildLibraryViewController: UITableViewController {
 }
 
 @MainActor
+private enum NOParentApproval {
+    static func request() async -> Bool {
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication,error:&error) else { return false }
+        return (try? await context.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:NOL10n.text("creator.parent"))) == true
+    }
+}
+
+/// Port of the seven child-creator shapes from godot/render/creature_geometry.gd.
+/// The generated poses are local preview only; no executable geometry enters a pack.
+@MainActor
+private enum NONeonPreview {
+    static func tint(_ hex: String) -> UIColor {
+        let rgb = UInt32(hex.dropFirst(),radix:16) ?? 0
+        return UIColor(red:CGFloat((rgb >> 16)&255)/255,green:CGFloat((rgb >> 8)&255)/255,blue:CGFloat(rgb&255)/255,alpha:1)
+    }
+    static func draw(_ shape: String, phase: Double, body: UIColor, accent: UIColor, fin: UIColor, pattern: Int) {
+        let wave = sin(phase)*5
+        func path(_ points: [[Double]],_ color: UIColor,_ width: CGFloat = 2.4) {
+            guard let first = points.first else { return }
+            let p = UIBezierPath(); p.move(to:CGPoint(x:first[0],y:first[1]))
+            for pt in points.dropFirst() { p.addLine(to:CGPoint(x:pt[0],y:pt[1])) }
+            p.lineCapStyle = .round; p.lineJoinStyle = .round
+            color.withAlphaComponent(0.17).setStroke(); p.lineWidth = width*3; p.stroke()
+            color.setStroke(); p.lineWidth = width; p.stroke()
+        }
+        func ring(_ x: Double,_ y: Double,_ radius: Double,_ color: UIColor,_ width: CGFloat = 1.6) {
+            path((0...22).map { i in let a = Double(i)*2*Double.pi/22; return [x+cos(a)*radius,y+sin(a)*radius] },color,width)
+        }
+        switch shape {
+        case "fish":
+            path([[-34,-12+wave],[-16,0],[-34,12-wave],[-34,-12+wave]],body)
+            for i in 0..<3 { let x = Double(-6+i*12); path([[x,-14],[x-7,-7],[x-9,0],[x-7,7],[x,14]],body) }
+            ring(27,0,4,body); path([[35,-6],[43,0],[35,6]],body)
+            path([[-34,-12+wave],[-16,0],[-34,12-wave]],fin,2.6)
+        case "shark":
+            path([[-55,0],[-32,-13],[-6,-19],[25,-13],[49,-5],[58,0],[32,10],[-8,18],[-55,5],[-72,22+wave],[-66,0],[-72,-22-wave],[-55,0]],body)
+            path([[-18,-17],[-2,-41],[9,-16]],fin,2.6); path([[-4,15],[-24,34],[16,15]],body)
+            for i in 0..<3 { let x = Double(12+i*5); path([[x,-7],[x,6]],body,1.6) }; ring(41,-5,2.4,body)
+        case "whale":
+            path([[-64,-5],[-40,-19],[-7,-25],[37,-23],[66,-15],[77,0],[65,15],[36,23],[-9,24],[-39,17],[-64,6],[-83,18+wave],[-76,0],[-83,-18-wave],[-64,-5]],body)
+            path([[-13,20],[-32,36],[-44,26],[-32,17]],fin,2.6); path([[24,9],[43,15],[65,8]],body,1.7); ring(62,-7,2.5,body)
+        case "dolphin":
+            path([[-48,4],[-28,-13],[-4,-23],[20,-19],[39,-8],[60,-2],[60,5],[34,7],[18,19],[-17,21],[-48,12],[-65,23+wave],[-58,6],[-65,-9-wave],[-48,4]],body)
+            path([[-12,-21],[-11,-39],[7,-33],[4,-21]],fin,2.6); path([[4,17],[-18,36],[-21,24],[-12,15]],body); ring(32,-7,2.5,body)
+        case "jelly":
+            path([[-28,0],[-26,-17],[-17,-29],[0,-35],[17,-29],[26,-17],[28,0],[14,8],[0,0],[-14,8],[-28,0]],body)
+            for i in 0..<6 {
+                let pts = (0..<16).map { j -> [Double] in
+                    let f = Double(j)/15
+                    return [-22+Double(i)*44/5+sin(phase+f*5+Double(i))*10*f,7+f*(i%3==0 ? 55:43)]
+                }
+                path(pts,body,1.8)
+            }
+            for x in [-14.0,0,14] { path([[x,4],[x+wave,17],[x,28]],fin,2) }
+        case "turtle":
+            path([[-39,0],[-29,-20],[0,-27],[29,-20],[39,0],[29,20],[0,27],[-29,20],[-39,0]],body)
+            path([[30,-9],[43,-15],[58,-9],[60,1],[48,9],[34,8]],body)
+            path([[-22,-17],[-6,-34-wave],[8,-27],[-1,-19]],fin,2.6)
+            path([[14,18],[-6,44+wave],[-23,39],[-15,21]],body); path([[-38,-2],[-53,0],[-38,6]],body)
+            path([[-19,-8],[0,-19],[19,-8],[19,8],[0,19],[-19,8],[-19,-8]],body,1.7); ring(51,-5,2,body)
+        default: // clownfish
+            path([[-38,0],[-20,-19],[8,-22],[28,-12],[39,0],[28,12],[8,22],[-20,19],[-38,0],[-53,-19+wave],[-53,19-wave],[-38,0]],body)
+            for x in [-18.0,6] { path([[x,-18],[x+6,-5],[x+6,5],[x,18]],tint("#F4EDFF"),4) }
+            ring(25,-5,3,body); path([[-38,0],[-53,-19+wave],[-53,19-wave],[-38,0]],fin,2.6)
+        }
+        let extent: (Double,Double) = ["whale","shark"].contains(shape) ? (38,14) : shape=="jelly" ? (15,6) : shape=="turtle" ? (20,14) : (24,12)
+        for i in [-1.0,0,1] {
+            if pattern==1 { let x = i*extent.0*0.55; path([[x,-extent.1],[x+3,0],[x,extent.1]],accent,2) }
+            if pattern==2 { ring(i*extent.0*0.65,4*Double(Int(i)%2),3,accent,1.8) }
+        }
+    }
+}
+
+@MainActor
 private final class NOResourceCreatorViewController: UIViewController {
     private let canStage: Bool
     private let launch: @MainActor () -> Void
@@ -710,10 +801,19 @@ private final class NOResourceCreatorViewController: UIViewController {
         if mode.selectedSegmentIndex == 1 { syncDraft() }
     }
     @objc private func changeMode() {
-        let advanced = mode.selectedSegmentIndex == 1
-        if advanced { syncDraft() }
+        guard mode.selectedSegmentIndex == 1 else { applyMode(false); return }
+        mode.selectedSegmentIndex = 0
+        Task { @MainActor [weak self] in
+            guard let self,await NOParentApproval.request() else { self?.message.text = NOL10n.text("creator.parentRequired"); return }
+            guard self.viewIfLoaded?.window != nil else { return }
+            self.mode.selectedSegmentIndex = 1
+            self.syncDraft(); self.applyMode(true)
+        }
+    }
+    private func applyMode(_ advanced: Bool) {
         easy.isHidden = advanced; expert.isHidden = !advanced
         preview.isHidden = advanced; previewCaption.isHidden = advanced
+        if advanced { preview.stopAnimating() } else { refreshPreview() }
     }
     private func syncDraft() {
         do { payload.text = try easyDraft(); version.text = "1.0.0"; dependencies.text = "{}" }
@@ -796,43 +896,59 @@ private final class NOResourceCreatorViewController: UIViewController {
     @objc private func refreshPreview() {
         let scene = kind.selectedSegmentIndex == 1
         let index = max(0,palette.selectedSegmentIndex)
-        let hex = scene ? NOPlayfulResourceDraft.backgrounds[index] : NOPlayfulResourceDraft.colors[index]
-        let rgb = UInt32(hex.dropFirst(),radix:16) ?? 0
-        let tint = UIColor(red:CGFloat((rgb >> 16)&255)/255,green:CGFloat((rgb >> 8)&255)/255,blue:CGFloat(rgb&255)/255,alpha:1)
+        let tint = NONeonPreview.tint(scene ? NOPlayfulResourceDraft.backgrounds[index] : NOPlayfulResourceDraft.colors[index])
+        let accent = NONeonPreview.tint(NOPlayfulResourceDraft.colors[max(0,accentPalette.selectedSegmentIndex)])
+        let fin = NONeonPreview.tint(NOPlayfulResourceDraft.colors[max(0,finPalette.selectedSegmentIndex)])
         let canvas = CGSize(width:320,height:150)
-        preview.image = UIGraphicsImageRenderer(size:canvas).image { ctx in
-            (scene ? tint : UIColor(red:0.02,green:0.09,blue:0.16,alpha:1)).setFill()
-            ctx.fill(CGRect(origin:.zero,size:canvas))
-            if scene {
-                for i in population.indices where population[i].value > 0 {
-                    let glyph = NOPlayfulResourceDraft.icons[[0,0,4,5,3,2][i]]
-                    let point = CGPoint(x:24+CGFloat(i%3)*100,y:12+CGFloat(i/3)*64)
-                    (glyph as NSString).draw(at:point,withAttributes:[.font:UIFont.systemFont(ofSize:44)])
+        preview.stopAnimating()
+        preview.animationImages = nil
+        preview.layer.removeAnimation(forKey:"swim")
+        let count = UIAccessibility.isReduceMotionEnabled ? 1 : 12
+        let renderer = UIGraphicsImageRenderer(size:canvas)
+        let frames = (0..<count).map { frame in
+            renderer.image { ctx in
+                (scene ? tint : NONeonPreview.tint("#051727")).setFill()
+                ctx.fill(CGRect(origin:.zero,size:canvas))
+                let phase = Double(frame)*2*Double.pi/Double(count)
+                let cg = ctx.cgContext
+                if scene {
+                    for i in population.indices where population[i].value > 0 {
+                        cg.saveGState()
+                        cg.translateBy(x:55+CGFloat(i%3)*105,y:40+CGFloat(i/3)*70)
+                        cg.scaleBy(x:0.55,y:0.55)
+                        let shapes = ["fish","clownfish","jelly","turtle","dolphin","whale"]
+                        let color = NONeonPreview.tint(NOPlayfulResourceDraft.colors[i%5])
+                        NONeonPreview.draw(shapes[i],phase:phase,body:color,accent:color,fin:color,pattern:0)
+                        cg.restoreGState()
+                    }
+                } else {
+                    cg.translateBy(x:160,y:72)
+                    let scale: CGFloat = [0.62,0.87,1.1][max(0,sizeChoice.selectedSegmentIndex)]
+                    cg.scaleBy(x:scale,y:scale)
+                    NONeonPreview.draw(NOPlayfulResourceDraft.shapes[max(0,shape.selectedSegmentIndex)],phase:phase,
+                        body:tint,accent:accent,fin:fin,pattern:patternChoice.selectedSegmentIndex)
                 }
-            } else {
-                let glyph = NOPlayfulResourceDraft.icons[max(0,shape.selectedSegmentIndex)]
-                let font = UIFont.systemFont(ofSize:[44,64,88][max(0,sizeChoice.selectedSegmentIndex)])
-                let attrs: [NSAttributedString.Key:Any] = [.font:font]
-                let extent = (glyph as NSString).size(withAttributes:attrs)
-                tint.setStroke()
-                let halo = UIBezierPath(ovalIn:CGRect(x:160-extent.width*0.7,y:75-extent.height*0.65,width:extent.width*1.4,height:extent.height*1.3))
-                halo.lineWidth = 5; halo.stroke()
-                (glyph as NSString).draw(at:CGPoint(x:160-extent.width/2,y:75-extent.height/2),withAttributes:attrs)
             }
         }
-        preview.layer.removeAnimation(forKey:"swim")
-        if !UIAccessibility.isReduceMotionEnabled && !scene {
-            let animation = CABasicAnimation(keyPath:"transform.translation.x")
-            animation.fromValue = -14; animation.toValue = 14
-            animation.duration = [2.8,1.8,0.9][max(0,speedChoice.selectedSegmentIndex)]
-            animation.autoreverses = true; animation.repeatCount = .infinity
-            preview.layer.add(animation,forKey:"swim")
+        preview.image = frames.first
+        if count>1 {
+            preview.animationImages = frames
+            preview.animationDuration = [2.8,1.8,0.9][max(0,speedChoice.selectedSegmentIndex)]
+            preview.startAnimating()
         }
         previewCaption.text = NOL10n.text("creator.previewHint")
         preview.accessibilityLabel = previewCaption.text
         for i in population.indices {
             populationLabels[i].text = NOLifePresentation.species(NOPlayfulResourceDraft.species[i]) + " × " + String(Int(population[i].value))
         }
+    }
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        preview.stopAnimating(); preview.animationImages = nil
+    }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if mode.selectedSegmentIndex == 0 { refreshPreview() }
     }
     private func shareKey() {
         do {
