@@ -122,7 +122,7 @@ final class NOIndividualViewController: NODeviceAwareViewController {
         if let science = NOLifeRelationships.scienceCard(species:v.spec.id) {
             body.addArrangedSubview(science)
         }
-        if let relationships = NOLifeRelationships.simulationCard(species:v.spec.id) {
+        if let relationships = NOLifeRelationships.simulationCard(species:v.spec.id,scope:v.relationshipScope) {
             body.addArrangedSubview(relationships)
         }
         let meters: [(String, Double)] = [("life.health",v.health),("life.energy",v.energy),("life.stress",v.stress),("life.satiety",v.satiety)]
