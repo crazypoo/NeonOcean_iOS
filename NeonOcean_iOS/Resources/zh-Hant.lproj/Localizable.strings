@@ -1145,3 +1145,25 @@
 "ota.creatorAuthorized" = "創作者公鑰已授權。";
 "ota.creatorConflict" = "海洋館已授權其他創作者公鑰，請重新整理目錄並明確撤銷舊授權後再上傳。";
 "ota.creatorUnavailable" = "創作者授權需要新版海洋館及擁有者藍牙連線。";
+
+"education.title" = "海洋生物百科";
+"education.separate" = "真實世界科學知識，與海洋館模擬資料分開。";
+"education.unavailable" = "百科資料暫不可用。";
+"education.original" = "原創或未核實生物";
+"education.originalHint" = "此數位生物沒有核實的真實物種身分。遊戲屬性不代表科學事實。";
+"education.species" = "物種級資料";
+"education.group" = "類群級資料";
+"education.pending" = "物種資料待核實 · 暫顯示類群知識";
+"education.groupFact" = "認識這個類群";
+"education.unknown" = "該物種資料尚未核實";
+"education.sources" = "科學資料來源";
+"education.checked" = "來源查閱日期";
+"education.open" = "閱讀原始資料（需連線）";
+"education.external" = "開啟外部科學網站？";
+"education.editorial" = "原創科普摘要，不代表來源機構背書。保育狀態註明適用範圍；缺少資料不等於無風險。";
+"education.field.habitat" = "棲息地";
+"education.field.diet" = "食性";
+"education.field.reproduction" = "繁殖方式";
+"education.field.lifespan" = "真實壽命";
+"education.field.curiosity" = "你知道嗎？";
+"education.field.conservation" = "保育狀態";

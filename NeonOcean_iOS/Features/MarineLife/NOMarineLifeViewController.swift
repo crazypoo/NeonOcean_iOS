@@ -28,6 +28,9 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
             guard let self else { return }
             self.navigationController?.pushViewController(NOEcologyViewController(deviceSession:self.deviceSession),animated:true)
         })
+        add(NOComponents.button(NOL10n.text("education.title"),symbol:"book") { [weak self] in
+            self?.navigationController?.pushViewController(NOEducationIndexViewController(),animated:true)
+        })
         search.placeholder = NOL10n.text("life.search")
         search.autocapitalizationType = .none
         search.delegate = self

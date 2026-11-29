@@ -30,6 +30,24 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         XCTAssertEqual(catalog.species["emperor_penguin"]?.shape,"penguin")
         XCTAssertEqual(catalog.species["blue_whale"]?.shape,"whale")
     }
+    func testEducationCoverageAndScope() throws {
+        guard let root = ProcessInfo.processInfo.environment["NEON_VISUAL_RESOURCE_ROOT"] else { return }
+        let folder = URL(fileURLWithPath:root)
+        let visual = try JSONDecoder().decode(NOSpeciesVisualCatalog.self,from:Data(contentsOf:folder.appendingPathComponent("species_visual_v2.json")))
+        let bytes = try Data(contentsOf:folder.appendingPathComponent("species_education_v1.json"))
+        let catalog = try JSONDecoder().decode(NOEducationCatalog.self,from:bytes)
+        try catalog.validate(expectedIDs:Set(visual.species.keys))
+        XCTAssertEqual(catalog.entries.count,120)
+        XCTAssertEqual(catalog.entries["blue_whale"]?.scientificName,"Balaenoptera musculus")
+        XCTAssertEqual(catalog.entries["emperor_penguin"]?.group,"penguin")
+        XCTAssertNil(catalog.entries["neon_fish"]?.scientificName)
+        XCTAssertNil(catalog.entries["fish_custom_test"])
+        XCTAssertEqual(NOEducationCatalog.localized(["en":"English","zh-Hans":"简体","zh-Hant":"繁體"],language:"zh-HK"),"繁體")
+        XCTAssertEqual(NOEducationCatalog.localized(["en":"English","zh-Hans":"简体","zh-Hant":"繁體"],language:"zh-CN"),"简体")
+        XCTAssertThrowsError(try catalog.validate(expectedIDs:["blue_whale"]))
+        let altered = try JSONDecoder().decode(NOEducationCatalog.self,from:Data(String(decoding:bytes,as:UTF8.self).replacingOccurrences(of:"https://www.fisheries.noaa.gov/",with:"https://example.com/").utf8))
+        XCTAssertThrowsError(try altered.validate())
+    }
     func testConsistentPages() throws {
         var list = NOCreatureList()
         try list.append(page(1, offset: 0,total: 2,ids:[first]), requestedOffset: 0, limit: 1)

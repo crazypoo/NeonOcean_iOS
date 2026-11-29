@@ -248,3 +248,76 @@ nonisolated struct NOLifeRecordEnvelope<Record: Decodable & Sendable>: Decodable
         return try .init(id: snapshotId, savedAt: savedAt, recovered: recovered)
     }
 }
+
+
+/// Offline editorial data, deliberately independent of simulation and pack payloads.
+nonisolated struct NOEducationCatalog: Decodable, Sendable {
+    typealias Localized = [String:String]
+    enum Kind: String, Decodable, Sendable { case species, group, pendingSpecies }
+    struct Source: Decodable, Sendable {
+        let organization: String
+        let title: String
+        let url: String
+        let checkedAt: String
+        let use: String
+        var safeURL: URL? {
+            guard let c = URLComponents(string:url),c.scheme == "https",c.user == nil,c.password == nil,c.port == nil,
+                  let host = c.host,["www.fisheries.noaa.gov","oceanservice.noaa.gov","oceanexplorer.noaa.gov","ocean.si.edu","www.antarctica.gov.au"].contains(host) else { return nil }
+            return c.url
+        }
+    }
+    struct Group: Decodable, Sendable {
+        let title: Localized
+        let fact: Localized
+        let sources: [String]
+    }
+    struct Entry: Decodable, Sendable {
+        let group: String
+        let kind: Kind
+        let scientificName: String?
+        let source: String?
+        let facts: [String:Localized]?
+    }
+    let schemaVersion: Int
+    let edition: String
+    let sources: [String:Source]
+    let groups: [String:Group]
+    let entries: [String:Entry]
+    static let fields = ["habitat","diet","reproduction","lifespan","curiosity","conservation"]
+    static func localized(_ value: Localized,language: String) -> String {
+        let normalized = language.replacingOccurrences(of:"_",with:"-").lowercased()
+        let key = normalized.hasPrefix("zh") ? (normalized.contains("hant") || normalized.contains("-tw") || normalized.contains("-hk") || normalized.contains("-mo") ? "zh-Hant" : "zh-Hans") : "en"
+        return value[key] ?? value["en"] ?? ""
+    }
+    func validate(expectedIDs: Set<String>? = nil) throws {
+        func valid(_ value: Localized) -> Bool {
+            Set(value.keys) == ["en","zh-Hans","zh-Hant"] && value.values.allSatisfy { !$0.isEmpty && $0.count <= 500 }
+        }
+        func date(_ value: String) -> Bool {
+            value.range(of:"^[0-9]{4}-[0-9]{2}-[0-9]{2}$",options:.regularExpression) != nil
+        }
+        guard schemaVersion == 1,date(edition),(1...512).contains(entries.count),
+              (1...256).contains(sources.count),(1...128).contains(groups.count),
+              expectedIDs.map({$0 == Set(entries.keys)}) ?? true else { throw NOLifeFailure.invalid }
+        for source in sources.values {
+            guard source.safeURL != nil,date(source.checkedAt),source.checkedAt <= edition,
+                  !source.organization.isEmpty,!source.title.isEmpty,!source.use.isEmpty else { throw NOLifeFailure.invalid }
+        }
+        for group in groups.values {
+            guard valid(group.title),valid(group.fact),!group.sources.isEmpty,
+                  Set(group.sources).count == group.sources.count,
+                  group.sources.allSatisfy({sources[$0] != nil}) else { throw NOLifeFailure.invalid }
+        }
+        for (id,entry) in entries {
+            guard NOSceneSchema.id(id),groups[entry.group] != nil else { throw NOLifeFailure.invalid }
+            if entry.kind == .species {
+                guard let name = entry.scientificName,name.range(of:"^[A-Z][a-z]+ [a-z-]+$",options:.regularExpression) != nil,
+                      let source = entry.source,sources[source] != nil,let facts = entry.facts,!facts.isEmpty,
+                      Set(facts.keys).isSubset(of:Set(Self.fields)),facts.values.allSatisfy(valid) else { throw NOLifeFailure.invalid }
+                if let conservation = facts["conservation"],conservation["en"]?.contains("ESA") != true { throw NOLifeFailure.invalid }
+            } else {
+                guard entry.scientificName == nil,entry.source == nil,entry.facts == nil else { throw NOLifeFailure.invalid }
+            }
+        }
+    }
+}

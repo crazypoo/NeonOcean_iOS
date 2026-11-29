@@ -1145,3 +1145,25 @@
 "ota.creatorAuthorized" = "Creator key authorized.";
 "ota.creatorConflict" = "A different creator key is registered. Refresh the catalog and explicitly revoke it before authorizing this phone.";
 "ota.creatorUnavailable" = "Creator authorization requires the updated aquarium and owner Bluetooth connection.";
+
+"education.title" = "Ocean encyclopedia";
+"education.separate" = "Real-world science, separate from aquarium simulation.";
+"education.unavailable" = "Encyclopedia data is unavailable.";
+"education.original" = "Original or unverified creature";
+"education.originalHint" = "This digital creature has no verified real-world species identity. Its game traits are not scientific facts.";
+"education.species" = "Species-level information";
+"education.group" = "Group-level information";
+"education.pending" = "Species review pending · group information only";
+"education.groupFact" = "About this group";
+"education.unknown" = "Not yet verified for this species";
+"education.sources" = "Sources";
+"education.checked" = "Source checked";
+"education.open" = "Read source (internet)";
+"education.external" = "Open an external science website?";
+"education.editorial" = "Short editorial summaries, not official endorsements. Conservation labels specify jurisdiction; missing information is not a risk rating.";
+"education.field.habitat" = "Habitat";
+"education.field.diet" = "Food";
+"education.field.reproduction" = "Reproduction";
+"education.field.lifespan" = "Lifespan";
+"education.field.curiosity" = "Did you know?";
+"education.field.conservation" = "Conservation";

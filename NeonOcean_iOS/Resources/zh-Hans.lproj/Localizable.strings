@@ -1145,3 +1145,25 @@
 "ota.creatorAuthorized" = "创作者公钥已授权。";
 "ota.creatorConflict" = "海洋馆已授权其他创作者公钥，请刷新目录并明确撤销旧授权后再上传。";
 "ota.creatorUnavailable" = "创作者授权需要新版海洋馆及所有者蓝牙连接。";
+
+"education.title" = "海洋生物百科";
+"education.separate" = "真实世界科学知识，与海洋馆模拟数据分开。";
+"education.unavailable" = "百科资料暂不可用。";
+"education.original" = "原创或未核实生物";
+"education.originalHint" = "此数字生物没有核实的真实物种身份。游戏属性不代表科学事实。";
+"education.species" = "物种级资料";
+"education.group" = "类群级资料";
+"education.pending" = "物种资料待核实 · 暂显示类群知识";
+"education.groupFact" = "认识这个类群";
+"education.unknown" = "该物种资料尚未核实";
+"education.sources" = "科学资料来源";
+"education.checked" = "来源查阅日期";
+"education.open" = "阅读原始资料（需联网）";
+"education.external" = "打开外部科学网站？";
+"education.editorial" = "原创科普摘要，不代表来源机构背书。保护状态注明适用范围；缺少资料不等于无风险。";
+"education.field.habitat" = "栖息地";
+"education.field.diet" = "食性";
+"education.field.reproduction" = "繁殖方式";
+"education.field.lifespan" = "真实寿命";
+"education.field.curiosity" = "你知道吗？";
+"education.field.conservation" = "保护状态";

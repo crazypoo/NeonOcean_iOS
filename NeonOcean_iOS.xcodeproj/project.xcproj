@@ -204,6 +204,7 @@
             { "path": "creature_poses_v1.json", "target-membership": [ "NeonOcean_iOS/resources" ] },
             { "path": "creature_poses_v2.json", "target-membership": [ "NeonOcean_iOS/resources" ] },
             { "path": "species_visual_v2.json", "target-membership": [ "NeonOcean_iOS/resources" ] },
+            { "path": "species_education_v1.json", "target-membership": [ "NeonOcean_iOS/resources" ] },
             {
               "kind": "variant-group",
               "name": "InfoPlist.strings",

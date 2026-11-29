@@ -75,6 +75,118 @@ enum NOLifePresentation {
 }
 
 
+/// Local encyclopedia; no device connection, remote request or game values required.
+@MainActor
+enum NOEducationLibrary {
+    static let catalog: NOEducationCatalog? = {
+        guard let url = Bundle.main.url(forResource:"species_education_v1",withExtension:"json"),
+              let visualURL = Bundle.main.url(forResource:"species_visual_v2",withExtension:"json"),
+              let bytes = try? Data(contentsOf:url),bytes.count <= 512_000,
+              let visualBytes = try? Data(contentsOf:visualURL),visualBytes.count <= 128_000,
+              let visuals = try? JSONDecoder().decode(NOSpeciesVisualCatalog.self,from:visualBytes),
+              let value = try? JSONDecoder().decode(NOEducationCatalog.self,from:bytes),
+              (try? value.validate(expectedIDs:Set(visuals.species.keys))) != nil else { return nil }
+        return value
+    }()
+    static func text(_ value: NOEducationCatalog.Localized) -> String {
+        NOEducationCatalog.localized(value,language:Bundle.main.preferredLocalizations.first ?? Locale.preferredLanguages.first ?? "en")
+    }
+    static func page(species: String,displayName: String?) -> NOEducationDetailViewController {
+        NOEducationDetailViewController(species:species,displayName:displayName)
+    }
+}
+@MainActor
+final class NOEducationDetailViewController: NOBaseViewController {
+    private let species: String
+    private let displayName: String?
+    init(species: String,displayName: String? = nil) {
+        self.species = species; self.displayName = displayName
+        super.init(nibName:nil,bundle:nil)
+    }
+    required init?(coder: NSCoder) { nil }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        titleSet(NOL10n.text("education.title"))
+        heading(displayName ?? NOLifePresentation.species(species),detail:NOL10n.text("education.separate"))
+        guard let catalog = NOEducationLibrary.catalog else {
+            add(NOComponents.label(NOL10n.text("education.unavailable"),secondary:true)); return
+        }
+        guard let entry = catalog.entries[species],let group = catalog.groups[entry.group] else {
+            add(NOComponents.card([NOComponents.label(NOL10n.text("education.original"),style:.headline),
+                                   NOComponents.label(NOL10n.text("education.originalHint"))])); return
+        }
+        let t = NOEducationLibrary.text
+        let scope = entry.kind == .species ? "education.species" : (entry.kind == .group ? "education.group" : "education.pending")
+        var overview = [NOComponents.label(NOL10n.text(scope),style:.headline),
+                        NOComponents.label(t(group.title))]
+        if let scientific = entry.scientificName {
+            let name = NOComponents.label(scientific,style:.title2)
+            overview.append(name)
+        }
+        add(NOComponents.card(overview))
+        add(NOComponents.card([NOComponents.label(NOL10n.text("education.groupFact"),style:.headline),NOComponents.label(t(group.fact))]))
+        if entry.kind == .species,let facts = entry.facts {
+            var views: [UIView] = []
+            for field in NOEducationCatalog.fields {
+                views.append(NOComponents.label(NOL10n.text("education.field."+field),style:.headline))
+                views.append(NOComponents.label(facts[field].map(t) ?? NOL10n.text("education.unknown"),secondary:facts[field] == nil))
+            }
+            add(NOComponents.card(views))
+        }
+        var refs = group.sources
+        if let source = entry.source { refs.insert(source,at:0) }
+        var seen = Set<String>()
+        var credits: [UIView] = [NOComponents.label(NOL10n.text("education.sources"),style:.headline)]
+        for id in refs where seen.insert(id).inserted {
+            guard let source = catalog.sources[id],let url = source.safeURL else { continue }
+            credits.append(NOComponents.label(source.organization + " · " + source.title))
+            credits.append(NOComponents.label(NOL10n.text("education.checked") + ": " + source.checkedAt,secondary:true))
+            credits.append(NOComponents.button(NOL10n.text("education.open"),symbol:"arrow.up.right.square") { [weak self] in
+                guard let self else { return }
+                let alert = UIAlertController(title:NOL10n.text("education.external"),message:url.host,preferredStyle:.alert)
+                alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+                alert.addAction(UIAlertAction(title:NOL10n.text("common.ok"),style:.default) { _ in UIApplication.shared.open(url) })
+                self.present(alert,animated:true)
+            })
+        }
+        credits.append(NOComponents.label(NOL10n.text("education.editorial"),secondary:true))
+        add(NOComponents.card(credits))
+    }
+}
+@MainActor
+final class NOEducationIndexViewController: NOBaseViewController, UISearchBarDelegate {
+    private let search = UISearchBar()
+    private let results = UIStackView()
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        titleSet(NOL10n.text("education.title"))
+        heading(NOL10n.text("education.title"),detail:NOL10n.text("education.separate"))
+        search.placeholder = NOL10n.text("life.search"); search.delegate = self
+        add(search); results.axis = .vertical; results.spacing = 8; add(results)
+        draw()
+    }
+    func searchBar(_ searchBar: UISearchBar,textDidChange searchText: String) { draw() }
+    func searchBarSearchButtonClicked(_ searchBar: UISearchBar) { searchBar.resignFirstResponder() }
+    private func draw() {
+        NOLifePresentation.clear(results)
+        guard let catalog = NOEducationLibrary.catalog else {
+            results.addArrangedSubview(NOComponents.label(NOL10n.text("education.unavailable"))); return
+        }
+        let term = (search.text ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
+        let ids = catalog.entries.keys.sorted { NOLifePresentation.species($0).localizedStandardCompare(NOLifePresentation.species($1)) == .orderedAscending }
+        for id in ids {
+            guard let entry = catalog.entries[id],let group = catalog.groups[entry.group] else { continue }
+            let name = NOLifePresentation.species(id)
+            guard term.isEmpty || [id,name,entry.scientificName ?? "",NOEducationLibrary.text(group.title)].contains(where:{$0.localizedCaseInsensitiveContains(term)}) else { continue }
+            let scope = entry.kind == .species ? "education.species" : (entry.kind == .group ? "education.group" : "education.pending")
+            results.addArrangedSubview(NOComponents.row(title:name,detail:NOL10n.text(scope),symbol:"book",image:NONeonPreview.thumbnail(species:id,visual:nil)) { [weak self] in
+                self?.navigationController?.pushViewController(NOEducationLibrary.page(species:id,displayName:nil),animated:true)
+            })
+        }
+        if results.arrangedSubviews.isEmpty { results.addArrangedSubview(NOComponents.label(NOL10n.text("life.noMatch"))) }
+    }
+}
+
 /// One shared renderer for creator preview, individual thumbnails and detail animation.
 /// All drawings use Godot-exported coordinates; never fetch executable geometry.
 @MainActor
