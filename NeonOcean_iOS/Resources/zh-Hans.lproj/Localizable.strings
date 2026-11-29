@@ -751,7 +751,7 @@
 "creator.myOcean" = "我的海洋";
 "creator.pickFriends" = "选择海洋伙伴";
 "creator.adoptHint" = "家长安装资源包后，就可以在海洋馆添加你设计的新生物。";
-"creator.previewHint" = "趣味预览（示意图，非海洋馆实际渲染）";
+"creator.previewHint" = "霓虹线条预览，实际海洋馆效果可能略有差异";
 "creator.send" = "让它进入海洋馆";
 "creator.library" = "我的海洋伙伴收藏册";
 "creator.confirmCreature" = "安装此签名物种并添加一个生物？需要设备所有者验证。";
@@ -769,3 +769,7 @@
 "creator.save" = "收藏我的创作";
 "creator.easyOnly" = "此功能请使用趣味创作模式。";
 "creator.saved" = "已经收藏你的创作！";
+"creator.pattern" = "身体花纹";
+"creator.accent" = "花纹颜色";
+"creator.finColor" = "鳍部颜色";
+"creator.engineRequired" = "命名生物和自定义花纹需要海洋馆引擎 1.3.0 或以上版本。";

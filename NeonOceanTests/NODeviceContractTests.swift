@@ -281,3 +281,15 @@ extension NODeviceContractTests {
         XCTAssertNoThrow(try NOResourceCreator.build(payload:draft,scene:false,version:"1.0.0",dependencies:"{}",key:Curve25519.Signing.PrivateKey()))
     }
 }
+
+
+extension NODeviceContractTests {
+    @MainActor func testNamedAppearanceDraft() throws {
+        let draft = try NOPlayfulResourceDraft.creature(id:"child_named",shape:0,color:1,size:1,speed:1,school:true,name:"小彩虹",pattern:2,accent:3,fin:4)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with:Data(draft.utf8)) as? [String:Any])
+        XCTAssertEqual(object["displayName"] as? String,"小彩虹")
+        XCTAssertEqual((object["appearance"] as? [String:String])?["pattern"],"spots")
+        XCTAssertNoThrow(try NOResourceCreator.build(payload:draft,scene:false,version:"1.0.0",dependencies:"{}",key:Curve25519.Signing.PrivateKey()))
+        XCTAssertThrowsError(try NOPlayfulResourceDraft.creature(id:"child_named",shape:0,color:0,size:0,speed:0,school:false,name:"bad\nname"))
+    }
+}

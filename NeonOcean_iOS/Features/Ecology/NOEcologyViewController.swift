@@ -225,7 +225,10 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                     self.draw(); return
                 }
                 switch command {
-                case .catalog,.catalogPage: self.catalog = result; self.selected = nil; self.detail = nil
+                case .catalog,.catalogPage:
+                    if case .catalog = command { self.speciesNames.removeAll() }
+                    for item in result.species ?? [] { self.speciesNames[item.id] = item.displayName }
+                    self.catalog = result; self.selected = nil; self.detail = nil
                 case .list(let sid),.listPage(let sid,_): self.selected = sid; self.detail = result
                 case .add,.remove:
                     // No automatic mutation retry. Refresh authoritative state after success.
@@ -244,12 +247,13 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
             }
         }
     }
+    private var speciesNames: [String:String] = [:]
     private func draw() {
         refreshButton.isEnabled = canRun
         backButton.isHidden = selected == nil; backButton.isEnabled = canRun
         NOLifePresentation.clear(body)
         if let sid = selected,let detail,let revision = detail.revision {
-            body.addArrangedSubview(NOComponents.label(NOLifePresentation.species(sid),style:.headline))
+            body.addArrangedSubview(NOComponents.label(speciesNames[sid] ?? NOLifePresentation.species(sid),style:.headline))
             for individual in detail.individuals ?? [] {
                 let f = NOLifePresentation.self
                 let text = [f.term("sex",individual.sex),f.term("stage",individual.stage),f.behavior(individual.action)].joined(separator:" · ") + "\n" +
@@ -268,7 +272,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
         } else if let catalog,let revision = catalog.revision,let capacity = catalog.capacity {
             body.addArrangedSubview(NOComponents.label(NOL10n.text("population.capacity") + ": \(capacity)",style:.headline))
             for item in catalog.species ?? [] {
-                let open = NOComponents.button("\(NOLifePresentation.species(item.id)) · \(item.count)") { [weak self] in self?.run(.list(item.id)) }
+                let open = NOComponents.button("\(item.displayName ?? NOLifePresentation.species(item.id)) · \(item.count)") { [weak self] in self?.run(.list(item.id)) }
                 open.isEnabled = canRun
                 let add = NOComponents.button(NOL10n.text("population.add"),symbol:"plus.circle") { [weak self] in
                     self?.askCount(item.id,capacity:capacity,revision:revision)
@@ -284,7 +288,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
     }
     private func askCount(_ species: String,capacity: Int,revision: Int) {
         guard canRun else { return }
-        let dialog = UIAlertController(title:NOL10n.text("population.add"),message:NOLifePresentation.species(species),preferredStyle:.alert)
+        let dialog = UIAlertController(title:NOL10n.text("population.add"),message:speciesNames[species] ?? NOLifePresentation.species(species),preferredStyle:.alert)
         dialog.addTextField { field in field.text = "1"; field.keyboardType = .numberPad }
         dialog.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
         dialog.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.default) { [weak self,weak dialog] _ in

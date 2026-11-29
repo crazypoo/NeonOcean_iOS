@@ -751,7 +751,7 @@
 "creator.myOcean" = "My ocean";
 "creator.pickFriends" = "Choose ocean friends";
 "creator.adoptHint" = "Your new species can be added to the aquarium after an adult installs the pack.";
-"creator.previewHint" = "Playful preview (illustration, not the aquarium renderer)";
+"creator.previewHint" = "Neon outline preview — appearance may vary in the aquarium";
 "creator.send" = "Let it enter my ocean";
 "creator.library" = "My creations";
 "creator.confirmCreature" = "Install this signed species and add one creature? Device owner authentication is required.";
@@ -769,3 +769,7 @@
 "creator.save" = "Save to my collection";
 "creator.easyOnly" = "Switch to Play & Create for this feature.";
 "creator.saved" = "Saved to your collection!";
+"creator.pattern" = "Body pattern";
+"creator.accent" = "Pattern color";
+"creator.finColor" = "Fin color";
+"creator.engineRequired" = "Named creatures and custom colors require aquarium engine 1.3.0 or later.";

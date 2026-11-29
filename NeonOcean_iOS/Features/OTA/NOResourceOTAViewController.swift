@@ -362,7 +362,18 @@ enum NOResourceCreator {
         else { throw NOOTAError.invalid }
         let fields: Set<String> = scene ? ["schemaVersion","id","name","visual","environment","rules","population","decorations"] :
             ["id","shape","color","scale","speed","food","count","school","min_y","max_y"]
-        guard Set(object.keys) == fields else { throw NOOTAError.invalid }
+        let actual = Set(object.keys)
+        let extended = !scene && (object["displayName"] != nil || object["appearance"] != nil)
+        guard fields.isSubset(of:actual),actual.isSubset(of:scene ? fields : fields.union(["displayName","appearance"])) else { throw NOOTAError.invalid }
+        if let rawName = object["displayName"] {
+            guard let name = rawName as? String,NOPlayfulResourceDraft.validName(name) else { throw NOOTAError.invalid }
+        }
+        if let rawAppearance = object["appearance"] {
+            guard let appearance = rawAppearance as? [String:String],Set(appearance.keys) == ["pattern","accent","finColor"],
+                  let pattern = appearance["pattern"],NOPlayfulResourceDraft.patterns.contains(pattern),
+                  let accent = appearance["accent"],let fin = appearance["finColor"],
+                  NOSceneSchema.color(accent),NOSceneSchema.color(fin) else { throw NOOTAError.invalid }
+        }
         if scene {
             _ = try NOScenePresentation.parseConfig(payload)
         }
@@ -370,7 +381,7 @@ enum NOResourceCreator {
         let body = try JSONSerialization.data(withJSONObject:object,options:[.sortedKeys])
         let digest = SHA256.hash(data:body).map { String(format:"%02x",$0) }.joined()
         let manifest: [String:Any] = ["schemaVersion":1,"packageType":scene ? "scene" : "creature",
-            "speciesId":id,"packageVersion":version,"minEngineVersion":scene ? "1.2.0" : "1.1.0",
+            "speciesId":id,"packageVersion":version,"minEngineVersion":scene ? "1.2.0" : (extended ? "1.3.0" : "1.1.0"),
             "dependencies":deps,"files":[payloadName:digest]]
         let manifestBytes = try JSONSerialization.data(withJSONObject:manifest,options:[.sortedKeys])
         let signer = try key ?? signingKey()
@@ -435,13 +446,24 @@ nonisolated enum NOPlayfulResourceDraft {
     static let colors = ["#54E6FF","#FF85D4","#FFD45C","#8DFF9B","#B59BFF"]
     static let backgrounds = ["#031D35","#280C3C","#06352C","#311B24","#02070C"]
     static let species = ["neon_fish","clownfish","jellyfish","sea_turtle","dolphin","blue_whale"]
-    static func creature(id: String, shape: Int, color: Int, size: Int, speed: Int, school: Bool) throws -> String {
+    static let patterns = ["none","stripes","spots"]
+    static func validName(_ name: String) -> Bool {
+        (1...60).contains(name.unicodeScalars.count) && name == name.trimmingCharacters(in:.whitespacesAndNewlines) &&
+        !name.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) || CharacterSet.illegalCharacters.contains($0) || ($0.properties.generalCategory == .format) }
+    }
+    static func creature(id: String, shape: Int, color: Int, size: Int, speed: Int, school: Bool,
+                         name: String? = nil, pattern: Int = 0, accent: Int = 0, fin: Int = 0) throws -> String {
         guard NOSceneSchema.id(id), shapes.indices.contains(shape),colors.indices.contains(color),
               (0...2).contains(size),(0...2).contains(speed) else { throw NOOTAError.invalid }
         let food = ["flake","meat","krill","meat","plankton","shrimp","flake"][shape]
-        let obj: [String:Any] = ["id":id,"shape":shapes[shape],"color":colors[color],
+        var obj: [String:Any] = ["id":id,"shape":shapes[shape],"color":colors[color],
             "scale":[0.4,0.7,1.2][size],"speed":[30,64,100][speed],"food":[food],
             "count":0,"school":school,"min_y":130,"max_y":520]
+        if let name {
+            guard validName(name),patterns.indices.contains(pattern),colors.indices.contains(accent),colors.indices.contains(fin) else { throw NOOTAError.invalid }
+            obj["displayName"] = name
+            obj["appearance"] = ["pattern":patterns[pattern],"accent":colors[accent],"finColor":colors[fin]]
+        }
         return String(decoding:try JSONSerialization.data(withJSONObject:obj,options:[.prettyPrinted,.sortedKeys]),as:UTF8.self)
     }
     static func scene(id: String,name: String,color: Int,bubbles: Int,population: [Int],dayNight: Bool) throws -> String {
@@ -571,6 +593,9 @@ private final class NOResourceCreatorViewController: UIViewController {
     private let mode = UISegmentedControl(items:[NOL10n.text("creator.play"),NOL10n.text("creator.advanced")])
     private let shape = UISegmentedControl(items:NOPlayfulResourceDraft.icons)
     private let palette = UISegmentedControl(items:["🔵","🩷","🟡","🟢","🟣"])
+    private let accentPalette = UISegmentedControl(items:["🔵","🩷","🟡","🟢","🟣"])
+    private let finPalette = UISegmentedControl(items:["🔵","🩷","🟡","🟢","🟣"])
+    private let patternChoice = UISegmentedControl(items:["○","≋","•••"])
     private let sizeChoice = UISegmentedControl(items:["●","●●","●●●"])
     private let speedChoice = UISegmentedControl(items:["🐌","🐟","⚡"])
     private let bubbles = UISegmentedControl(items:["🫧","🫧🫧","🫧🫧🫧"])
@@ -630,11 +655,12 @@ private final class NOResourceCreatorViewController: UIViewController {
         expert.axis = .vertical; expert.spacing = 10
         mode.selectedSegmentIndex = 0
         mode.addTarget(self,action:#selector(changeMode),for:.valueChanged)
-        for control in [shape,palette,sizeChoice,speedChoice,bubbles] {
+        for control in [shape,palette,accentPalette,finPalette,patternChoice,sizeChoice,speedChoice,bubbles] {
             control.selectedSegmentIndex = 0
             control.addTarget(self,action:#selector(refreshPreview),for:.valueChanged)
             control.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive = true
         }
+        accentPalette.selectedSegmentIndex = 2; finPalette.selectedSegmentIndex = 4
         sizeChoice.selectedSegmentIndex = 1; speedChoice.selectedSegmentIndex = 1
         bubbles.selectedSegmentIndex = 1; school.isOn = true
         shape.accessibilityLabel = NOL10n.text("creator.shape")
@@ -699,8 +725,11 @@ private final class NOResourceCreatorViewController: UIViewController {
             return try NOPlayfulResourceDraft.scene(id:sceneID,name:name.isEmpty ? NOL10n.text("creator.myOcean") : name,
                 color:palette.selectedSegmentIndex,bubbles:bubbles.selectedSegmentIndex,population:population.map { Int($0.value) },dayNight:dayNight.isOn)
         }
+        let rawName = (creatureName.text ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
+        let name = rawName.isEmpty ? NOL10n.text("creator.friend") : rawName
         return try NOPlayfulResourceDraft.creature(id:creatureID,shape:shape.selectedSegmentIndex,color:palette.selectedSegmentIndex,
-            size:sizeChoice.selectedSegmentIndex,speed:speedChoice.selectedSegmentIndex,school:school.isOn)
+            size:sizeChoice.selectedSegmentIndex,speed:speedChoice.selectedSegmentIndex,school:school.isOn,
+            name:name,pattern:patternChoice.selectedSegmentIndex,accent:accentPalette.selectedSegmentIndex,fin:finPalette.selectedSegmentIndex)
     }
     private func rebuildEasy() {
         NOLifePresentation.clear(easy)
@@ -719,6 +748,7 @@ private final class NOResourceCreatorViewController: UIViewController {
             }
         } else {
             add("creator.name",creatureName); add("creator.shape",shape); add("creator.color",palette); add("creator.size",sizeChoice)
+            add("creator.pattern",patternChoice); add("creator.accent",accentPalette); add("creator.finColor",finPalette)
             add("creator.speed",speedChoice); add("creator.school",school)
             easy.addArrangedSubview(NOComponents.label(NOL10n.text("creator.adoptHint"),secondary:true))
         }
@@ -728,6 +758,9 @@ private final class NOResourceCreatorViewController: UIViewController {
         guard mode.selectedSegmentIndex == 0 else { return }
         shape.selectedSegmentIndex = Int.random(in:NOPlayfulResourceDraft.shapes.indices)
         palette.selectedSegmentIndex = Int.random(in:NOPlayfulResourceDraft.colors.indices)
+        accentPalette.selectedSegmentIndex = Int.random(in:NOPlayfulResourceDraft.colors.indices)
+        finPalette.selectedSegmentIndex = Int.random(in:NOPlayfulResourceDraft.colors.indices)
+        patternChoice.selectedSegmentIndex = Int.random(in:NOPlayfulResourceDraft.patterns.indices)
         sizeChoice.selectedSegmentIndex = Int.random(in:0...2); speedChoice.selectedSegmentIndex = Int.random(in:0...2)
         bubbles.selectedSegmentIndex = Int.random(in:0...2); school.isOn = Bool.random()
         dayNight.isOn = Bool.random()

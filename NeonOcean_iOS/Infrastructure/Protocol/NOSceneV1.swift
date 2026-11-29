@@ -312,6 +312,7 @@ nonisolated struct NOPopulationSpecies: Decodable, Sendable {
     let count: Int
     let available: Bool
     let managed: Bool
+    let displayName: String?
 }
 nonisolated struct NOPopulationIndividual: Decodable, Sendable {
     let uuid: UUID
@@ -341,7 +342,7 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
             guard let capacity,(0...100).contains(capacity),let species,species.count <= 12,
                   next.map({ $0 == species.last?.id && NOSceneSchema.id($0) }) ?? true,
                   Set(species.map(\.id)).count == species.count,
-                  species.allSatisfy({NOSceneSchema.id($0.id) && (0...100).contains($0.count)}),
+                  species.allSatisfy({NOSceneSchema.id($0.id) && (0...100).contains($0.count) && ($0.displayName.map { (1...60).contains($0.unicodeScalars.count) && $0.rangeOfCharacter(from:.controlCharacters) == nil } ?? true)}),
                   species.reduce(0,{$0+$1.count}) <= 100 else { throw NOSceneFailure.invalid }
         case .list,.listPage:
             guard let individuals,individuals.count <= 8,Set(individuals.map(\.uuid)).count == individuals.count,
