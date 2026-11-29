@@ -128,6 +128,8 @@ nonisolated struct NOEcologyPage<Row: NOEcologyRow>: Decodable, Sendable {
     let snapshotId: Int64?
     let savedAt: Double?
     let recovered: Bool?
+    var worldId:String? = nil
+    var worldEpoch:Int? = nil
     let total: Int?
     let offset: Int?
     let items: [Row]?
@@ -152,7 +154,7 @@ nonisolated struct NOEcologyPages<Row: NOEcologyRow>: Sendable {
             if stamp != nil { throw NOLifeFailure.snapshotChanged }
             unavailable = true; return
         }
-        let incoming = try NOLifeStamp(id: page.snapshotId,savedAt:page.savedAt,recovered:page.recovered)
+        let incoming = try NOLifeStamp(id: page.snapshotId,savedAt:page.savedAt,recovered:page.recovered,worldId:page.worldId,worldEpoch:page.worldEpoch)
         if let stamp, stamp != incoming { throw NOLifeFailure.snapshotChanged }
         guard let count = page.total, (0...Row.collection.maximum).contains(count),
               page.offset == offset, offset <= count, total == nil || total == count,
@@ -179,7 +181,7 @@ nonisolated struct NOEcologyPages<Row: NOEcologyRow>: Sendable {
         guard Row.collection == .events, let start = tailStart, start > 0,
               (1...20).contains(limit), offset >= 0, offset == start - limit else { throw NOLifeFailure.invalid }
         guard page.available else { throw NOLifeFailure.snapshotChanged }
-        let incoming = try NOLifeStamp(id:page.snapshotId,savedAt:page.savedAt,recovered:page.recovered)
+        let incoming = try NOLifeStamp(id:page.snapshotId,savedAt:page.savedAt,recovered:page.recovered,worldId:page.worldId,worldEpoch:page.worldEpoch)
         guard incoming == stamp else { throw NOLifeFailure.snapshotChanged }
         guard page.total == total, page.offset == offset, let items = page.items, items.count == limit else { throw NOLifeFailure.invalid }
         for item in items { try item.validate() }
