@@ -1,0 +1,53 @@
+name: Neon life cross-platform regression
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'NeonOcean_iOS/Infrastructure/Protocol/NOLifeModels.swift'
+      - 'NeonOcean_iOS/Features/MarineLife/**'
+      - 'NeonOcean_iOS/Resources/species_education_v1.json'
+      - 'NeonOceanTests/NOLifeModelTests.swift'
+      - 'Scripts/sync_food_web.py'
+      - 'Scripts/validate_protocols.sh'
+      - '.github/workflows/neon-life-regression.yml'
+permissions:
+  contents: read
+jobs:
+  cross-platform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ios
+      - uses: actions/checkout@v4
+        with:
+          repository: crazypoo/NeonOcean_Raspberry
+          ref: main
+          path: raspberry
+      - name: Compare canonical offline data
+        run: |
+          set -euo pipefail
+          python3 ios/Scripts/sync_food_web.py raspberry/godot/data/food_web_v1.json --check
+          cmp ios/NeonOcean_iOS/Resources/species_education_v1.json raspberry/godot/data/species_education_v1.json
+      - name: Raspberry food web and education
+        working-directory: raspberry
+        run: |
+          python3 -m unittest discover -s tests -p 'test_food_web.py'
+          python3 -m unittest discover -s tests -p 'test_species_education.py'
+  ios-protocol:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select installed Swift 6.2 or newer Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! swift --version | grep -Eq 'Swift version (6\.[2-9]|[7-9]\.)'; then
+            candidate="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort | tail -1)"
+            test -n "$candidate"
+            sudo xcode-select -s "$candidate/Contents/Developer"
+          fi
+          swift --version
+      - name: Protocol and renderer tests
+        run: bash Scripts/validate_protocols.sh
