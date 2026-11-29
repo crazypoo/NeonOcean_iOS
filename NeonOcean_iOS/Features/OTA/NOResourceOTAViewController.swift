@@ -185,6 +185,9 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         guard canRun,let record,matches(deviceSession.snapshot),!record.terminal,!record.installAttempted,
               deviceSession.snapshot.details?.authorization?.role == .owner,
               let entry = NOChildLibrary.entry(filename:record.name),entry.archive == record.archive else { return }
+        let targetWorld = deviceSession.snapshot.dashboard.status?.world
+        let scoped = deviceSession.snapshot.dashboard.info?.capabilities.contains("world_context_v1") == true
+        if !entry.scene && scoped && targetWorld == nil { message.text = NOL10n.text("creator.installedCheck"); return }
         NOOTAPresentation.confirm(self,key:entry.scene ? "creator.confirmScene" : "creator.confirmCreature") { [weak self] in
             Task { @MainActor [weak self] in
                 let context = LAContext()
@@ -194,11 +197,11 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
                     self?.message.text = NOL10n.text("creator.parentRequired"); return
                 }
                 guard let self,self.record?.id == record.id,self.record?.digest == record.digest else { return }
-                self.guidedInstall(record,entry:entry)
+                self.guidedInstall(record,entry:entry,targetWorld:targetWorld,scoped:scoped)
             }
         }
     }
-    private func guidedInstall(_ record: NOResourceRecord,entry: NOChildLibrary.Entry) {
+    private func guidedInstall(_ record: NOResourceRecord,entry: NOChildLibrary.Entry,targetWorld: NOPopulationWorld?,scoped: Bool) {
         guard canRun,let generation,matches(deviceSession.snapshot),self.record?.id == record.id,self.record?.digest == record.digest,
               !record.installAttempted,!record.terminal,entry.archive == record.archive,deviceSession.snapshot.details?.authorization?.role == .owner else { return }
         let id = UUID(),session = deviceSession
@@ -233,6 +236,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
                         let receipt = try await session.queryScene(.population(command),generation:generation)
                         let reply = try NODeviceDecoder.decode(NOPopulationReply.self,from:receipt.bytes)
                         try reply.validate(for:command)
+                        guard !scoped || (targetWorld != nil && reply.world == targetWorld) else { throw NOOTAError.uncertain }
                         guard reply.ok,let revision = reply.revision,let capacity = reply.capacity else { throw NOOTAError.uncertain }
                         if let item = reply.species?.first(where:{$0.id == entry.resourceID}) {
                             guard item.available,capacity>0 else { break }
