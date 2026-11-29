@@ -85,6 +85,27 @@ nonisolated final class NOLifeModelTests: XCTestCase {
             try graph.validate(expectedIDs:Set(visual.species.keys))
         }
     }
+    func testCommittedRelationshipScopeCompatibility() throws {
+        let graph = try XCTUnwrap(NOLifeRelationshipGraph.bundled)
+        let blob = NOLifeRelationshipGraph.sourceBlob
+        func scope(_ ids: [String], biome: String = "southern_ice", revision: Int = 1, source: String? = nil) throws -> NOLifeRelationshipScope {
+            let object: [String:Any] = ["schemaVersion":1,"revision":revision,
+                "sourceBlob":source ?? blob,"biomeId":biome,"speciesIds":ids]
+            return try JSONDecoder().decode(NOLifeRelationshipScope.self,from:JSONSerialization.data(withJSONObject:object))
+        }
+        let first = try scope(["blue_whale","antarctic_krill"])
+        try first.validate(species:"blue_whale")
+        let members = try XCTUnwrap(first.compatibleMembers(graph:graph,species:"blue_whale"))
+        XCTAssertEqual(Set(graph.diet["blue_whale"] ?? []).intersection(members),["antarctic_krill"])
+        let second = try scope(["blue_whale","orca"],biome:"pacific_kelp")
+        XCTAssertEqual(second.compatibleMembers(graph:graph,species:"blue_whale"),["blue_whale","orca"])
+        XCTAssertNil(try scope(["blue_whale"],revision:2).compatibleMembers(graph:graph,species:"blue_whale"))
+        XCTAssertNil(try scope(["blue_whale"],source:String(repeating:"0",count:40)).compatibleMembers(graph:graph,species:"blue_whale"))
+        XCTAssertNil(try scope(["blue_whale","fish_custom_test"]).compatibleMembers(graph:graph,species:"blue_whale"))
+        XCTAssertThrowsError(try scope(["blue_whale","blue_whale"]).validate(species:"blue_whale"))
+        XCTAssertThrowsError(try scope(["orca"]).validate(species:"blue_whale"))
+        XCTAssertThrowsError(try scope(["blue_whale"],biome:"unknown").validate(species:"blue_whale"))
+    }
     func testConsistentPages() throws {
         var list = NOCreatureList()
         try list.append(page(1, offset: 0,total: 2,ids:[first]), requestedOffset: 0, limit: 1)
