@@ -45,6 +45,7 @@
               "children": [
                 { "path": "NODashboardViewController.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NOOceanSetupViewController.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
+                { "path": "NOWorldsViewController.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
               ],
             }, {
               "kind": "group",
@@ -172,6 +173,7 @@
                 { "path": "NOBindingV1.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NODeviceCommand.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NOOceanBootstrap.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
+                { "path": "NOWorlds.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NODeviceContract.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NODeviceModels.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NOEcologyModels.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },

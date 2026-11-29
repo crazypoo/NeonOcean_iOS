@@ -120,6 +120,9 @@ nonisolated struct NODeviceSnapshot: Sendable {
         // Legacy operator-trusted MAC mode has no Binding role.
         return details.authorization == nil && details.transport == .notification
     }
+    var worldsSupported: Bool {
+        bootstrapSupported && ["world_list","world_preview","world_create","world_switch"].allSatisfy { dashboard.info?.capabilities.contains($0)==true }
+    }
     var bootstrapSupported: Bool {
         sceneAuthorized && details?.authorization?.role == .owner && details?.stableID != nil && dashboard.info?.capabilities.contains("bootstrap_status") == true && dashboard.info?.capabilities.contains("bootstrap_preview") == true && dashboard.info?.capabilities.contains("bootstrap_confirm") == true
     }

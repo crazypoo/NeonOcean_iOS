@@ -3,7 +3,7 @@ import Foundation
 /// Closed read-only command set. No arbitrary JSON or mutation API.
 nonisolated enum NODeviceCommand: Sendable {
     case info, status, diagnostics
-    case bootstrapStatus, oceanCatalog, oceanBiomes(String)
+    case bootstrapStatus, oceanCatalog, oceanBiomes(String), worldList
     case creatures(offset: Int, limit: Int)
     case events(offset: Int, limit: Int)
     case territories(offset: Int, limit: Int)
@@ -12,6 +12,7 @@ nonisolated enum NODeviceCommand: Sendable {
     case lineage(uuid: String)
     var rawValue: String {
         switch self {
+        case .worldList: "world_list"
         case .bootstrapStatus: "bootstrap_status"
         case .oceanCatalog: "ocean_catalog"
         case .oceanBiomes: "ocean_biomes"

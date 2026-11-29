@@ -17,6 +17,10 @@ final class NODashboardViewController: NODeviceAwareViewController {
     private var renderedSupported: Bool?
     private var renderedReady: Bool?
     private var built = false
+    private lazy var worldsButton=NOComponents.button(NOL10n.text("worlds.title"),symbol:"globe") { [weak self] in
+        guard let self,self.deviceSession.snapshot.worldsSupported else { return }
+        self.navigationController?.pushViewController(NOWorldsViewController(deviceSession:self.deviceSession),animated:true)
+    }
     private var promptedGeneration: UUID?
     private var dashboardVisible=false
     private lazy var setupButton = NOComponents.button(NOL10n.text("setup.title"),symbol:"globe") { [weak self] in self?.openOceanSetup() }
@@ -34,6 +38,7 @@ final class NODashboardViewController: NODeviceAwareViewController {
         })
         progress.color = NOTheme.color(.accent)
         add(setupButton)
+        add(worldsButton)
         add(refreshButton)
         add(progress)
         for (title, stack) in [
@@ -95,6 +100,8 @@ final class NODashboardViewController: NODeviceAwareViewController {
         guard built else { return }
         setupButton.isHidden = !snapshot.bootstrapSupported || snapshot.dashboard.status?.available == true
         setupButton.isEnabled = snapshot.canQueryScene && snapshot.canQueryLife
+        worldsButton.isHidden = !snapshot.worldsSupported || snapshot.dashboard.status?.available != true
+        worldsButton.isEnabled = snapshot.canQueryScene && snapshot.canQueryLife
         offerSetup(snapshot)
         let supported = snapshot.phase == .ready && snapshot.details?.capabilities.contains(.device) == true
         refreshButton.isEnabled = supported && snapshot.canQueryLife
