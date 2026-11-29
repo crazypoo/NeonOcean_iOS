@@ -1,3 +1,5 @@
 "NSBluetoothAlwaysUsageDescription" = "連接 NeonOcean 水族箱。";
 "NSMotionUsageDescription" = "使用手機姿態控制投餵。";
 "NSFaceIDUsageDescription" = "安裝兒童創作前驗證裝置擁有者。";
+
+"NSLocationWhenInUseUsageDescription" = "初始化海洋館時可選用定位推薦大洋，座標僅在手機本機處理。";
