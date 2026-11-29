@@ -302,6 +302,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
     private var detail: NOPopulationReply?
     private var generation: UUID?
     private var token: UUID?
+    private var uncertainCommand: NOPopulationCommand?
     private var built = false
     private var busy: Bool { token != nil }
     private lazy var refreshButton = NOComponents.button(NOL10n.text("life.refresh"),symbol:"arrow.clockwise") { [weak self] in
@@ -347,6 +348,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                 guard let self,self.token == id,self.generation == generation else { return }
                 self.token = nil
                 if !result.ok {
+                    if command.isMutation && ["save_uncertain","engine_uncertain"].contains(result.error ?? "") { self.uncertainCommand = command }
                     let key = "population.error." + (result.error ?? "invalid")
                     let localized = NOL10n.text(key)
                     self.status.text = localized == key ? NOL10n.text("scene.uncertain") : localized
@@ -359,7 +361,11 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                     for item in result.species ?? [] { self.speciesNames[item.id] = item.displayName }
                     self.catalog = result; self.selected = nil; self.detail = nil
                 case .list(let sid),.listPage(let sid,_): self.selected = sid; self.detail = result
+                case .receipt:
+                    self.uncertainCommand = nil
+                    self.status.text = NOL10n.text("population.saved"); self.run(.catalog); return
                 case .add,.remove,.habitatPolicy:
+                    self.uncertainCommand = nil
                     // No automatic mutation retry. Refresh authoritative state after success.
                     self.catalog = nil; self.detail = nil; self.selected = nil
                     self.status.text = NOL10n.text("population.saved"); self.run(.catalog); return
@@ -369,6 +375,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                 guard let self,self.token == id,self.generation == generation else { return }
                 self.token = nil
                 if command.isMutation {
+                    self.uncertainCommand = command
                     self.status.text = NOL10n.text("scene.uncertain")
                     self.catalog = nil; self.detail = nil; self.selected = nil
                 } else { self.status.text = NOL10n.text(NOScenePresentation.key(error)) }
@@ -383,13 +390,13 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
         let value = NOL10n.text(key)
         return value == key ? id : value
     }
-    private func chooseHabitatPolicy(revision: Int, current: String) {
+    private func chooseHabitatPolicy(revision: Int, current: String, world: NOPopulationWorld?) {
         guard canRun else { return }
         let dialog = UIAlertController(title:NOL10n.text("habitat.policy"),message:NOL10n.text("habitat.policyHint"),preferredStyle:.alert)
         for policy in ["strict","free","fantasy"] where policy != current {
             dialog.addAction(UIAlertAction(title:NOL10n.text("habitat.policy."+policy),style:.default) { [weak self] _ in
                 guard let self,self.canRun else { return }
-                self.run(.habitatPolicy(policy,revision:revision,request:UUID()))
+                self.run(.habitatPolicy(policy,revision:revision,request:UUID(),world:world))
             })
         }
         dialog.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
@@ -400,6 +407,10 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
         refreshButton.isEnabled = canRun
         backButton.isHidden = selected == nil; backButton.isEnabled = canRun
         NOLifePresentation.clear(body)
+        if let pending = uncertainCommand,let world = pending.world,let request = pending.requestID {
+            let lookup = NOComponents.button(NOL10n.text("population.checkReceipt")) { [weak self] in self?.run(.receipt(request,world:world)) }
+            lookup.isEnabled = canRun; body.addArrangedSubview(lookup)
+        }
         if let sid = selected,let detail,let revision = detail.revision {
             body.addArrangedSubview(NOComponents.label(speciesNames[sid] ?? NOLifePresentation.species(sid),style:.headline))
             for individual in detail.individuals ?? [] {
@@ -408,7 +419,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                     individual.uuid.uuidString + "\n" +
                     [("life.health",individual.health),("life.energy",individual.energy),("life.satiety",individual.satiety),("life.stress",individual.stress)].map { NOL10n.text($0.0) + " " + f.number($0.1) }.joined(separator:" · ")
                 let button = NOComponents.button(NOL10n.text("population.remove"),symbol:"minus.circle") { [weak self] in
-                    self?.confirmRemoval(sid,individual:individual,revision:revision)
+                    self?.confirmRemoval(sid,individual:individual,revision:revision,world:detail.world)
                 }
                 button.isEnabled = canRun
                 body.addArrangedSubview(NOComponents.card([NOComponents.label(text,secondary:true),button]))
@@ -421,7 +432,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
             body.addArrangedSubview(NOComponents.label(NOL10n.text("population.capacity") + ": \(capacity)",style:.headline))
             if let policy = catalog.habitatPolicy {
                 let mode = NOComponents.button(NOL10n.text("habitat.policy") + ": " + NOL10n.text("habitat.policy."+policy),symbol:"globe") { [weak self] in
-                    self?.chooseHabitatPolicy(revision:revision,current:policy)
+                    self?.chooseHabitatPolicy(revision:revision,current:policy,world:catalog.world)
                 }
                 mode.isEnabled = canRun
                 body.addArrangedSubview(mode)
@@ -435,7 +446,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                 let open = NOComponents.button("\(item.displayName ?? NOLifePresentation.species(item.id)) · \(item.count)") { [weak self] in self?.run(.list(item.id)) }
                 open.isEnabled = canRun
                 let add = NOComponents.button(NOL10n.text("population.add"),symbol:"plus.circle") { [weak self] in
-                    self?.askCount(item.id,capacity:capacity,revision:revision)
+                    self?.askCount(item.id,capacity:capacity,revision:revision,world:catalog.world)
                 }
                 add.isEnabled = canRun && item.available && capacity > 0
                 var rows: [UIView] = [open]
@@ -460,23 +471,23 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
             }
         }
     }
-    private func askCount(_ species: String,capacity: Int,revision: Int) {
+    private func askCount(_ species: String,capacity: Int,revision: Int,world: NOPopulationWorld?) {
         guard canRun else { return }
         let dialog = UIAlertController(title:NOL10n.text("population.add"),message:speciesNames[species] ?? NOLifePresentation.species(species),preferredStyle:.alert)
         dialog.addTextField { field in field.text = "1"; field.keyboardType = .numberPad }
         dialog.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
         dialog.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.default) { [weak self,weak dialog] _ in
             guard let self,self.canRun,let count = Int(dialog?.textFields?.first?.text ?? ""), (1...min(12,capacity)).contains(count) else { return }
-            self.run(.add(species:species,count:count,revision:revision,request:UUID()))
+            self.run(.add(species:species,count:count,revision:revision,request:UUID(),world:world))
         })
         present(dialog,animated:true)
     }
-    private func confirmRemoval(_ species: String,individual: NOPopulationIndividual,revision: Int) {
+    private func confirmRemoval(_ species: String,individual: NOPopulationIndividual,revision: Int,world: NOPopulationWorld?) {
         guard canRun else { return }
         let dialog = UIAlertController(title:NOL10n.text("population.remove"),message:individual.uuid.uuidString,preferredStyle:.alert)
         dialog.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
         dialog.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.destructive) { [weak self] _ in
-            self?.run(.remove(species:species,uuid:individual.uuid,revision:revision,request:UUID()))
+            self?.run(.remove(species:species,uuid:individual.uuid,revision:revision,request:UUID(),world:world))
         })
         present(dialog,animated:true)
     }
