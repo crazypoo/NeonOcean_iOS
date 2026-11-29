@@ -39,7 +39,9 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
     let extinct: [String]
     var foodWeb: [String:[String]]? = nil
     func validate() throws {
-        guard Set(stocks.keys) == Set(["phyto","zoo","krill","seaweed"]),
+        let base = Set(["phyto","zoo","krill","seaweed"])
+        let keys = Set(stocks.keys)
+        guard keys == base || keys == base.union(["forage","benthos"]),
               stocks.values.allSatisfy({ (0...1000).contains($0) }),
               [clock,production,recycling,consumed,respiration].allSatisfy(NOLifeValidation.time),
               immigrants >= 0,diseaseCases >= 0,deathCauses.count <= 16,deathCauses.values.allSatisfy({ $0 >= 0 }),

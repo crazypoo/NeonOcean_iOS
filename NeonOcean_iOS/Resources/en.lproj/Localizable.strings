@@ -808,3 +808,5 @@
 "balance.death.water_quality" = "Water quality";
 "balance.death.disease" = "Disease";
 "balance.death.predation" = "Predation";
+"balance.stock.forage" = "Forage fish biomass";
+"balance.stock.benthos" = "Benthic biomass";

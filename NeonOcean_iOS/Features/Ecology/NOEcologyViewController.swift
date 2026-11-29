@@ -170,7 +170,7 @@ final class NOEcologyViewController: NODeviceAwareViewController {
     private func drawBalance(_ value: NOEcologicalBalance) {
         let f = NOLifePresentation.self
         var resources: [UIView] = [NOComponents.label(NOL10n.text("balance.title"),style:.headline),NOComponents.label(NOL10n.text("balance.note"),secondary:true)]
-        for key in ["phyto","zoo","krill","seaweed"] {
+        for key in ["phyto","zoo","krill","seaweed","forage","benthos"] {
             guard let stock = value.stocks[key] else { continue }
             resources.append(f.field("balance.stock." + key,f.number(stock) + "/1000"))
             let bar = UIProgressView(progressViewStyle:.default)
