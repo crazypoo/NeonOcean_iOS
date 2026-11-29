@@ -1447,6 +1447,8 @@ final class NODeviceSession {
     }
 
     func softwareInstall(expected: NOSoftwareV1.Status) async throws {
+        let capabilities=snapshot.dashboard.info?.capabilities ?? []
+        guard !capabilities.contains("launcher_config_guard_v1") || capabilities.contains("launcher_config_ready_v1") else { throw NOOTAError.unavailable }
         guard !snapshot.lanOnly,snapshot.canQuerySoftware,snapshot.softwarePending == nil, !snapshot.softwareIntentFault,expected.canInstall,
               let connection = link,let generation = linkID,let stable = snapshot.details?.stableID,
               lifeID == nil,feedingRun == nil,dashboardTask == nil,authorizationTask == nil else { throw NOOTAError.busy }
