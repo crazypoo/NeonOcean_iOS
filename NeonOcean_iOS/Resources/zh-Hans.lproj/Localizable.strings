@@ -1216,3 +1216,6 @@
 
 "population.dismissReceipt" = "解除未确认请求";
 "population.dismissReceiptHint" = "请先核对实际世界状态。解除不会取消或重试设备操作。";
+
+"device.rendererRecovery" = "上次快照恢复";
+"software.launcherUpdateRequired" = "安装软件前，请先在海洋馆本地更新稳定启动器。";
