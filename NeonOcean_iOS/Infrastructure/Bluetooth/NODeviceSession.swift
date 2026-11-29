@@ -664,6 +664,46 @@ final class NODeviceSession {
     }
 
     /// Scene shares the existing reservation with life, feeding and authorization.
+    private var populationIntentKey:String? {
+        snapshot.details?.stableID.map { "neonocean.population.pending.v1."+($0.uuidString.lowercased()) }
+    }
+    var populationIntentFault:Bool {
+        guard let key=populationIntentKey,UserDefaults.standard.object(forKey:key) != nil else { return false }
+        return pendingPopulationRequest == nil
+    }
+    var pendingPopulationRequest:NOPopulationPending? {
+        guard let key=populationIntentKey,let bytes=UserDefaults.standard.data(forKey:key),
+              let value=try? JSONDecoder().decode(NOPopulationPending.self,from:bytes),
+              value.valid,value.device==snapshot.details?.stableID,
+              value.ownerSlot==snapshot.details?.authorization?.slot,
+              snapshot.details?.authorization?.role == .owner else { return nil }
+        return value
+    }
+    func dismissPopulationIntent() {
+        guard snapshot.details?.authorization?.role == .owner,let key=populationIntentKey else { return }
+        UserDefaults.standard.removeObject(forKey:key)
+        publish()
+    }
+    private func reservePopulationIntent(_ command:NOPopulationCommand) throws -> NOPopulationPending? {
+        guard command.isMutation else { return nil }
+        guard let world=command.world else {
+            if snapshot.dashboard.info?.capabilities.contains("world_context_v1")==true { throw NOSceneFailure.conflict }
+            return nil
+        }
+        guard let device=snapshot.details?.stableID,let auth=snapshot.details?.authorization,auth.role == .owner,
+              let request=command.requestID,let key=populationIntentKey,UserDefaults.standard.object(forKey:key)==nil else { throw NOSceneFailure.uncertain }
+        let value=NOPopulationPending(device:device,ownerSlot:auth.slot,request:request,world:world)
+        guard value.valid else { throw NOSceneFailure.invalid }
+        let data=try JSONEncoder().encode(value)
+        UserDefaults.standard.set(data,forKey:key)
+        guard UserDefaults.standard.data(forKey:key)==data else { throw NOSceneFailure.uncertain }
+        return value
+    }
+    private func clearPopulationIntent(_ intent:NOPopulationPending) {
+        guard pendingPopulationRequest==intent,let key=populationIntentKey else { return }
+        UserDefaults.standard.removeObject(forKey:key)
+    }
+
     func queryScene(_ command: NOSceneCommand, generation: UUID, world:NOPopulationWorld?=nil) async throws -> NOTransactionReceipt {
         guard snapshot.active, snapshot.softwarePending == nil, !snapshot.softwareIntentFault, snapshot.phase == .ready, linkID == generation,
               let lane = transactionLane else { throw NOLifeFailure.disconnected }
@@ -682,10 +722,27 @@ final class NODeviceSession {
             if lifeID == token { lifeID = nil; snapshot.lifeBusy = false; publish() }
         }
         if command.expectedRevision != nil && snapshot.dashboard.info?.capabilities.contains("world_scene_v1")==true && world == nil { throw NOSceneFailure.conflict }
+        var intent:NOPopulationPending?
+        if case .population(let operation)=command {
+            intent=try reservePopulationIntent(operation)
+        }
         let result = try await lane.scene(command,world:world)
         guard snapshot.active, snapshot.phase == .ready, linkID == generation, lifeID == token else {
             if command.isMutation { throw NOSceneFailure.uncertain }
             throw NOLifeFailure.disconnected
+        }
+        if case .population(let operation)=command {
+            // Validate the response before discarding a pending intent. Unknown,
+            // malformed or transport failures leave it available after relaunch.
+            let reply=try NODeviceDecoder.decode(NOPopulationReply.self,from:result.bytes)
+            try reply.validate(for:operation)
+            if let intent {
+                let definitive:Set<String>=["world_context_required","world_context_changed","initialize_world_first","persistence_disabled","candidate_invalid","invalid","conflict","capacity_full","capacity_or_species","not_found","reproduction_busy","species_unavailable","region_mismatch","surface_required","light_required","custom_habitat","temperature_low","temperature_high","salinity_low","salinity_high","depth_mismatch","regional_world_required","catalog_unavailable"]
+                if reply.ok || definitive.contains(reply.error ?? "") { clearPopulationIntent(intent) }
+            } else if case .receipt(let request,let context)=operation,reply.ok,
+                      let pending=pendingPopulationRequest,pending.request==request,pending.world==context {
+                clearPopulationIntent(pending)
+            }
         }
         return result
     }
