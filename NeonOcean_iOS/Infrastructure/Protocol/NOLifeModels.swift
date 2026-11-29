@@ -378,7 +378,7 @@ nonisolated struct NOEducationCatalog: Decodable, Sendable {
 /// Versioned offline simulation graph, exported from Raspberry's canonical food_web_v1.
 /// This is never authoritative for the connected world, custom packs or wild animals.
 nonisolated struct NOLifeRelationshipGraph: Decodable, Sendable {
-    static let sourceBlob = "850b212a97f7ebf206caaa1bb3764345f0da749f"
+    static let sourceBlob = "9745930428598ca62047117636432d85fd5ffde3"
     let schemaVersion: Int
     let revision: Int
     let model: String
