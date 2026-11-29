@@ -146,4 +146,12 @@ nonisolated final class NOEcologyTests: XCTestCase {
         v["externalInput"]=6
         XCTAssertThrowsError(try NOEcologicalBalance.validateMaterial(v,stocks:100,waste:20))
     }
+
+    func testRegionalEnvironment() throws {
+        let json=#"{"revision":1,"biomeId":"pacific_deep","model":"provisional_game_environment","clock":10,"event":"snow_pulse","eventUntil":1800,"eventCount":1,"nextEvent":21600,"seaIce":0,"daylight":0.5,"seasonal":0,"snowImported":0.25,"snowRecycled":0.2,"migrationWindows":0,"migrationWindow":false,"surfaceAccess":false,"depthMin":200,"depthMax":4000,"layers":[{"id":"twilight","minDepth":200,"maxDepth":1000,"pressureBar":61},{"id":"deep","minDepth":1000,"maxDepth":4000,"pressureBar":251}],"temperature":5,"salinity":34.5,"light":0.01}"#
+        let v=try JSONDecoder().decode(NORegionalEnvironment.self,from:Data(json.utf8))
+        try v.validate()
+        let invalid=try JSONDecoder().decode(NORegionalEnvironment.self,from:Data(json.replacingOccurrences(of:"\"pressureBar\":61",with:"\"pressureBar\":1").utf8))
+        XCTAssertThrowsError(try invalid.validate())
+    }
 }

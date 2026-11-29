@@ -27,6 +27,18 @@ nonisolated enum NOOceanBootstrap {
             guard schemaVersion==1,catalogVersion==1,oceans.count==5,Set(oceans.map(\.id))==Set(NOOceanBootstrap.oceans),oceans.allSatisfy({NOOceanBootstrap.namesValid($0.names) && NOSceneSchema.id($0.defaultBiome) && $0.defaultBiome.hasPrefix($0.id+"_")}) else { throw NOSceneFailure.invalid }
         }
     }
+    struct Runtime: Decodable, Equatable, Sendable {
+        let revision:Int
+        let ready:Bool
+        let model:String
+        let surfaceAccess:Bool
+        let daySeconds:Int
+        let yearSeconds:Int
+        let seasonAmplitude:Double
+        let marineSnow:Double
+        let blockedReason:String?
+        var valid:Bool { revision==1 && model=="provisional_game_environment" && daySeconds==86400 && yearSeconds==31557600 && (0...1).contains(seasonAmplitude) && (0...1).contains(marineSnow) && (ready ? blockedReason==nil : blockedReason != nil) }
+    }
     struct Biome: Decodable, Equatable, Sendable {
         let id: String
         let oceanId: String
@@ -35,6 +47,7 @@ nonisolated enum NOOceanBootstrap {
         let activation: String
         let seedCapacity: Int
         let requirements: [String]
+        var runtime:Runtime? = nil
     }
     struct Biomes: Decodable, Sendable {
         let schemaVersion: Int
@@ -42,7 +55,7 @@ nonisolated enum NOOceanBootstrap {
         let oceanId: String
         let biomes: [Biome]
         func validate(ocean: Ocean) throws {
-            guard schemaVersion==1,catalogVersion==1,oceanId==ocean.id,biomes.count==3,Set(biomes.map(\.id)).count==3,biomes.contains(where:{$0.id==ocean.defaultBiome}),biomes.allSatisfy({$0.oceanId==oceanId && NOSceneSchema.id($0.id) && $0.id.hasPrefix(oceanId+"_") && NOOceanBootstrap.namesValid($0.names) && $0.activation=="catalog_only" && (0...80).contains($0.seedCapacity) && $0.requirements.count<=32}) else { throw NOSceneFailure.invalid }
+            guard schemaVersion==1,catalogVersion==1,oceanId==ocean.id,biomes.count==3,Set(biomes.map(\.id)).count==3,biomes.contains(where:{$0.id==ocean.defaultBiome}),biomes.allSatisfy({$0.oceanId==oceanId && NOSceneSchema.id($0.id) && $0.id.hasPrefix(oceanId+"_") && NOOceanBootstrap.namesValid($0.names) && $0.activation=="catalog_only" && (0...80).contains($0.seedCapacity) &&  $0.requirements.count<=32 && ($0.runtime.map { $0.valid } ?? true)}) else { throw NOSceneFailure.invalid }
         }
     }
     struct Preview: Decodable, Sendable {
@@ -58,7 +71,7 @@ nonisolated enum NOOceanBootstrap {
         let requirements: [String]
         func validate(expected: Config,biome: Biome) throws {
             try config.validate()
-            guard schemaVersion==1,state=="configuring",config==expected,NOOceanBootstrap.validToken(previewToken),population.count<=64,population.allSatisfy({NOSceneSchema.id($0.key) && (1...20).contains($0.value)}),(0...80).contains(count),population.values.reduce(0,+)==count,count==biome.seedCapacity,provisional,(!ready || count>0) else { throw NOSceneFailure.invalid }
+            guard schemaVersion==1,state=="configuring",config==expected,NOOceanBootstrap.validToken(previewToken),population.count<=64,population.allSatisfy({NOSceneSchema.id($0.key) && (1...20).contains($0.value)}),(0...80).contains(count),population.values.reduce(0,+)==count,count==biome.seedCapacity,provisional,(!ready || count>0),biome.runtime.map({$0.ready==ready}) ?? true else { throw NOSceneFailure.invalid }
         }
     }
     struct Status: Decodable, Sendable {

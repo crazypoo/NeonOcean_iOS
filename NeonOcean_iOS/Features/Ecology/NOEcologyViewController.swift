@@ -165,7 +165,31 @@ final class NOEcologyViewController: NODeviceAwareViewController {
         }
         meters.append(NOComponents.label(NOL10n.text("device.simulatedScores"),secondary:true))
         body.addArrangedSubview(NOComponents.card(meters))
+        if let habitat = v.regionalEnvironment { drawHabitat(habitat) }
         if let balance = v.balance { drawBalance(balance) }
+    }
+    private func drawHabitat(_ value: NORegionalEnvironment) {
+        let f=NOLifePresentation.self
+        var rows:[UIView]=[NOComponents.label(NOL10n.text("habitat.title"),style:.headline),NOComponents.label(NOL10n.text("habitat.hint"),secondary:true)]
+        rows.append(f.field("foodweb.region",NOL10n.text("worlds.biome."+value.biomeId)))
+        rows.append(f.field("habitat.temperature",f.number(value.temperature)+" °C"))
+        rows.append(f.field("habitat.salinity",f.number(value.salinity)+" PSU"))
+        rows.append(f.field("habitat.light",f.number(value.light*100)+"%"))
+        rows.append(f.field("habitat.ice",f.number(value.seaIce*100)+"%"))
+        rows.append(f.field("habitat.daylight",f.number(value.daylight*100)+"%"))
+        rows.append(f.field("habitat.seasonal",f.number(value.seasonal)))
+        rows.append(f.field("habitat.clock",f.number(value.clock/3600)+" h"))
+        rows.append(f.field("habitat.surface",NOL10n.text(value.surfaceAccess ? "habitat.yes":"habitat.no")))
+        rows.append(f.field("habitat.migration",NOL10n.text(value.migrationWindow ? "habitat.yes":"habitat.no")))
+        rows.append(f.field("habitat.migrationWindows",String(value.migrationWindows)))
+        rows.append(f.field("habitat.event",NOL10n.text("habitat.event."+(value.event.isEmpty ? "none":value.event))))
+        rows.append(f.field("habitat.eventCount",String(value.eventCount)))
+        rows.append(f.field("habitat.snowImported",f.number(value.snowImported)))
+        rows.append(f.field("habitat.snowRecycled",f.number(value.snowRecycled ?? 0)))
+        for layer in value.layers {
+            rows.append(f.field("habitat.layer."+layer.id,f.number(layer.minDepth)+"–"+f.number(layer.maxDepth)+" m · "+f.number(layer.pressureBar)+" bar"))
+        }
+        body.addArrangedSubview(NOComponents.card(rows))
     }
     private func drawBalance(_ value: NOEcologicalBalance) {
         let f = NOLifePresentation.self

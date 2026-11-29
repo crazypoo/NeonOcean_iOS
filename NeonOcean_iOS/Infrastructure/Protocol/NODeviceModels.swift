@@ -119,6 +119,7 @@ nonisolated struct NODeviceStatus: Decodable, Equatable, Sendable {
     let territories: Int?
     let relations: Int?
     var balance: NOEcologicalBalance? = nil
+    var regionalEnvironment: NORegionalEnvironment? = nil
 
     func validate() throws {
         guard available else { return }
@@ -131,6 +132,8 @@ nonisolated struct NODeviceStatus: Decodable, Equatable, Sendable {
               let oxygen, (0...100).contains(oxygen), let quality, (0...100).contains(quality),
               let nutrients, (0...100).contains(nutrients) else { throw NOTransactionV1.Failure.invalidModel }
         try balance?.validate()
+        try regionalEnvironment?.validate()
+        if let region=regionalEnvironment, let biome=balance?.foodWebBiome,region.biomeId != biome { throw NOTransactionV1.Failure.invalidModel }
         if let mineral=balance?.materialLedger?["mineralCurrent"], abs(mineral-nutrients/0.014)>0.002 { throw NOTransactionV1.Failure.invalidModel }
     }
 
@@ -231,5 +234,55 @@ nonisolated struct NOFoodWebPage: Decodable, Equatable, Sendable {
               items.count == min(limit,max(0,total-offset)), Set(items).count == items.count,
               items.allSatisfy({ Self.identifier($0.source) && Self.identifier($0.target) && Self.kinds.contains($0.kind) && (revision==2 || !["parasitism","habitat"].contains($0.kind)) && ($0.source != $0.target || $0.kind == "cooperation") }),
               unsupported.count <= 16, unsupported.allSatisfy(Self.identifier) else { throw NOLifeFailure.invalid }
+    }
+}
+
+
+/// Optional telemetry from the currently saved regional world; units are game proxies.
+nonisolated struct NORegionalEnvironment: Decodable, Equatable, Sendable {
+    struct Layer: Decodable, Equatable, Sendable {
+        let id: String
+        let minDepth: Double
+        let maxDepth: Double
+        let pressureBar: Double
+    }
+    let revision:Int
+    let biomeId:String
+    let model:String
+    let clock:Double
+    let event:String
+    let eventUntil:Double
+    let eventCount:Int
+    let nextEvent:Double
+    let seaIce:Double
+    let daylight:Double
+    let seasonal:Double
+    let snowImported:Double
+    let snowRecycled:Double?
+    let migrationWindows:Int
+    let migrationWindow:Bool
+    let surfaceAccess:Bool
+    let depthMin:Double
+    let depthMax:Double
+    let layers:[Layer]
+    let temperature:Double
+    let salinity:Double
+    let light:Double
+    func validate() throws {
+        guard revision==1,model=="provisional_game_environment",biomeId != "legacy",NOFoodWebPage.biomes.contains(biomeId),
+              [clock,eventUntil,nextEvent,snowImported,snowRecycled ?? 0].allSatisfy({$0.isFinite && $0>=0}),
+              eventCount>=0,migrationWindows>=0,["","heatwave","cold_snap","storm","low_oxygen","algal_bloom","snow_pulse"].contains(event),
+              (0...0.92).contains(seaIce),(0...1).contains(daylight),(-1...1).contains(seasonal),
+              (-2...40).contains(temperature),(0...45).contains(salinity),(0...1).contains(light),
+              (0...11000).contains(depthMin),(0...11000).contains(depthMax),depthMax>depthMin,surfaceAccess==(depthMin==0),
+              (1...3).contains(layers.count),layers.first?.minDepth==depthMin,layers.last?.maxDepth==depthMax,
+              Set(layers.map(\.id)).count==layers.count else { throw NOTransactionV1.Failure.invalidModel }
+        var previous=depthMin
+        for layer in layers {
+            guard ["surface","twilight","deep"].contains(layer.id),layer.minDepth==previous,
+                  layer.maxDepth>layer.minDepth,layer.maxDepth<=depthMax,layer.pressureBar.isFinite,
+                  abs(layer.pressureBar-(1+(layer.minDepth+layer.maxDepth)*0.05))<0.001 else { throw NOTransactionV1.Failure.invalidModel }
+            previous=layer.maxDepth
+        }
     }
 }

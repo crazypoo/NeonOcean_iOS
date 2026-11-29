@@ -179,7 +179,7 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
             return UIAction(title:title,state:ocean?.id==value.id ? .on:.off) { [weak self] _ in self?.selectOcean(value) }
         })
         biomeButton.menu=UIMenu(children:regions.map { value in
-            UIAction(title:localized(value.names)+" · "+String(value.seedCapacity),state:biome?.id==value.id ? .on:.off) { [weak self] _ in
+            UIAction(title:localized(value.names)+" · "+String(value.seedCapacity)+(value.runtime.map { " · "+NOL10n.text($0.ready ? "habitat.provisional":"habitat.previewOnly") } ?? ""),state:biome?.id==value.id ? .on:.off) { [weak self] _ in
                 guard let self,self.canRun,self.status?.state=="paired" else { return }
                 self.biome=value;self.invalidatePreview()
             }
