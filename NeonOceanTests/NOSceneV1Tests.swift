@@ -12,6 +12,29 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
     private func object(_ command: NOSceneCommand) throws -> [String:Any] {
         try XCTUnwrap(JSONSerialization.jsonObject(with:command.encoded()) as? [String:Any])
     }
+    func testHabitatPolicyAndLegacyCatalog() throws {
+        let id = UUID()
+        let command = NOPopulationCommand.habitatPolicy("free",revision:3,request:id)
+        let json = try object(.population(command))
+        XCTAssertEqual(json["op"] as? String,"population_policy")
+        XCTAssertEqual(json["policy"] as? String,"free")
+        XCTAssertEqual(json["revision"] as? Int,3)
+        XCTAssertTrue(command.isMutation)
+        XCTAssertThrowsError(try NOPopulationCommand.habitatPolicy("invalid",revision:3,request:id).encoded())
+        let legacy = #"{"ok":true,"revision":3,"capacity":4,"species":[{"id":"orca","count":0,"available":false,"managed":false}]}"#
+        let old = try JSONDecoder().decode(NOPopulationReply.self,from:Data(legacy.utf8))
+        try old.validate(for:.catalog)
+        XCTAssertNil(old.habitatPolicy)
+        XCTAssertNil(old.species?.first?.habitatReason)
+        let modern = #"{"ok":true,"revision":3,"capacity":4,"habitatPolicy":"strict","habitatBiome":"pacific_reef","habitatTemperature":27,"species":[{"id":"emperor_penguin","count":0,"available":false,"managed":false,"habitatReason":"region_mismatch","recommendedBiomes":["southern_ice","southern_shelf"]}]}"#
+        let new = try JSONDecoder().decode(NOPopulationReply.self,from:Data(modern.utf8))
+        try new.validate(for:.catalog)
+        XCTAssertEqual(new.species?.first?.habitatReason,"region_mismatch")
+        let invalid = try JSONDecoder().decode(NOPopulationReply.self,from:Data(modern.replacingOccurrences(of:"region_mismatch",with:"ok").utf8))
+        XCTAssertThrowsError(try invalid.validate(for:.catalog))
+        let reply = try JSONDecoder().decode(NOPopulationReply.self,from:Data(#"{"ok":true,"revision":4,"habitatPolicy":"free","affected":[]}"#.utf8))
+        try reply.validate(for:command)
+    }
     func testSceneSchemaAndIdentity() throws {
         let value = config()
         try value.validate()
