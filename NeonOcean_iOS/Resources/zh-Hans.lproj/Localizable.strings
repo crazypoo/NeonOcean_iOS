@@ -739,3 +739,16 @@
 "creator.export" = "生成并导出 .neonpack";
 "creator.offline" = "现在可导出资源包。连接有授权且暂存区为空的设备后可直接暂存，也可稍后导入已导出的文件。";
 "creator.generated" = "签名资源包已生成，可保存到文件或分享。";
+"creator.play" = "趣味创作";
+"creator.advanced" = "高级 JSON";
+"creator.shape" = "选一种海洋伙伴";
+"creator.color" = "选个颜色";
+"creator.size" = "想要多大？";
+"creator.speed" = "游得多快？";
+"creator.school" = "一起游泳";
+"creator.bubbles" = "气泡";
+"creator.dayNight" = "昼夜变化";
+"creator.myOcean" = "我的海洋";
+"creator.pickFriends" = "选择海洋伙伴";
+"creator.adoptHint" = "家长安装资源包后，就可以在海洋馆添加你设计的新生物。";
+"creator.previewHint" = "趣味预览（示意图，非海洋馆实际渲染）";

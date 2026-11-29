@@ -739,3 +739,16 @@
 "creator.export" = "產生並匯出 .neonpack";
 "creator.offline" = "現在可匯出資源包。連接已授權且暫存區為空的裝置後可直接暫存，亦可稍後匯入已匯出的檔案。";
 "creator.generated" = "簽章資源包已產生，可儲存到檔案或分享。";
+"creator.play" = "趣味創作";
+"creator.advanced" = "進階 JSON";
+"creator.shape" = "選一種海洋夥伴";
+"creator.color" = "選個顏色";
+"creator.size" = "想要多大？";
+"creator.speed" = "游得多快？";
+"creator.school" = "一起游泳";
+"creator.bubbles" = "氣泡";
+"creator.dayNight" = "晝夜變化";
+"creator.myOcean" = "我的海洋";
+"creator.pickFriends" = "選擇海洋夥伴";
+"creator.adoptHint" = "家長安裝資源包後，就可以在海洋館新增你設計的新生物。";
+"creator.previewHint" = "趣味預覽（示意圖，非海洋館實際渲染）";

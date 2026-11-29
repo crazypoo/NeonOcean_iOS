@@ -333,6 +333,37 @@ enum NOResourceCreator {
     }
 }
 
+// Pure data generator; the child-facing controls never need to edit JSON.
+nonisolated enum NOPlayfulResourceDraft {
+    static let shapes = ["fish","shark","whale","dolphin","jelly","turtle"]
+    static let icons = ["🐠","🦈","🐋","🐬","🪼","🐢"]
+    static let colors = ["#54E6FF","#FF85D4","#FFD45C","#8DFF9B","#B59BFF"]
+    static let backgrounds = ["#031D35","#280C3C","#06352C","#311B24","#02070C"]
+    static let species = ["neon_fish","clownfish","jellyfish","sea_turtle","dolphin","blue_whale"]
+    static func creature(id: String, shape: Int, color: Int, size: Int, speed: Int, school: Bool) throws -> String {
+        guard NOSceneSchema.id(id), shapes.indices.contains(shape),colors.indices.contains(color),
+              (0...2).contains(size),(0...2).contains(speed) else { throw NOOTAError.invalid }
+        let food = ["flake","meat","krill","meat","plankton","shrimp"][shape]
+        let obj: [String:Any] = ["id":id,"shape":shapes[shape],"color":colors[color],
+            "scale":[0.4,0.7,1.2][size],"speed":[30,64,100][speed],"food":[food],
+            "count":0,"school":school,"min_y":130,"max_y":520]
+        return String(decoding:try JSONSerialization.data(withJSONObject:obj,options:[.prettyPrinted,.sortedKeys]),as:UTF8.self)
+    }
+    static func scene(id: String,name: String,color: Int,bubbles: Int,population: [Int],dayNight: Bool) throws -> String {
+        guard backgrounds.indices.contains(color),(0...2).contains(bubbles),population.count==species.count,
+              population.allSatisfy({(0...12).contains($0)}) else { throw NOOTAError.invalid }
+        let counts = Dictionary(uniqueKeysWithValues:zip(species,population))
+        let config = NOSceneConfig(schemaVersion:1,id:id,name:name,
+            visual:.init(background:backgrounds[color],glow:1,brightness:1,bubbles:[4,16,32][bubbles],seaweed:8,scale:0,dayNight:dayNight,expressions:NOSceneSchema.expressions),
+            environment:.init(currentX:0,currentY:0,temperature:24,salinity:35,aeration:0.7,light:0.8),
+            rules:.init(mode:"pet",breeding:true,genetics:true,predation:true,lethal:false,territory:true,symbiosis:true,environment:true),
+            population:counts,decorations:[])
+        try config.validate()
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted,.sortedKeys]
+        return String(decoding:try encoder.encode(config),as:UTF8.self)
+    }
+}
+
 @MainActor
 private final class NOResourceCreatorViewController: UIViewController {
     private let canStage: Bool
@@ -342,6 +373,23 @@ private final class NOResourceCreatorViewController: UIViewController {
     private let version = UITextField()
     private let dependencies = UITextField()
     private let message = NOComponents.label("",secondary:true)
+    private let easy = UIStackView()
+    private let expert = UIStackView()
+    private let mode = UISegmentedControl(items:[NOL10n.text("creator.play"),NOL10n.text("creator.advanced")])
+    private let shape = UISegmentedControl(items:NOPlayfulResourceDraft.icons)
+    private let palette = UISegmentedControl(items:["🔵","🩷","🟡","🟢","🟣"])
+    private let sizeChoice = UISegmentedControl(items:["●","●●","●●●"])
+    private let speedChoice = UISegmentedControl(items:["🐌","🐟","⚡"])
+    private let bubbles = UISegmentedControl(items:["🫧","🫧🫧","🫧🫧🫧"])
+    private let school = UISwitch()
+    private let dayNight = UISwitch()
+    private let sceneName = UITextField()
+    private let preview = UIImageView()
+    private let previewCaption = NOComponents.label("",secondary:true)
+    private var population: [UIStepper] = []
+    private var populationLabels: [UILabel] = []
+    private let creatureID = "fish_" + UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased()
+    private let sceneID = "scene_" + UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased()
     init(canStage: Bool,stage: @escaping @MainActor (String,Data) throws -> Void) {
         self.canStage = canStage
         self.stage = stage
@@ -384,40 +432,129 @@ private final class NOResourceCreatorViewController: UIViewController {
         version.text = "1.0.0"; dependencies.text = "{}"
         let stageButton = NOComponents.button(NOL10n.text("creator.stage")) { [weak self] in self?.make() }
         stageButton.isEnabled = canStage
-        for v in [NOComponents.label(NOL10n.text("creator.hint"),secondary:true),kind,
-                  NOComponents.label(NOL10n.text("creator.version")),version,
-                  NOComponents.label(NOL10n.text("creator.dependencies")),dependencies,payload,
+        easy.axis = .vertical; easy.spacing = 14
+        expert.axis = .vertical; expert.spacing = 10
+        mode.selectedSegmentIndex = 0
+        mode.addTarget(self,action:#selector(changeMode),for:.valueChanged)
+        for control in [shape,palette,sizeChoice,speedChoice,bubbles] {
+            control.selectedSegmentIndex = 0
+            control.addTarget(self,action:#selector(refreshPreview),for:.valueChanged)
+            control.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive = true
+        }
+        sizeChoice.selectedSegmentIndex = 1; speedChoice.selectedSegmentIndex = 1
+        bubbles.selectedSegmentIndex = 1; school.isOn = true
+        shape.accessibilityLabel = NOL10n.text("creator.shape")
+        palette.accessibilityLabel = NOL10n.text("creator.color")
+        sizeChoice.accessibilityLabel = NOL10n.text("creator.size")
+        speedChoice.accessibilityLabel = NOL10n.text("creator.speed")
+        bubbles.accessibilityLabel = NOL10n.text("creator.bubbles")
+        school.accessibilityLabel = NOL10n.text("creator.school")
+        dayNight.accessibilityLabel = NOL10n.text("creator.dayNight")
+        sceneName.borderStyle = .roundedRect
+        sceneName.placeholder = NOL10n.text("creator.myOcean")
+        sceneName.text = NOL10n.text("creator.myOcean")
+        preview.contentMode = .scaleAspectFit
+        preview.layer.cornerRadius = 16; preview.clipsToBounds = true
+        preview.heightAnchor.constraint(equalToConstant:150).isActive = true
+        preview.isAccessibilityElement = true
+        for i in NOPlayfulResourceDraft.species.indices {
+            let step = UIStepper(); step.minimumValue = 0; step.maximumValue = 12; step.value = i==0 ? 4 : 0
+            step.accessibilityLabel = NOLifePresentation.species(NOPlayfulResourceDraft.species[i])
+            step.addTarget(self,action:#selector(refreshPreview),for:.valueChanged)
+            population.append(step); populationLabels.append(NOComponents.label(""))
+        }
+        for v in [NOComponents.label(NOL10n.text("creator.hint"),secondary:true),kind,mode,preview,previewCaption,easy,expert,
                   NOComponents.button(NOL10n.text("creator.key")) { [weak self] in self?.shareKey() },
                   NOComponents.button(NOL10n.text("creator.export")) { [weak self] in self?.exportPack() },
                   stageButton,message] as [UIView] {
             stack.addArrangedSubview(v)
         }
-        resetTemplate()
+        for v in [NOComponents.label(NOL10n.text("creator.version")),version,
+                  NOComponents.label(NOL10n.text("creator.dependencies")),dependencies,payload] as [UIView] {
+            expert.addArrangedSubview(v)
+        }
+        rebuildEasy()
+        expert.isHidden = true
         if !canStage { message.text = NOL10n.text("creator.offline") }
     }
     @objc private func close() { dismiss(animated:true) }
-    @objc private func changeKind() { resetTemplate() }
-    private func resetTemplate() {
+    @objc private func changeKind() {
+        rebuildEasy()
+        if mode.selectedSegmentIndex == 1 { syncDraft() }
+    }
+    @objc private func changeMode() {
+        let advanced = mode.selectedSegmentIndex == 1
+        if advanced { syncDraft() }
+        easy.isHidden = advanced; expert.isHidden = !advanced
+        preview.isHidden = advanced; previewCaption.isHidden = advanced
+    }
+    private func syncDraft() {
+        do { payload.text = try easyDraft(); version.text = "1.0.0"; dependencies.text = "{}" }
+        catch { message.text = NOL10n.text("ota.invalid") }
+    }
+    private func easyDraft() throws -> String {
         if kind.selectedSegmentIndex == 1 {
-            payload.text = """
-            {
-              "schemaVersion": 1, "id": "my_scene", "name": "My Scene",
-              "visual": {"background":"#080418","glow":1.3,"brightness":1,"bubbles":12,"seaweed":2,"scale":0,"dayNight":false,"expressions":["feeding","life","territory","eco","other"]},
-              "environment": {"currentX":0,"currentY":0,"temperature":24,"salinity":35,"aeration":0.7,"light":0.25},
-              "rules": {"mode":"pet","breeding":true,"genetics":true,"predation":true,"lethal":false,"territory":true,"symbiosis":true,"environment":true},
-              "population": {"squid":4,"jellyfish":6}, "decorations":[]
-            }
-            """
-        } else {
-            payload.text = """
-            {
-              "id": "my_neon_fish", "shape": "fish", "color": "#FF85D4",
-              "scale": 0.65, "speed": 64, "food": ["flake"],
-              "count": 0, "school": true, "min_y": 130, "max_y": 520
-            }
-            """
+            let name = String((sceneName.text ?? "").prefix(60))
+            return try NOPlayfulResourceDraft.scene(id:sceneID,name:name.isEmpty ? NOL10n.text("creator.myOcean") : name,
+                color:palette.selectedSegmentIndex,bubbles:bubbles.selectedSegmentIndex,population:population.map { Int($0.value) },dayNight:dayNight.isOn)
         }
-        dependencies.text = "{}"
+        return try NOPlayfulResourceDraft.creature(id:creatureID,shape:shape.selectedSegmentIndex,color:palette.selectedSegmentIndex,
+            size:sizeChoice.selectedSegmentIndex,speed:speedChoice.selectedSegmentIndex,school:school.isOn)
+    }
+    private func rebuildEasy() {
+        NOLifePresentation.clear(easy)
+        func add(_ key: String,_ control: UIView) {
+            easy.addArrangedSubview(NOComponents.label(NOL10n.text(key),style:.headline))
+            easy.addArrangedSubview(control)
+        }
+        if kind.selectedSegmentIndex == 1 {
+            add("creator.myOcean",sceneName); add("creator.color",palette); add("creator.bubbles",bubbles)
+            add("creator.dayNight",dayNight)
+            easy.addArrangedSubview(NOComponents.label(NOL10n.text("creator.pickFriends"),style:.headline))
+            for i in population.indices {
+                let row = UIStackView(arrangedSubviews:[populationLabels[i],population[i]])
+                row.axis = .horizontal; row.alignment = .center; row.spacing = 8
+                easy.addArrangedSubview(row)
+            }
+        } else {
+            add("creator.shape",shape); add("creator.color",palette); add("creator.size",sizeChoice)
+            add("creator.speed",speedChoice); add("creator.school",school)
+            easy.addArrangedSubview(NOComponents.label(NOL10n.text("creator.adoptHint"),secondary:true))
+        }
+        refreshPreview()
+    }
+    @objc private func refreshPreview() {
+        let scene = kind.selectedSegmentIndex == 1
+        let index = max(0,palette.selectedSegmentIndex)
+        let hex = scene ? NOPlayfulResourceDraft.backgrounds[index] : NOPlayfulResourceDraft.colors[index]
+        let rgb = UInt32(hex.dropFirst(),radix:16) ?? 0
+        let tint = UIColor(red:CGFloat((rgb >> 16)&255)/255,green:CGFloat((rgb >> 8)&255)/255,blue:CGFloat(rgb&255)/255,alpha:1)
+        let canvas = CGSize(width:320,height:150)
+        preview.image = UIGraphicsImageRenderer(size:canvas).image { ctx in
+            (scene ? tint : UIColor(red:0.02,green:0.09,blue:0.16,alpha:1)).setFill()
+            ctx.fill(CGRect(origin:.zero,size:canvas))
+            if scene {
+                for i in population.indices where population[i].value > 0 {
+                    let glyph = NOPlayfulResourceDraft.icons[[0,0,4,5,3,2][i]]
+                    let point = CGPoint(x:24+CGFloat(i%3)*100,y:12+CGFloat(i/3)*64)
+                    (glyph as NSString).draw(at:point,withAttributes:[.font:UIFont.systemFont(ofSize:44)])
+                }
+            } else {
+                let glyph = NOPlayfulResourceDraft.icons[max(0,shape.selectedSegmentIndex)]
+                let font = UIFont.systemFont(ofSize:[44,64,88][max(0,sizeChoice.selectedSegmentIndex)])
+                let attrs: [NSAttributedString.Key:Any] = [.font:font]
+                let extent = (glyph as NSString).size(withAttributes:attrs)
+                tint.setStroke()
+                let halo = UIBezierPath(ovalIn:CGRect(x:160-extent.width*0.7,y:75-extent.height*0.65,width:extent.width*1.4,height:extent.height*1.3))
+                halo.lineWidth = 5; halo.stroke()
+                (glyph as NSString).draw(at:CGPoint(x:160-extent.width/2,y:75-extent.height/2),withAttributes:attrs)
+            }
+        }
+        previewCaption.text = NOL10n.text("creator.previewHint")
+        preview.accessibilityLabel = previewCaption.text
+        for i in population.indices {
+            populationLabels[i].text = NOLifePresentation.species(NOPlayfulResourceDraft.species[i]) + " × " + String(Int(population[i].value))
+        }
     }
     private func shareKey() {
         do {
@@ -430,8 +567,10 @@ private final class NOResourceCreatorViewController: UIViewController {
     }
     private func buildPack() throws -> (String,Data) {
         do {
-            return try NOResourceCreator.build(payload:payload.text ?? "",scene:kind.selectedSegmentIndex == 1,
-                version:version.text ?? "",dependencies:dependencies.text ?? "{}")
+            let advanced = mode.selectedSegmentIndex == 1
+            let draft = advanced ? (payload.text ?? "") : try easyDraft()
+            return try NOResourceCreator.build(payload:draft,scene:kind.selectedSegmentIndex == 1,
+                version:advanced ? (version.text ?? "") : "1.0.0",dependencies:advanced ? (dependencies.text ?? "{}") : "{}")
         } catch let error as NOOTAError { throw error }
         catch { throw NOOTAError.invalid }
     }

@@ -739,3 +739,16 @@
 "creator.export" = "Generate and export .neonpack";
 "creator.offline" = "You can export a package now. Connect to an authorized device with an empty staging slot to stage it directly, or import the exported file later.";
 "creator.generated" = "Signed package generated. Save it to Files or share it.";
+"creator.play" = "Play & create";
+"creator.advanced" = "Advanced JSON";
+"creator.shape" = "Pick a sea friend";
+"creator.color" = "Pick a color";
+"creator.size" = "How big?";
+"creator.speed" = "How fast?";
+"creator.school" = "Swim together";
+"creator.bubbles" = "Bubbles";
+"creator.dayNight" = "Day and night";
+"creator.myOcean" = "My ocean";
+"creator.pickFriends" = "Choose ocean friends";
+"creator.adoptHint" = "Your new species can be added to the aquarium after an adult installs the pack.";
+"creator.previewHint" = "Playful preview (illustration, not the aquarium renderer)";

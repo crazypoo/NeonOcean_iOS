@@ -249,3 +249,24 @@ extension NODeviceContractTests {
         XCTAssertFalse(state.canQueryResource)
     }
 }
+
+
+extension NODeviceContractTests {
+    @MainActor func testPlayfulResourceDrafts() throws {
+        let key = Curve25519.Signing.PrivateKey()
+        for shape in NOPlayfulResourceDraft.shapes.indices {
+            let json = try NOPlayfulResourceDraft.creature(id:"child_fish",shape:shape,color:4,size:2,speed:2,school:true)
+            let pack = try NOResourceCreator.build(payload:json,scene:false,version:"1.0.0",dependencies:"{}",key:key)
+            XCTAssertEqual(pack.0,"child_fish-1.0.0.neonpack")
+            XCTAssertTrue(pack.1.starts(with:[0x50,0x4b,0x03,0x04]))
+        }
+        let json = try NOPlayfulResourceDraft.scene(id:"child_ocean",name:"海洋",color:2,bubbles:2,population:[12,12,12,12,12,12],dayNight:true)
+        let scene = try NOScenePresentation.parseConfig(json)
+        XCTAssertEqual(scene.population.values.reduce(0,+),72)
+        XCTAssertFalse(scene.rules.lethal)
+        XCTAssertEqual(scene.rules.mode,"pet")
+        XCTAssertNoThrow(try NOResourceCreator.build(payload:json,scene:true,version:"1.0.0",dependencies:"{}",key:key))
+        XCTAssertThrowsError(try NOPlayfulResourceDraft.creature(id:"child_fish",shape:99,color:0,size:0,speed:0,school:false))
+        XCTAssertThrowsError(try NOPlayfulResourceDraft.scene(id:"child_ocean",name:"Ocean",color:0,bubbles:0,population:[13],dayNight:false))
+    }
+}
