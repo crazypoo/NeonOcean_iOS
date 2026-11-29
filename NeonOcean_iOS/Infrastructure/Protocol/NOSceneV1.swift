@@ -126,6 +126,9 @@ nonisolated struct NOSceneScheduleEntry: Codable, Equatable, Sendable {
     let id: String
 }
 nonisolated struct NOSceneCatalog: Decodable, Equatable, Sendable {
+    var worldId: String? = nil
+    var worldEpoch: Int? = nil
+    var world: NOPopulationWorld? { NOPopulationWorld.decode(id:worldId,epoch:worldEpoch) }
     let revision: UInt32
     let active: String
     let scenes: [NOSceneEntry]
@@ -144,6 +147,9 @@ nonisolated struct NOSceneCatalog: Decodable, Equatable, Sendable {
     }
 }
 nonisolated struct NOSceneDetail: Decodable, Sendable {
+    var worldId: String? = nil
+    var worldEpoch: Int? = nil
+    var world: NOPopulationWorld? { NOPopulationWorld.decode(id:worldId,epoch:worldEpoch) }
     let revision: UInt32
     let scene: NOSceneConfig
     let missingSpecies: [String]
@@ -154,12 +160,16 @@ nonisolated struct NOSceneDetail: Decodable, Sendable {
     }
 }
 nonisolated struct NOSceneMutation: Decodable, Sendable {
+    var worldId: String? = nil
+    var worldEpoch: Int? = nil
+    var world: NOPopulationWorld? { NOPopulationWorld.decode(id:worldId,epoch:worldEpoch) }
     let revision: UInt32
     let active: String
 }
 nonisolated enum NOSceneCommand: Sendable {
     case list, get(String), export(String)
     case population(NOPopulationCommand)
+    case worldSetting(kind:String,frame:Data?,world:NOPopulationWorld?)
     case world(NOWorlds.Command)
     case bootstrapPreview(NOOceanBootstrap.Config)
     case bootstrapConfirm(NOOceanBootstrap.Config, token: String, request: UUID)
@@ -175,6 +185,7 @@ nonisolated enum NOSceneCommand: Sendable {
 
     var isMutation: Bool {
         if case .population(let command) = self { return command.isMutation }
+        if case .worldSetting(_,let frame,_) = self { return frame != nil }
         if case .bootstrapConfirm = self { return true }
         if case .world(let command) = self { return command.isMutation }
         return expectedRevision != nil
@@ -182,7 +193,7 @@ nonisolated enum NOSceneCommand: Sendable {
 
     var expectedRevision: UInt32? {
         switch self {
-        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world: nil
+        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting: nil
         case .clone(_,_,_,let r),.patch(_,let r),.save(_,let r),.importScene(_,let r),.preview(_,let r),
              .cancelPreview(let r),.activate(_,let r),.delete(_,let r),.schedule(_,let r): r
         }
@@ -211,6 +222,14 @@ nonisolated enum NOSceneCommand: Sendable {
         let request: Request
         switch self {
         case .population(let command): return try command.encoded()
+        case .worldSetting(let kind,let frame,let world):
+            guard ["ecology","mode","combat","balance","lifetime"].contains(kind),(frame == nil && world == nil) || (frame != nil && world?.valid == true) else { throw NOSceneFailure.invalid }
+            var payload:[String:Any]=["op":"world_setting","kind":kind]
+            if let frame,let world {
+                payload["frame"]=frame.map { String(format:"%02x",$0) }.joined()
+                payload["worldId"]=world.id;payload["worldEpoch"]=world.epoch
+            }
+            return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
         case .world(let command): return try command.encoded()
         case .bootstrapPreview(let config): return try NOOceanBootstrap.encode(config:config,token:nil,request:nil)
         case .bootstrapConfirm(let config,let token,let request): return try NOOceanBootstrap.encode(config:config,token:token,request:request)
@@ -256,6 +275,22 @@ nonisolated enum NOSceneCommand: Sendable {
     }
 }
 
+nonisolated struct NOWorldSettingReply: Decodable, Sendable {
+    let worldId:String
+    let worldEpoch:Int
+    let status:String
+    func decoded(expected:NOPopulationWorld?=nil) throws -> (Data,NOPopulationWorld) {
+        guard let world=NOPopulationWorld.decode(id:worldId,epoch:worldEpoch),expected.map({$0==world}) ?? true,
+              status.count<=64,status.count%2==0 else { throw NOSceneFailure.uncertain }
+        let bytes=Array(status.utf8)
+        var data=Data()
+        for i in stride(from:0,to:bytes.count,by:2) {
+            guard let value=UInt8(String(decoding:bytes[i..<i+2],as:UTF8.self),radix:16) else { throw NOSceneFailure.invalid }
+            data.append(value)
+        }
+        return (data,world)
+    }
+}
 nonisolated struct NOTransactionReceipt: Sendable {
     let bytes: Data
     let revision: UInt32
@@ -286,6 +321,11 @@ nonisolated enum NOSceneReceipt {
 nonisolated struct NOPopulationWorld: Equatable, Sendable {
     let id: String
     let epoch: Int
+    static func decode(id:String?,epoch:Int?) -> Self? {
+        guard let id,let epoch else { return nil }
+        let value=Self(id:id,epoch:epoch)
+        return value.valid ? value : nil
+    }
     var valid: Bool {
         (id == "legacy" || UUID(uuidString:id)?.uuidString.lowercased() == id) && (0..<2147483647).contains(epoch)
     }
