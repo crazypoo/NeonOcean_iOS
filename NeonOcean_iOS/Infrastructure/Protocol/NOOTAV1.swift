@@ -121,6 +121,7 @@ nonisolated struct NOResourceEntry: Decodable, Sendable {
     let key: String
     let active: String?
     let versions: [String]
+    var displayName: String? = nil
     func keyBytes() throws -> Data {
         let b = Array(key.utf8)
         guard b.count == 16,b.allSatisfy({(48...57).contains($0)||(97...102).contains($0)}) else { throw NOOTAError.invalid }
@@ -131,7 +132,8 @@ nonisolated struct NOResourceEntry: Decodable, Sendable {
     }
     func validate() throws {
         guard NOSceneSchema.id(id),(1...4).contains(versions.count),Set(versions).count == versions.count,
-              active.map({versions.contains($0)}) ?? true else { throw NOOTAError.invalid }
+              active.map({versions.contains($0)}) ?? true,
+              displayName.map({NOPlayfulResourceDraft.validName($0)}) ?? true else { throw NOOTAError.invalid }
         _ = try keyBytes()
         for version in versions { _ = try NOResourceVersion(version) }
     }

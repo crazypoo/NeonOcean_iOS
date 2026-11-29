@@ -77,7 +77,7 @@ final class NOIndividualViewController: NODeviceAwareViewController {
         guard let v = value else { message(available == false ? "device.noSnapshot" : available == true ? "life.individualMissing" : "life.loadHint"); return }
         let f = NOLifePresentation.self
         body.addArrangedSubview(NOComponents.card([
-            NOComponents.label(f.species(v.spec.id), style: .title2),
+            NOComponents.label(v.spec.displayName ?? f.species(v.spec.id), style: .title2),
             f.field("life.sex", f.term("sex", v.sex)), f.field("life.stage", f.term("stage", v.stage)),
             f.field("life.age", f.age(v.ageSeconds)), f.field("life.generation", String(v.generation)),
             f.field("life.protected", f.yes(v.protected)), f.field("life.brooding", f.yes(v.brooding)),

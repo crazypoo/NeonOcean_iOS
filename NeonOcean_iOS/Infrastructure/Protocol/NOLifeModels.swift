@@ -32,8 +32,10 @@ nonisolated struct NOCreatureSummary: Decodable, Sendable {
     let health: Double
     let generation: Int
     let protected: Bool
+    var displayName: String? = nil
     func validate() throws {
         guard NOLifeValidation.validID(uuid), [species,sex,stage].allSatisfy(NOLifeValidation.validText),
+              displayName.map({NOPlayfulResourceDraft.validName($0)}) ?? true,
               NOLifeValidation.time(age), NOLifeValidation.score(health), (0...4096).contains(generation) else { throw NOLifeFailure.invalid }
     }
 }
@@ -88,6 +90,7 @@ nonisolated struct NOIndividual: Decodable, Sendable {
         let shape: String
         let food: [String]
         let school: Bool
+        var displayName: String? = nil
     }
     struct Personality: Decodable, Sendable {
         let aggression: Double
@@ -130,7 +133,7 @@ nonisolated struct NOIndividual: Decodable, Sendable {
     }
     func validate(id: String) throws {
         try NOCreatureSummary(uuid: uuid, species: spec.id, sex: sex, age: ageSeconds, stage: stage,
-                              health: health, generation: generation, protected: protected).validate()
+                              health: health, generation: generation, protected: protected,displayName:spec.displayName).validate()
         guard uuid == id, NOLifeValidation.validText(spec.shape), spec.food.count <= 20,
               spec.food.allSatisfy(NOLifeValidation.validText), NOLifeValidation.validText(action),
               [energy,stress,satiety].allSatisfy(NOLifeValidation.score),

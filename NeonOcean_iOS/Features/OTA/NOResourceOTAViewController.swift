@@ -296,7 +296,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         body.addArrangedSubview(NOComponents.label(NOL10n.text("scene.revision") + " \(catalog.revision) · \(items.count)",secondary:true))
         if items.isEmpty { body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.emptyCatalog"),secondary:true)) }
         for (kind,item) in items.dropFirst(offset).prefix(12) {
-            var views: [UIView] = [NOComponents.label(kind == "ota.creature" ? NOLifePresentation.species(item.id) : NOScenePresentation.name(item.id),style:.headline),
+            var views: [UIView] = [NOComponents.label(kind == "ota.creature" ? (item.displayName ?? NOLifePresentation.species(item.id)) : NOScenePresentation.name(item.id),style:.headline),
                 NOComponents.label(NOL10n.text(kind) + " · " + (item.active ?? NOL10n.text("ota.inactive")),secondary:true)]
             let versions = item.versions.sorted { a,b in
                 guard let x = try? NOResourceVersion(a),let y = try? NOResourceVersion(b) else { return a < b }
@@ -936,7 +936,7 @@ private final class NOResourceCreatorViewController: UIViewController {
             preview.animationDuration = [2.8,1.8,0.9][max(0,speedChoice.selectedSegmentIndex)]
             preview.startAnimating()
         }
-        previewCaption.text = NOL10n.text("creator.previewHint")
+        previewCaption.text = NOL10n.text("creator.previewHint") + (scene ? "" : "\n" + NOL10n.text("creator.engineRequired"))
         preview.accessibilityLabel = previewCaption.text
         for i in population.indices {
             populationLabels[i].text = NOLifePresentation.species(NOPlayfulResourceDraft.species[i]) + " × " + String(Int(population[i].value))

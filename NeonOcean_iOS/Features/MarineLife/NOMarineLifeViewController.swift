@@ -118,7 +118,7 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
         let term = (search.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let filtered = list.rows.filter {
             term.isEmpty || $0.uuid.localizedCaseInsensitiveContains(term) ||
-            $0.species.localizedCaseInsensitiveContains(term) || NOLifePresentation.species($0.species).localizedCaseInsensitiveContains(term)
+            $0.species.localizedCaseInsensitiveContains(term) || ($0.displayName ?? NOLifePresentation.species($0.species)).localizedCaseInsensitiveContains(term)
         }
         if !term.isEmpty && filtered.isEmpty && !list.rows.isEmpty {
             rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.noMatch"), secondary: true))
@@ -126,12 +126,12 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
         let groups = Dictionary(grouping: filtered, by: \.species)
         for key in groups.keys.sorted() {
             guard let group = groups[key] else { continue }
-            var views: [UIView] = [NOComponents.label(NOLifePresentation.species(key) + " · \(group.count)", style: .headline)]
+            var views: [UIView] = [NOComponents.label((group.first?.displayName ?? NOLifePresentation.species(key)) + " · \(group.count)", style: .headline)]
             for item in group {
                 let detail = NOLifePresentation.term("sex", item.sex) + " · " + NOLifePresentation.term("stage", item.stage) +
                     "\n" + NOL10n.text("life.health") + " " + NOLifePresentation.number(item.health) + "/100 · " +
                     NOL10n.text("life.generation") + " \(item.generation)\n" + NOLifePresentation.age(item.age) + "\n" + item.uuid
-                let row = NOComponents.row(title: NOLifePresentation.species(item.species), detail: detail, symbol: "fish") { [weak self] in
+                let row = NOComponents.row(title: item.displayName ?? NOLifePresentation.species(item.species), detail: detail, symbol: "fish") { [weak self] in
                     guard let self, let generation = self.generation, self.deviceSession.snapshot.connectionGeneration == generation else { return }
                     self.navigationController?.pushViewController(NOIndividualViewController(deviceSession: self.deviceSession,
                         generation: generation, uuid: item.uuid), animated: true)
