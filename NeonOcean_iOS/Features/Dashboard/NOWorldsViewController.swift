@@ -53,6 +53,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
         if canRun && !attempted { load() }
     }
     private func title(_ row:NOWorlds.Entry)->String {
+        if let name=row.name { return name }
         guard let config=row.config else { return NOL10n.text("worlds.legacy") }
         let key="worlds.biome."+config.biomeId
         let value=NOL10n.text(key)
@@ -65,7 +66,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
         create.isEnabled=canRun && listing?.busy==false && (listing.map{$0.worlds.count<$0.limit} ?? false)
         NOLifePresentation.clear(rows)
         guard let listing else { return }
-        for row in listing.worlds {
+        for row in listing.worlds + (listing.archivedWorlds ?? []) {
             var views:[UIView]=[NOComponents.label(title(row),style:.headline),
                 NOComponents.label(NOL10n.text("worlds.state."+row.state)+" · "+NOL10n.text("setup.population")+": "+String(row.population),secondary:true)]
             if let rate=row.timeScale,let mode=row.mode {
@@ -78,6 +79,17 @@ final class NOWorldsViewController:NODeviceAwareViewController {
                 let button=NOComponents.button(NOL10n.text("worlds.switch"),symbol:"arrow.left.arrow.right"){ [weak self] in self?.confirm(row) }
                 button.isEnabled=canRun && !listing.busy
                 views.append(button)
+            }
+            if listing.archiveLimit != nil {
+                let rename=NOComponents.button(NOL10n.text("worlds.rename")) { [weak self] in self?.confirmMaintenance("world_rename",row:row) }
+                rename.isEnabled=canRun && !listing.busy
+                views.append(rename)
+                if row.state=="archived" || (row.id != listing.activeWorldId && row.id != "legacy") {
+                    let op=row.state=="archived" ? "world_restore" : "world_archive"
+                    let button=NOComponents.button(NOL10n.text(row.state=="archived" ? "worlds.restore" : "worlds.archive")) { [weak self] in self?.confirmMaintenance(op,row:row) }
+                    button.isEnabled=canRun && !listing.busy && (row.state=="archived" ? listing.worlds.count<listing.limit : (listing.archivedWorlds?.count ?? 0)<(listing.archiveLimit ?? 0))
+                    views.append(button)
+                }
             }
             rows.addArrangedSubview(NOComponents.card(views))
         }
@@ -145,6 +157,49 @@ final class NOWorldsViewController:NODeviceAwareViewController {
             }
         })
         present(alert,animated:true)
+    }
+    private func confirmMaintenance(_ op:String,row:NOWorlds.Entry) {
+        guard canRun,let listing,!listing.busy,let generation,let deviceID else { return }
+        let key=op=="world_rename" ? "worlds.rename" : op=="world_archive" ? "worlds.archive" : "worlds.restore"
+        let alert=UIAlertController(title:NOL10n.text(key),message:NOL10n.text("worlds.maintenanceHint"),preferredStyle:.alert)
+        if op=="world_rename" { alert.addTextField { $0.text=self.title(row) } }
+        alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+        alert.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.default) { [weak self,weak alert] _ in
+            let name=op=="world_rename" ? alert?.textFields?.first?.text : nil
+            Task { @MainActor [weak self] in
+                let auth=LAContext()
+                var error:NSError?
+                guard auth.canEvaluatePolicy(.deviceOwnerAuthentication,error:&error),
+                    (try? await auth.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:NOL10n.text(key)))==true,
+                    let self,self.canRun,self.generation==generation,self.deviceID==deviceID,self.listing?.revision==listing.revision,self.listing?.busy==false else { return }
+                self.sendMaintenance(op,target:row.id,name:name,revision:listing.revision,generation:generation)
+            }
+        })
+        present(alert,animated:true)
+    }
+    private func sendMaintenance(_ op:String,target:String,name:String?,revision:Int,generation:UUID) {
+        guard canRun else { return }
+        if op=="world_rename",name.map(NOWorlds.validName) != true {
+            message.text=NOL10n.text("worlds.invalidName"); return
+        }
+        let request=UUID(),id=UUID(),session=deviceSession
+        inFlight=id;draw()
+        Task { [weak self] in
+            guard let self else { return }
+            defer { if self.inFlight==id { self.inFlight=nil;self.draw() } }
+            do {
+                let command=NOWorlds.Command.maintain(op,target:target,name:name,request:request,revision:revision)
+                let result=try await session.queryScene(.world(command),generation:generation)
+                let value=try NODeviceDecoder.decode(NOWorlds.Listing.self,from:result.bytes)
+                try value.validate()
+                guard self.inFlight==id,session.snapshot.connectionGeneration==generation else { return }
+                guard value.lastMaintenance?.requestId==request else { throw NOSceneFailure.uncertain }
+                self.apply(value)
+            } catch {
+                guard self.inFlight==id else { return }
+                self.listing=nil; self.message.text=NOL10n.text("worlds.uncertain")
+            }
+        }
     }
     private func send(_ target:String,revision:Int,generation:UUID) {
         guard canRun,let key else { return }
