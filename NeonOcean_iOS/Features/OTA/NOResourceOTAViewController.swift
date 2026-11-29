@@ -237,7 +237,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
                         if let item = reply.species?.first(where:{$0.id == entry.resourceID}) {
                             guard item.available,capacity>0 else { break }
                             try check()
-                            let add = NOPopulationCommand.add(species:entry.resourceID,count:1,revision:revision,request:UUID())
+                            let add = NOPopulationCommand.add(species:entry.resourceID,count:1,revision:revision,request:UUID(),world:reply.world)
                             let response = try await session.queryScene(.population(add),generation:generation)
                             let result = try NODeviceDecoder.decode(NOPopulationReply.self,from:response.bytes)
                             try result.validate(for:add)
