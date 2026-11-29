@@ -24,6 +24,7 @@ nonisolated struct NODeviceDetails: Sendable, Equatable {
     var transport: NOAckTransport = .notification
     var combatSupported = false
     var modeSupported = false
+    var balanceSupported = false
     var familySupported = false
 }
 
@@ -62,6 +63,7 @@ nonisolated struct NODeviceSnapshot: Sendable {
     }
     var canQueryCombat: Bool { canQueryEcology && details?.combatSupported == true }
     var canQueryMode: Bool { canQueryEcology && details?.modeSupported == true }
+    var canQueryBalance: Bool { canQueryEcology && details?.balanceSupported == true }
     var graphicsAuthorized: Bool {
         phase == .ready && details?.capabilities.contains([.binding,.graphics]) == true &&
         details?.authorization?.role == .owner && details?.stableID != nil && details?.transport == .readStatus

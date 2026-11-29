@@ -99,3 +99,44 @@ nonisolated enum NOLifeModeV1 {
         return status.confirmedApplied ? .applied(status) : .persisted(status)
     }
 }
+
+
+nonisolated enum NOBalancePolicyV1 {
+    static let service = NOEcologySettingsV1.service
+    static let characteristic = NODeviceContract.uuid("8d7e0075")
+    struct Settings: Equatable, Sendable { var flags: UInt8 }
+    struct Status: Equatable, Sendable {
+        let requested: Settings
+        let revision: UInt32
+        let applied: Bool
+        let actual: UInt8?
+        let fresh: Bool
+        var confirmedApplied: Bool { applied && fresh && actual != nil && actual == requested.flags }
+    }
+    enum Failure: Error, Equatable, Sendable { case invalidFrame, exhaustedRevision, busy, unsupported, disconnected, conflict, uncertain }
+    enum Result: Equatable, Sendable {
+        case read(Status), applied(Status), persisted(Status), conflict(Status), uncertain(Status)
+        var status: Status {
+            switch self { case .read(let s),.applied(let s),.persisted(let s),.conflict(let s),.uncertain(let s): s }
+        }
+    }
+    static func encode(_ settings: Settings,revision: UInt32) throws -> Data {
+        guard settings.flags <= 15 else { throw Failure.invalidFrame }
+        guard revision < UInt32.max else { throw Failure.exhaustedRevision }
+        var bytes: [UInt8] = [1,1,settings.flags]
+        NOTransactionV1.append32(revision,to:&bytes)
+        return Data(bytes)
+    }
+    static func decode(_ raw: Data) throws -> Status {
+        let b = Array(raw)
+        guard b.count == 9,b[0] == 1,b[1]<=15,b[6]<=1,(b[7]<=15 || b[7]==255),b[8]<=1,
+              (b[8]==1) == (b[7] != 255) else { throw Failure.invalidFrame }
+        return .init(requested:.init(flags:b[1]),revision:NOTransactionV1.read32(b,2),applied:b[6]==1,actual:b[7]==255 ? nil : b[7],fresh:b[8]==1)
+    }
+    static func readBack(_ status: Status,settings: Settings,baseRevision: UInt32) -> Result {
+        guard baseRevision < UInt32.max else { return .conflict(status) }
+        if status.revision == baseRevision { return .uncertain(status) }
+        guard status.revision == baseRevision+1,status.requested == settings else { return .conflict(status) }
+        return status.confirmedApplied ? .applied(status) : .persisted(status)
+    }
+}

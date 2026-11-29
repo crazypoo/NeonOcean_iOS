@@ -40,3 +40,13 @@ extension NOEcologySettingsV1Tests {
         XCTAssertThrowsError(try NOLifeModeV1.encode(.init(mode:255),revision:0))
     }
 }
+
+extension NOEcologySettingsV1Tests {
+    func testBalancePolicyWire() throws {
+        let settings = NOBalancePolicyV1.Settings(flags:14)
+        XCTAssertEqual(try NOBalancePolicyV1.encode(settings,revision:0),Data([1,1,14,0,0,0,0]))
+        let status = try NOBalancePolicyV1.decode(Data([1,14,1,0,0,0,1,14,1]))
+        XCTAssertEqual(NOBalancePolicyV1.readBack(status,settings:settings,baseRevision:0),.applied(status))
+        XCTAssertThrowsError(try NOBalancePolicyV1.encode(.init(flags:16),revision:0))
+    }
+}

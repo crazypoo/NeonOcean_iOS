@@ -810,3 +810,10 @@
 "balance.death.predation" = "Predation";
 "balance.stock.forage" = "Forage fish biomass";
 "balance.stock.benthos" = "Benthic biomass";
+"balance.policy.title" = "Advanced ecology policy";
+"balance.policy.hint" = "These settings affect natural mode only. Disabling immigration permits extinction; existing creatures are not reset.";
+"balance.policy.0" = "Allow natural immigration";
+"balance.policy.1" = "Simulate disease";
+"balance.policy.2" = "Day/night and seasons";
+"balance.policy.3" = "Environmental disturbances";
+"balance.policy.confirm" = "Apply natural ecology policy? Extinction and environmental risks may increase.";

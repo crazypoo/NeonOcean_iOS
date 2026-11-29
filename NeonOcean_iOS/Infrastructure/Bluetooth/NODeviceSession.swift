@@ -396,6 +396,7 @@ final class NODeviceSession {
                                      stableID: stableID, authorization: authorization, transport: transport,
                                      combatSupported: capabilities.contains(.ecology) && characteristics.contains { $0.service == NOCombatV1.service.uppercased() && $0.characteristic == NOCombatV1.characteristic.uppercased() && $0.properties & 0x0A == 0x0A },
                                      modeSupported: capabilities.contains(.ecology) && characteristics.contains { $0.service == NOLifeModeV1.service.uppercased() && $0.characteristic == NOLifeModeV1.characteristic.uppercased() && $0.properties & 0x0A == 0x0A },
+                                     balanceSupported: capabilities.contains(.ecology) && characteristics.contains { $0.service == NOBalancePolicyV1.service.uppercased() && $0.characteristic == NOBalancePolicyV1.characteristic.uppercased() && $0.properties & 0x0A == 0x0A },
                                      familySupported: binding && characteristics.contains { $0.service == NOBindingV1.service.uppercased() && $0.characteristic == NOBindingV1.family.uppercased() && $0.properties & 0x02 != 0 })
             if snapshot.details?.familySupported == true {
                 snapshot.family = try NOBindingV1.decodeFamily(await bindingRead(connection,NOBindingV1.family))
@@ -996,6 +997,86 @@ final class NODeviceSession {
             }
         } while ContinuousClock().now < deadline
         guard let lastPersisted else { throw NOLifeModeV1.Failure.uncertain }
+        return .persisted(lastPersisted)
+    }
+
+    // MARK: - Global balance policy
+    func queryBalancePolicy(generation: UUID, draft: NOBalancePolicyV1.Settings? = nil,
+                       baseline: NOBalancePolicyV1.Status? = nil) async throws -> NOBalancePolicyV1.Result {
+        guard (snapshot.ecologyAuthorized && snapshot.details?.balanceSupported == true) else { throw NOBalancePolicyV1.Failure.unsupported }
+        guard snapshot.canQueryBalance, linkID == generation, let connection = link,
+              lifeID == nil,feedingRun == nil,dashboardTask == nil,authorizationTask == nil else {
+            throw NOBalancePolicyV1.Failure.busy
+        }
+        let token = UUID()
+        lifeID = token; snapshot.lifeBusy = true; publish()
+        defer { if lifeID == token { lifeID = nil; snapshot.lifeBusy = false; publish() } }
+
+        @MainActor func check() throws {
+            try Task.checkCancellation()
+            guard snapshot.active,(snapshot.ecologyAuthorized && snapshot.details?.balanceSupported == true),linkID == generation,lifeID == token else {
+                throw NOBalancePolicyV1.Failure.disconnected
+            }
+        }
+        @MainActor func read() async throws -> NOBalancePolicyV1.Status {
+            try check()
+            if let lane = transactionLane,lane.canUseLANSettings {
+                do {
+                    let bytes = try await lane.settings(kind:"balance")
+                    try check()
+                    return try NOBalancePolicyV1.decode(bytes)
+                } catch { try check() } // read-only fallback is safe
+            }
+            guard !snapshot.lanOnly else { throw NOBalancePolicyV1.Failure.disconnected }
+            let bytes = try await connection.read(service:.init(rawValue:NOBalancePolicyV1.service),
+                characteristic:.init(rawValue:NOBalancePolicyV1.characteristic),timeout:5)
+            try check()
+            return try NOBalancePolicyV1.decode(bytes)
+        }
+
+        let before = try await read()
+        guard let draft else { return .read(before) }
+        guard let baseline else { throw NOBalancePolicyV1.Failure.invalidFrame }
+        guard before.revision == baseline.revision,before.requested == baseline.requested else { return .conflict(before) }
+        guard draft != before.requested else { return .read(before) }
+        let frame = try NOBalancePolicyV1.encode(draft,revision:before.revision)
+        try check()
+        var lastPersisted: NOBalancePolicyV1.Status?
+        // A failed write response may hide a successful persistence. Read back
+        // on this generation if possible; never send the SET twice.
+        do {
+            if let lane = transactionLane,lane.canUseLANSettings {
+                _ = try await lane.settings(kind:"balance",frame:frame)
+            } else {
+                guard !snapshot.lanOnly else { throw NOBalancePolicyV1.Failure.disconnected }
+                try await connection.write(frame,service:.init(rawValue:NOBalancePolicyV1.service),
+                    characteristic:.init(rawValue:NOBalancePolicyV1.characteristic),withResponse:true,timeout:5)
+            }
+        } catch {
+            guard let after = try? await read() else { throw NOBalancePolicyV1.Failure.uncertain }
+            let result = NOBalancePolicyV1.readBack(after,settings:draft,baseRevision:before.revision)
+            // If persisted, continue the same bounded application read-back.
+            if case .persisted(let status) = result { lastPersisted = status } else { return result }
+        }
+        let deadline = ContinuousClock().now.advanced(by:.seconds(12))
+        repeat {
+            do {
+                let after = try await read()
+                let result = NOBalancePolicyV1.readBack(after,settings:draft,baseRevision:before.revision)
+                if case .persisted(let status) = result { lastPersisted = status }
+                else { return result }
+                if ContinuousClock().now >= deadline { break }
+                try await Task.sleep(for:.seconds(1))
+            } catch {
+                // Only return a previously confirmed durable status while still on
+                // the same connection. Otherwise force an explicit refresh.
+                if let lastPersisted,linkID == generation,lifeID == token,snapshot.active, (snapshot.ecologyAuthorized && snapshot.details?.balanceSupported == true) {
+                    return .persisted(lastPersisted)
+                }
+                throw NOBalancePolicyV1.Failure.uncertain
+            }
+        } while ContinuousClock().now < deadline
+        guard let lastPersisted else { throw NOBalancePolicyV1.Failure.uncertain }
         return .persisted(lastPersisted)
     }
 

@@ -810,3 +810,10 @@
 "balance.death.predation" = "捕食死亡";
 "balance.stock.forage" = "饵料鱼生物量";
 "balance.stock.benthos" = "底栖生物量";
+"balance.policy.title" = "高级生态策略";
+"balance.policy.hint" = "仅在自然模式生效。关闭自然迁入后可能发生物种灭绝，不会重置现有生物。";
+"balance.policy.0" = "允许自然迁入";
+"balance.policy.1" = "模拟疾病";
+"balance.policy.2" = "昼夜与季节";
+"balance.policy.3" = "环境扰动事件";
+"balance.policy.confirm" = "应用自然生态策略？可能增加物种灭绝与环境风险。";

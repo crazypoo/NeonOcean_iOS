@@ -4,6 +4,13 @@ import LocalAuthentication
 /// Same generation fence, local draft and bounded read-back pattern as graphics.
 @MainActor
 final class NOEcologySettingsViewController: NODeviceAwareViewController {
+    private let policySwitches = (0..<4).map { _ in UISwitch() }
+    private let policyStatus = NOComponents.label("",secondary:true)
+    private var policyBaseline: NOBalancePolicyV1.Status?
+    private var policyToken: UUID?
+    private var policyAttempted = false
+    private lazy var policyApply = NOComponents.button(NOL10n.text("graphics.apply"),symbol:"checkmark") { [weak self] in self?.confirmPolicy() }
+    private lazy var policyRefresh = NOComponents.button(NOL10n.text("ecology.settings.refresh")) { [weak self] in self?.runPolicy() }
     private let lifeMode = UISegmentedControl(items:["view","pet","natural"].map { NOL10n.text("eco.mode." + $0) })
     private let modeState = NOComponents.label("",secondary:true)
     private let modeHint = NOComponents.label("",secondary:true)
@@ -43,6 +50,18 @@ final class NOEcologySettingsViewController: NODeviceAwareViewController {
             guard let self else { return }; self.updateModeControls(self.deviceSession.snapshot)
         },for:.valueChanged)
         lifeMode.selectedSegmentIndex = UISegmentedControl.noSegment
+        var policyRows: [UIView] = [NOComponents.label(NOL10n.text("balance.policy.title"),style:.headline),NOComponents.label(NOL10n.text("balance.policy.hint"),secondary:true)]
+        for (index,control) in policySwitches.enumerated() {
+            let name = NOL10n.text("balance.policy.\(index)")
+            control.accessibilityLabel = name
+            control.addAction(UIAction { [weak self] _ in
+                guard let self else { return }; self.updatePolicyControls(self.deviceSession.snapshot)
+            },for:.valueChanged)
+            let row = UIStackView(arrangedSubviews:[NOComponents.label(name),control])
+            row.axis = .horizontal; row.alignment = .center; row.spacing = 8
+            policyRows.append(row)
+        }
+        policyRows.append(contentsOf:[policyStatus,policyApply,policyRefresh]); add(NOComponents.card(policyRows))
         add(NOComponents.card([
             NOComponents.label(NOL10n.text("graphics.requested"),style:.headline),
             NOComponents.label(NOL10n.text("ecology.settings.activity"),secondary:true),activity,
@@ -88,15 +107,17 @@ final class NOEcologySettingsViewController: NODeviceAwareViewController {
             generation = snapshot.connectionGeneration
             token = nil; writing = false; attempted = false; clearState()
             modeBaseline = nil; modeAttempted = false; modeToken = nil; lifeMode.selectedSegmentIndex = UISegmentedControl.noSegment
+            policyBaseline = nil; policyToken = nil; policyAttempted = false
         }
         if !snapshot.ecologyAuthorized { clearState() }
         updateControls(snapshot)
-        updateModeControls(snapshot)
-        if visible,token == nil,modeToken == nil,!attempted,snapshot.canQueryEcology,generation != nil { run(draft:nil,baseline:nil) }
-        else if visible,token == nil,modeToken == nil,!modeAttempted,snapshot.canQueryMode,generation != nil { runMode() }
+        updateModeControls(snapshot); updatePolicyControls(snapshot)
+        if visible,token == nil,modeToken == nil,policyToken == nil,!attempted,snapshot.canQueryEcology,generation != nil { run(draft:nil,baseline:nil) }
+        else if visible,token == nil,modeToken == nil,policyToken == nil,!modeAttempted,snapshot.canQueryMode,generation != nil { runMode() }
+        else if visible,token == nil,modeToken == nil,policyToken == nil,!policyAttempted,snapshot.canQueryBalance,generation != nil { runPolicy() }
     }
     private func updateControls(_ snapshot: NODeviceSnapshot) {
-        let available = visible && snapshot.canQueryEcology && generation != nil && generation == snapshot.connectionGeneration && token == nil && modeToken == nil
+        let available = visible && snapshot.canQueryEcology && generation != nil && generation == snapshot.connectionGeneration && token == nil && modeToken == nil && policyToken == nil
         combatButton.isHidden = snapshot.details?.combatSupported != true
         combatButton.isEnabled = available && snapshot.canQueryCombat
         let editable = available && baseline != nil && baseline?.revision != UInt32.max
@@ -173,7 +194,7 @@ final class NOEcologySettingsViewController: NODeviceAwareViewController {
     }
     private func updateModeControls(_ snapshot: NODeviceSnapshot) {
         let supported = snapshot.details?.modeSupported == true && snapshot.ecologyAuthorized
-        let ready = visible && supported && snapshot.canQueryMode && generation == snapshot.connectionGeneration && token == nil && modeToken == nil
+        let ready = visible && supported && snapshot.canQueryMode && generation == snapshot.connectionGeneration && token == nil && modeToken == nil && policyToken == nil
         if !supported { modeBaseline = nil; lifeMode.selectedSegmentIndex = UISegmentedControl.noSegment; modeState.text = NOL10n.text("lifeMode.unsupported") }
         let selected = lifeMode.selectedSegmentIndex
         modeHint.text = (0...2).contains(selected) ? NOL10n.text("eco.mode." + ["view","pet","natural"][selected] + ".hint") : NOL10n.text("lifeMode.hint")
@@ -199,7 +220,7 @@ final class NOEcologySettingsViewController: NODeviceAwareViewController {
     }
     private func runMode(_ draft: NOLifeModeV1.Settings? = nil,baseline: NOLifeModeV1.Status? = nil) {
         let session = deviceSession
-        guard token == nil,modeToken == nil,visible,let generation,generation == session.snapshot.connectionGeneration,session.snapshot.canQueryMode else { return }
+        guard token == nil,modeToken == nil,policyToken == nil,visible,let generation,generation == session.snapshot.connectionGeneration,session.snapshot.canQueryMode else { return }
         let id = UUID()
         modeToken = id; modeAttempted = true
         modeState.text = NOL10n.text(draft == nil ? "state.loading" : "graphics.applying")
@@ -228,6 +249,70 @@ final class NOEcologySettingsViewController: NODeviceAwareViewController {
             }
             guard let self,self.modeToken==id else { return }
             self.modeToken = nil; self.renderDevice(session.snapshot)
+        }
+    }
+
+    private var policyFlags: UInt8 {
+        policySwitches.enumerated().reduce(UInt8(0)) { result,item in
+            result | (item.element.isOn ? UInt8(1) << item.offset : 0)
+        }
+    }
+    private func updatePolicyControls(_ snapshot: NODeviceSnapshot) {
+        let supported = snapshot.details?.balanceSupported == true && snapshot.ecologyAuthorized
+        let ready = visible && supported && snapshot.canQueryBalance && generation == snapshot.connectionGeneration && token == nil && modeToken == nil && policyToken == nil
+        if !supported {
+            policyBaseline = nil
+            policyStatus.text = NOL10n.text("lifeMode.unsupported")
+        }
+        for control in policySwitches { control.isEnabled = ready && policyBaseline != nil && policyBaseline?.revision != UInt32.max }
+        policyApply.isEnabled = ready && policyBaseline != nil && policyBaseline?.revision != UInt32.max && policyFlags != policyBaseline?.requested.flags
+        policyRefresh.isEnabled = ready
+    }
+    private func confirmPolicy() {
+        guard let baseline = policyBaseline,let generation,policyApply.isEnabled else { return }
+        let flags = policyFlags
+        let alert = UIAlertController(title:NOL10n.text("balance.policy.title"),message:NOL10n.text("balance.policy.confirm"),preferredStyle:.alert)
+        alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+        alert.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.default) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                let context = LAContext()
+                var error: NSError?
+                guard context.canEvaluatePolicy(.deviceOwnerAuthentication,error:&error),
+                      (try? await context.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:NOL10n.text("balance.policy.confirm"))) == true else { return }
+                guard let self,self.generation==generation,self.policyBaseline==baseline,self.policyApply.isEnabled,self.policyFlags==flags else { return }
+                self.runPolicy(.init(flags:flags),baseline:baseline)
+            }
+        })
+        present(alert,animated:true)
+    }
+    private func runPolicy(_ draft: NOBalancePolicyV1.Settings? = nil,baseline: NOBalancePolicyV1.Status? = nil) {
+        let session = deviceSession
+        guard token == nil,modeToken == nil,policyToken == nil,visible,let generation,generation == session.snapshot.connectionGeneration,session.snapshot.canQueryBalance else { return }
+        let id = UUID()
+        policyToken = id; policyAttempted = true
+        policyStatus.text = NOL10n.text(draft == nil ? "state.loading" : "graphics.applying")
+        updatePolicyControls(session.snapshot); updateModeControls(session.snapshot); updateControls(session.snapshot)
+        Task { @MainActor [weak self] in
+            do {
+                let result = try await session.queryBalancePolicy(generation:generation,draft:draft,baseline:baseline)
+                guard let self,self.policyToken==id,session.snapshot.connectionGeneration==generation else { return }
+                let status = result.status
+                self.policyBaseline = status
+                for (index,control) in self.policySwitches.enumerated() { control.isOn = (status.requested.flags & (UInt8(1) << index)) != 0 }
+                let key: String
+                switch result {
+                case .conflict: key = "ecology.settings.conflict"
+                case .uncertain: self.policyBaseline = nil; key = "ecology.settings.uncertain"
+                default: key = status.confirmedApplied ? "ecology.settings.applied" : "ecology.settings.persisted"
+                }
+                self.policyStatus.text = NOL10n.text(key)
+            } catch {
+                guard let self,self.policyToken==id,session.snapshot.connectionGeneration==generation else { return }
+                self.policyBaseline = nil
+                self.policyStatus.text = NOL10n.text(draft == nil ? "ecology.settings.error" : "ecology.settings.uncertain")
+            }
+            guard let self,self.policyToken==id else { return }
+            self.policyToken = nil; self.renderDevice(session.snapshot)
         }
     }
 
