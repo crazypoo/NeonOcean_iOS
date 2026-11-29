@@ -119,6 +119,12 @@ final class NOIndividualViewController: NODeviceAwareViewController {
         body.addArrangedSubview(NOComponents.button(NOL10n.text("education.title"),symbol:"book") { [weak self] in
             self?.navigationController?.pushViewController(NOEducationLibrary.page(species:v.spec.id,displayName:v.spec.displayName),animated:true)
         })
+        if let science = NOLifeRelationships.scienceCard(species:v.spec.id) {
+            body.addArrangedSubview(science)
+        }
+        if let relationships = NOLifeRelationships.simulationCard(species:v.spec.id) {
+            body.addArrangedSubview(relationships)
+        }
         let meters: [(String, Double)] = [("life.health",v.health),("life.energy",v.energy),("life.stress",v.stress),("life.satiety",v.satiety)]
         var views: [UIView] = [NOComponents.label(NOL10n.text("life.vitals"), style: .headline)]
         for (key, score) in meters {
