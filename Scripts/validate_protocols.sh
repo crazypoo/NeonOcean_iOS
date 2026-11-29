@@ -23,4 +23,19 @@ let package = Package(name:"NeonOceanProtocolChecks",platforms:[.macOS(.v13)],ta
 EOF
 swift --version
 NEON_VISUAL_RESOURCE_ROOT="$root/NeonOcean_iOS/Resources" swift test --package-path "$work"
-echo "Foundation-only gate passed. Apple SDK, PTools, UIKit and real BLE remain separate gates."
+echo "Foundation-only gate passed."
+# Compile the actual shared UIKit renderer against Apple's simulator SDK, without
+# PTools or the full project. This is a typecheck, not a hardware rendering test.
+if [[ "$(uname -s)" == Darwin ]]; then
+  sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+  {
+    echo "import UIKit"
+    sed -n '/^\/\/\/ One shared renderer for creator preview/,$p' "$root/NeonOcean_iOS/Features/MarineLife/NOLifePresentation.swift"
+  } > "$work/VisualPreview.swift"
+  grep -q 'enum NONeonPreview' "$work/VisualPreview.swift"
+  xcrun --sdk iphonesimulator swiftc -typecheck -swift-version 6 -default-isolation MainActor \
+    -sdk "$sdk" -target arm64-apple-ios17.0-simulator \
+    "$work"/Sources/NeonOcean_iOS/*.swift "$work/VisualPreview.swift"
+  echo "UIKit visual renderer typecheck: PASS"
+fi
+echo "Full Xcode/PTools build and real BLE/visual hardware remain separate gates."
