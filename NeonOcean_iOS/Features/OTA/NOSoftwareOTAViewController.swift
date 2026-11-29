@@ -66,6 +66,9 @@ final class NOSoftwareOTAViewController: NODeviceAwareViewController {
             lines.append(NOL10n.text("software.target") + " \(pending.oldBuild) → \(pending.targetBuild)")
             if Date.now >= pending.deadline { lines.append(NOL10n.text("software.deadline")) }
         }
+        let capabilities=snapshot.dashboard.info?.capabilities ?? []
+        let launcherBlocked=capabilities.contains("launcher_config_guard_v1") && !capabilities.contains("launcher_config_ready_v1")
+        if launcherBlocked { lines.append(NOL10n.text("software.launcherUpdateRequired")) }
         statusLabel.text = lines.joined(separator:"\n")
         if let key = snapshot.softwareMessage,!running { message.text = NOL10n.text(key) }
         let reason = snapshot.softwareQueryBlock
@@ -76,7 +79,7 @@ final class NOSoftwareOTAViewController: NODeviceAwareViewController {
         let enabled = snapshot.canQuerySoftware && !running
         refresh.isEnabled = enabled
         check.isEnabled = enabled && !snapshot.lanOnly && !snapshot.softwareIntentFault && pending == nil && status?.phase.restarting != true
-        install.isEnabled = enabled && !snapshot.lanOnly && !snapshot.softwareIntentFault && pending == nil && status?.canInstall == true
+        install.isEnabled = enabled && !launcherBlocked && !snapshot.lanOnly && !snapshot.softwareIntentFault && pending == nil && status?.canInstall == true
         recover.isHidden = pending == nil; recover.isEnabled = pending != nil && !snapshot.lifeBusy
         stop.isHidden = pending == nil && !snapshot.softwareIntentFault
         stop.isEnabled = !snapshot.lifeBusy && (pending != nil || (snapshot.softwareIntentFault && snapshot.softwareAuthorized && status != nil && status?.phase.restarting == false && status?.phase != .checking))
