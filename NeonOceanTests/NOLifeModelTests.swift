@@ -3,6 +3,15 @@ import XCTest
 @testable import NeonOcean_iOS
 
 nonisolated final class NOLifeModelTests: XCTestCase {
+    func testSnapshotIdentityIncludesWorldEpoch() throws {
+        let a=try NOLifeStamp(id:1,savedAt:100,recovered:false,worldId:"legacy",worldEpoch:3)
+        let b=try NOLifeStamp(id:1,savedAt:100,recovered:false,worldId:"legacy",worldEpoch:4)
+        XCTAssertNotEqual(a,b)
+        XCTAssertThrowsError(try NOLifeStamp(id:1,savedAt:100,recovered:false,worldId:"legacy"))
+        let old=try NOLifeStamp(id:1,savedAt:100,recovered:false)
+        XCTAssertNil(old.world)
+    }
+
     let first = "12345678-1234-4567-89ab-123456789abc"
     let second = "12345678-1234-4567-89ab-123456789abd"
 
