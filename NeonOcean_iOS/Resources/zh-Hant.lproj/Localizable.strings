@@ -1189,3 +1189,5 @@
 "population.error.catalog_unavailable" = "區域目錄不可用。";
 "population.error.initialize_world_first" = "請先初始化海洋世界。";
 "population.error.capacity_full" = "生物剩餘容量不足。";
+
+"population.error.light_required" = "光合生物需要有光照的生境。";
