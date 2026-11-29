@@ -33,11 +33,15 @@ nonisolated enum NOFeedingV1 {
         let observed: Int
         let accepted: Int
     }
-    static func begin(session: UInt32, food: Food) throws -> Data {
+    static func begin(session: UInt32, food: Food, worldEpoch:Int?=nil) throws -> Data {
         guard session != 0 else { throw Failure.range }
         var b: [UInt8] = [1, Opcode.begin.rawValue]
         NOTransactionV1.append32(session, to: &b)
         b.append(food.rawValue)
+        if let worldEpoch {
+            guard (0..<2147483647).contains(worldEpoch) else { throw Failure.range }
+            NOTransactionV1.append32(UInt32(worldEpoch),to:&b)
+        }
         return Data(b)
     }
     static func frame(_ op: Opcode, session: UInt32, sequence: UInt16, total: Int, telemetry: Telemetry) throws -> Data {
