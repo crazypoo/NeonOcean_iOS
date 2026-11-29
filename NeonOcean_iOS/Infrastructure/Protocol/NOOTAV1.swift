@@ -2,6 +2,7 @@ import Foundation
 
 nonisolated enum NOOTAError: Error, Equatable, Sendable {
     case invalid, busy, unavailable, disconnected, uncertain, timeout, storage
+    case creatorConflict, creatorUnavailable
     case rejected(NOResourceV1.Status)
 }
 
@@ -12,7 +13,7 @@ nonisolated enum NOResourceV1 {
     static let data = "8d7e0012" + NOProtocolV1.suffix
     static let status = "8d7e0013" + NOProtocolV1.suffix
     enum Opcode: UInt8, Sendable {
-        case begin = 16, data = 17, query = 18, verify = 19, install = 20, cancel = 21, select = 22, catalog = 23, selectCatalog = 24
+        case begin = 16, data = 17, query = 18, verify = 19, install = 20, cancel = 21, select = 22, catalog = 23, selectCatalog = 24, creatorChunk = 25, creatorCommit = 26, creatorRevoke = 27
     }
     enum Phase: UInt8, Codable, Sendable {
         case empty, receiving, verifying, verified, installing, installed, failed, cancelled
@@ -46,6 +47,20 @@ nonisolated enum NOResourceV1 {
         guard [.query,.verify,.install,.cancel].contains(op) else { throw NOOTAError.invalid }
         return Data(try header(op,id))
     }
+    static func creatorFrames(id: UInt32,key: Data,writeLength: Int) throws -> [Data] {
+        guard key.count == 32, key.contains(where:{$0 != 0}),writeLength >= 8 else { throw NOOTAError.invalid }
+        let limit = min(13,writeLength-7)
+        let bytes = Array(key)
+        var frames: [Data] = []
+        for offset in stride(from:0,to:32,by:limit) {
+            var b = try header(.creatorChunk,id)
+            b.append(UInt8(offset)); b.append(contentsOf:bytes[offset..<min(32,offset+limit)])
+            frames.append(Data(b))
+        }
+        frames.append(Data(try header(.creatorCommit,id)))
+        return frames
+    }
+    static func creatorRevoke(id: UInt32) throws -> Data { Data(try header(.creatorRevoke,id)) }
     static func begin(id: UInt32,size: Int) throws -> Data {
         guard (1...maxArchive).contains(size) else { throw NOOTAError.invalid }
         var b = try header(.begin,id); NOTransactionV1.append32(UInt32(size),to:&b); return Data(b)
@@ -189,12 +204,21 @@ nonisolated struct NOResourceCapabilities: Decodable, Equatable, Sendable {
               features.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 48 && $0.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) } }) else { throw NOOTAError.invalid }
     }
 }
+nonisolated struct NOCreatorAuthorization: Decodable, Equatable, Sendable {
+    let supported: Bool
+    let fingerprint: String?
+    let officialKey: Bool
+    func validate() throws {
+        guard supported, fingerprint.map({ $0.utf8.count == 64 && $0.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) } }) ?? true else { throw NOOTAError.invalid }
+    }
+}
 nonisolated struct NOResourceCatalog: Decodable, Sendable {
     let revision: UInt64
     let species: [NOResourceEntry]
     let scenes: [NOResourceEntry]?
     var engineVersion: String? = nil
     var capabilities: NOResourceCapabilities? = nil
+    var creatorAuthorization: NOCreatorAuthorization? = nil
     var supportsRegionalHabitat: Bool {
         guard let engineVersion,let version = try? NOResourceVersion(engineVersion),
               let minimum = try? NOResourceVersion("1.4.0"),version >= minimum,
@@ -208,6 +232,7 @@ nonisolated struct NOResourceCatalog: Decodable, Sendable {
         return capabilities.features.contains("regionalFoodWeb")
     }
     func validate() throws {
+        try creatorAuthorization?.validate()
         if let engineVersion { _ = try NOResourceVersion(engineVersion) }
         if let capabilities {
             try capabilities.validate()

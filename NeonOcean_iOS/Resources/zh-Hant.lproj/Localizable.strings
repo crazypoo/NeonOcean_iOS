@@ -1137,3 +1137,11 @@
 "ota.regionalHabitatSupported" = "支援區域棲息地資源包（引擎 1.4+）";
 
 "ota.regionalFoodWebSupported" = "支援區域食物網資源包（引擎 1.5+）";
+
+"ota.creatorRevoke" = "撤銷創作者授權";
+"ota.creatorRevokeConfirm" = "撤銷手機簽名公鑰？已安裝生物保留，下次上傳可以重新授權。";
+"ota.creatorRevoked" = "已撤銷創作者授權。";
+"ota.creatorNotAuthorized" = "上傳時將授權手機創作者公鑰。";
+"ota.creatorAuthorized" = "創作者公鑰已授權。";
+"ota.creatorConflict" = "海洋館已授權其他創作者公鑰，請重新整理目錄並明確撤銷舊授權後再上傳。";
+"ota.creatorUnavailable" = "創作者授權需要新版海洋館及擁有者藍牙連線。";

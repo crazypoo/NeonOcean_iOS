@@ -119,6 +119,7 @@ enum NOResourceStore {
 nonisolated enum NOResourceAction: Sendable {
     case upload(NOResourceRecord), query(NOResourceRecord), verify(NOResourceRecord), install(NOResourceRecord), cancel(NOResourceRecord)
     case catalog, select(NOResourceEntry,version: String?)
+    case creatorAuthorize(Data), creatorRevoke
     var record: NOResourceRecord? {
         switch self {
         case .upload(let r),.query(let r),.verify(let r),.install(let r),.cancel(let r): r
@@ -239,8 +240,23 @@ final class NOResourceTransfer {
         }
         return value // a still-running worker is not an installation success
     }
+    private func creatorAck(_ frame: Data,id: UInt32,inbox: NOResourceInbox) async throws {
+        guard case .ack(let value) = try await exchange(frame,characteristic:control,id:id,inbox:inbox),
+              value.phase == .empty,value.offset == 0,value.size == 0 else { throw NOOTAError.invalid }
+        guard value.status == .ok else { throw NOOTAError.rejected(value.status) }
+    }
     private func perform(_ action: NOResourceAction,id: UInt32,inbox: NOResourceInbox) async throws -> NOResourceResult {
         switch action {
+        case .creatorAuthorize(let key):
+            guard transport == .readStatus else { throw NOOTAError.creatorUnavailable }
+            for frame in try NOResourceV1.creatorFrames(id:id,key:key,writeLength:writeLength) {
+                try await creatorAck(frame,id:id,inbox:inbox)
+            }
+            return .selected
+        case .creatorRevoke:
+            guard transport == .readStatus else { throw NOOTAError.creatorUnavailable }
+            try await creatorAck(NOResourceV1.creatorRevoke(id:id),id:id,inbox:inbox)
+            return .selected
         case .catalog:
             var assembly = NOResourceV1.CatalogAssembly(id:id)
             while !assembly.complete {

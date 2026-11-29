@@ -1137,3 +1137,11 @@
 "ota.regionalHabitatSupported" = "支持区域栖息地资源包（引擎 1.4+）";
 
 "ota.regionalFoodWebSupported" = "支持区域食物网资源包（引擎 1.5+）";
+
+"ota.creatorRevoke" = "撤销创作者授权";
+"ota.creatorRevokeConfirm" = "撤销手机签名公钥？已安装生物保留，下次上传可以重新授权。";
+"ota.creatorRevoked" = "已撤销创作者授权。";
+"ota.creatorNotAuthorized" = "上传时将授权手机创作者公钥。";
+"ota.creatorAuthorized" = "创作者公钥已授权。";
+"ota.creatorConflict" = "海洋馆已授权其他创作者公钥，请刷新目录并明确撤销旧授权后再上传。";
+"ota.creatorUnavailable" = "创作者授权需要新版海洋馆及所有者蓝牙连接。";

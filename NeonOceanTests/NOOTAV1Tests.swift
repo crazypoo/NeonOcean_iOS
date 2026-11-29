@@ -4,6 +4,20 @@ import XCTest
 
 nonisolated final class NOOTAV1Tests: XCTestCase {
     let id: UInt32 = 0x12345678
+    func testCreatorAuthorizationFrames() throws {
+        let key = Data((1...32).map(UInt8.init))
+        let frames = try NOResourceV1.creatorFrames(id:1,key:key,writeLength:20)
+        XCTAssertEqual(frames.map(\.count),[20,20,13,6])
+        XCTAssertEqual(frames.dropLast().map { Array($0)[6] },[0,13,26])
+        XCTAssertEqual(Data(frames.dropLast().flatMap { $0.dropFirst(7) }),key)
+        XCTAssertEqual(Array(frames.last!),[1,26,1,0,0,0])
+        XCTAssertEqual(Array(try NOResourceV1.creatorRevoke(id:1)),[1,27,1,0,0,0])
+        XCTAssertThrowsError(try NOResourceV1.creatorFrames(id:1,key:Data(repeating:0,count:32),writeLength:20))
+        XCTAssertThrowsError(try NOResourceV1.creatorFrames(id:1,key:key,writeLength:7))
+        let auth = NOCreatorAuthorization(supported:true,fingerprint:String(repeating:"a",count:64),officialKey:false)
+        XCTAssertNoThrow(try auth.validate())
+        XCTAssertThrowsError(try NOCreatorAuthorization(supported:true,fingerprint:"bad",officialKey:false).validate())
+    }
     func testResourceGoldenFrames() throws {
         XCTAssertEqual(try NOResourceV1.begin(id:id,size:100),Data([1,16,0x78,0x56,0x34,0x12,100,0,0,0]))
         XCTAssertEqual(try NOResourceV1.fragment(id:id,offset:0,bytes:Data([1,2,3]),writeLength:20),

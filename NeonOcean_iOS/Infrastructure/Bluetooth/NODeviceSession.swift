@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import CoreBluetooth
 import PToolsBluetooth
@@ -1199,6 +1200,21 @@ final class NODeviceSession {
                 phase:progress.phase.rawValue,offset:progress.offset,size:progress.size,
                 elapsed:Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds)/1e18)
             if changed { self.snapshot.resourceProgress = progress; self.lastResourceProgressAt = now; self.publish() }
+        }
+        // The upload entry points have already obtained parent approval. Enroll
+        // only our local Keychain key, never a key extracted from the package.
+        if case .upload = action,details.authorization?.role == .owner {
+            guard case .catalog(let catalog) = try await transfer.run(.catalog) else { throw NOOTAError.invalid }
+            if let authorization = catalog.creatorAuthorization {
+                let key = try NOResourceCreator.signingKey().publicKey.rawRepresentation
+                let fingerprint = SHA256.hash(data:key).map { String(format:"%02x",$0) }.joined()
+                if let existing = authorization.fingerprint {
+                    guard existing == fingerprint else { throw NOOTAError.creatorConflict }
+                } else {
+                    guard lifeID == token,linkID == generation,snapshot.active else { throw NOOTAError.uncertain }
+                    _ = try await transfer.run(.creatorAuthorize(key))
+                }
+            }
         }
         let result = try await transfer.run(action)
         guard lifeID == token,linkID == generation,snapshot.active else { throw NOOTAError.uncertain }

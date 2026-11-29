@@ -1137,3 +1137,11 @@
 "ota.regionalHabitatSupported" = "Regional habitat packs supported (engine 1.4+)";
 
 "ota.regionalFoodWebSupported" = "Regional food-web packs supported (engine 1.5+)";
+
+"ota.creatorRevoke" = "Revoke creator authorization";
+"ota.creatorRevokeConfirm" = "Revoke the phone signing key? Installed creatures remain. You can authorize the current phone on the next upload.";
+"ota.creatorRevoked" = "Creator authorization revoked.";
+"ota.creatorNotAuthorized" = "Creator authorization will be requested on upload.";
+"ota.creatorAuthorized" = "Creator key authorized.";
+"ota.creatorConflict" = "A different creator key is registered. Refresh the catalog and explicitly revoke it before authorizing this phone.";
+"ota.creatorUnavailable" = "Creator authorization requires the updated aquarium and owner Bluetooth connection.";

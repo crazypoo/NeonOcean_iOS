@@ -12,6 +12,8 @@ enum NOOTAPresentation {
         case .uncertain: return "ota.uncertain"
         case .timeout: return "ota.timeout"
         case .storage: return "ota.storage"
+        case .creatorConflict: return "ota.creatorConflict"
+        case .creatorUnavailable: return "ota.creatorUnavailable"
         case .rejected(let status): return "ota.rejected." + String(status.rawValue)
         }
     }

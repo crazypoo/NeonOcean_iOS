@@ -49,6 +49,10 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
     }
     private lazy var pause = NOComponents.button(NOL10n.text("ota.pause")) { [weak self] in self?.task?.cancel() }
     private lazy var remove = NOComponents.button(NOL10n.text("ota.clearLocal")) { [weak self] in self?.clear() }
+    private lazy var revokeCreator = NOComponents.button(NOL10n.text("ota.creatorRevoke"),symbol:"key.slash") { [weak self] in
+        guard let self else { return }
+        NOOTAPresentation.confirm(self,key:"ota.creatorRevokeConfirm",destructive:true) { [weak self] in self?.run(.creatorRevoke) }
+    }
     private lazy var refresh = NOComponents.button(NOL10n.text("ota.catalog"),symbol:"arrow.clockwise") { [weak self] in self?.run(.catalog) }
 
     override func viewDidLoad() {
@@ -56,7 +60,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         titleSet(NOL10n.text("ota.title")); heading(NOL10n.text("ota.title"),detail:NOL10n.text("ota.hint"))
         addDeviceStatus(); add(message); add(availabilityLabel); add(reconnectButton); add(pendingButton)
         add(NOComponents.card([transferLabel,progress,createButton,libraryButton,importButton,guidedButton,upload,query,verify,install,cancel,pause,remove]))
-        add(refresh); body.axis = .vertical; body.spacing = 12; add(body)
+        add(refresh); add(revokeCreator); body.axis = .vertical; body.spacing = 12; add(body)
         reloadRecord()
         built = true; renderDevice(deviceSession.snapshot)
     }
@@ -111,6 +115,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         pause.isEnabled = task != nil
         remove.isEnabled = task == nil && !snapshot.lifeBusy && record != nil && !loadFailed
         refresh.isEnabled = active
+        revokeCreator.isEnabled = active && catalog?.creatorAuthorization?.fingerprint != nil
         drawCatalog()
     }
     // Offline signed drafts are not bound to a device until the user explicitly
@@ -250,7 +255,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
                 UIView.animate(withDuration:0.8) { self.transferLabel.alpha = 1 }
             } catch {
                 guard let self,self.token == id else { return }
-                self.message.text = NOL10n.text(installed ? "creator.installedCheck" : "ota.uncertain")
+                self.message.text = NOL10n.text(installed ? "creator.installedCheck" : NOOTAPresentation.error(error))
             }
             guard let self,self.token == id else { return }
             self.task = nil; self.token = nil; self.catalog = nil; self.catalogRenderKey = nil
@@ -286,7 +291,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
     }
     private func run(_ action: NOResourceAction) {
         switch action {
-        case .install,.select,.cancel:
+        case .upload,.install,.select,.cancel,.creatorRevoke,.creatorAuthorize:
             guard canRun,let generation else { return }
             Task { @MainActor [weak self] in
                 guard let self,await NOParentApproval.request() else { self?.message.text = NOL10n.text("creator.parentRequired"); return }
@@ -319,7 +324,9 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
                     case .catalog(let catalog):
                         self.catalog = catalog; self.offset = 0; self.message.text = ""
                     case .selected:
-                        self.catalog = nil; self.message.text = NOL10n.text("ota.selectionReceipt")
+                        self.catalog = nil
+                        if case .creatorRevoke = action { self.message.text = NOL10n.text("ota.creatorRevoked") }
+                        else { self.message.text = NOL10n.text("ota.selectionReceipt") }
                     }
                 } else { self.message.text = NOL10n.text("ota.uncertain") }
             } catch {
@@ -332,7 +339,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         renderDevice(session.snapshot)
     }
     private func drawCatalog() {
-        let key = catalog.map { "\($0.revision):\(offset):\(canRun):\($0.species.count):\($0.scenes?.count ?? 0)" } ?? "empty"
+        let key = catalog.map { "\($0.revision):\(offset):\(canRun):\($0.species.count):\($0.scenes?.count ?? 0):\($0.creatorAuthorization?.fingerprint ?? "-")" } ?? "empty"
         guard catalogRenderKey != key else { return }
         catalogRenderKey = key
         NOLifePresentation.clear(body)
@@ -341,6 +348,9 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         body.addArrangedSubview(NOComponents.label(NOL10n.text("scene.revision") + " \(catalog.revision) · \(items.count)",secondary:true))
         if let engineVersion = catalog.engineVersion {
             body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.engineVersion") + " " + engineVersion,secondary:true))
+        }
+        if let authorization = catalog.creatorAuthorization {
+            body.addArrangedSubview(NOComponents.label(NOL10n.text(authorization.fingerprint == nil ? "ota.creatorNotAuthorized" : "ota.creatorAuthorized"),secondary:true))
         }
         if catalog.supportsRegionalFoodWeb {
             body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.regionalFoodWebSupported"),secondary:true))
