@@ -42,6 +42,8 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         XCTAssertEqual(catalog.entries.values.filter{$0.kind == .group}.count,41)
         XCTAssertEqual(catalog.entries["blue_whale"]?.scientificName,"Balaenoptera musculus")
         XCTAssertEqual(catalog.entries["humphead_wrasse"]?.scientificName,"Cheilinus undulatus")
+        XCTAssertTrue(catalog.entries["humphead_wrasse"]?.facts?["conservation"]?["en"]?.contains("Endangered") ?? false)
+        XCTAssertTrue(catalog.entries["northern_shrimp"]?.facts?["conservation"]?["en"]?.contains("2028") ?? false)
         XCTAssertEqual(catalog.entries["reef_manta_ray"]?.scientificName,"Mobula alfredi")
         XCTAssertEqual(catalog.entries["emperor_penguin"]?.group,"penguin")
         XCTAssertEqual(catalog.entries["common_octopus"]?.kind,.group)
