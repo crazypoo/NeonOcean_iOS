@@ -436,9 +436,10 @@ final class NODeviceSession {
             watchLink(connection, id: id)
             startLANHealthMonitor()
             if let stableID,transactionLane?.supportsLAN == true {
-                let discovery = NOBonjourDiscovery(deviceID:stableID) { [weak self] found in
+                let discovery = NOBonjourDiscovery(deviceID:stableID) { [weak self] host,port in
                     guard let self,self.linkID == id else { return }
-                    self.snapshot.bonjourDiscovered = found; self.publish()
+                    self.transactionLane?.updateBonjour(host:host,port:port)
+                    self.snapshot.bonjourDiscovered = host != nil; self.publish()
                 }
                 bonjour = discovery; discovery.start()
             }
@@ -536,7 +537,9 @@ final class NODeviceSession {
                         }
                         self.snapshot.liveEvents = true; self.publish()
                     }
-                } catch { self.snapshot.liveEvents = false; self.publish() }
+                } catch {
+                    if self.linkID == generation { self.snapshot.liveEvents = false; self.publish() }
+                }
                 socket.cancel(with:.goingAway,reason:nil)
                 do { try await Task.sleep(for:.seconds(3)) } catch { return }
             }
@@ -1460,22 +1463,34 @@ final class NODeviceSession {
 
 // Discovery is advisory only; authentication and endpoint pin remain BLE-issued.
 @MainActor
-private final class NOBonjourDiscovery: NSObject, @preconcurrency NetServiceBrowserDelegate {
+private final class NOBonjourDiscovery: NSObject, @preconcurrency NetServiceBrowserDelegate, @preconcurrency NetServiceDelegate {
     private let browser = NetServiceBrowser()
     private let name: String
-    private let changed: @MainActor (Bool) -> Void
-    init(deviceID: UUID,changed: @escaping @MainActor (Bool) -> Void) {
+    private let changed: @MainActor (String?,Int?) -> Void
+    private var service: NetService?
+    init(deviceID: UUID,changed: @escaping @MainActor (String?,Int?) -> Void) {
         name = "NeonOcean-" + deviceID.uuidString.lowercased()
         self.changed = changed
         super.init()
         browser.delegate = self
     }
     func start() { browser.searchForServices(ofType:"_neonocean._tcp.",inDomain:"local.") }
-    func stop() { browser.stop(); browser.delegate = nil }
+    func stop() { service?.stop(); service?.delegate = nil; service = nil; browser.stop(); browser.delegate = nil }
     func netServiceBrowser(_ browser: NetServiceBrowser,didFind service: NetService,moreComing: Bool) {
-        if service.name.lowercased() == name.lowercased() { changed(true) }
+        guard service.name.lowercased() == name.lowercased() else { return }
+        self.service?.stop(); self.service?.delegate = nil
+        self.service = service; service.delegate = self; service.resolve(withTimeout:4)
+    }
+    func netServiceDidResolveAddress(_ sender: NetService) {
+        guard sender === service,let host = sender.hostName,(1...65535).contains(sender.port) else { return }
+        changed(host,sender.port)
+    }
+    func netService(_ sender: NetService,didNotResolve errorDict: [String:NSNumber]) {
+        if sender === service { changed(nil,nil) }
     }
     func netServiceBrowser(_ browser: NetServiceBrowser,didRemove service: NetService,moreComing: Bool) {
-        if service.name.lowercased() == name.lowercased() { changed(false) }
+        if service.name.lowercased() == name.lowercased() {
+            self.service?.stop(); self.service?.delegate = nil; self.service = nil; changed(nil,nil)
+        }
     }
 }

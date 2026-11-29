@@ -19,6 +19,7 @@ final class NOTransactionLane {
     private let independentSupported: Bool
     private let eventsSupported: Bool
     private var detached = false
+    private var discoveredEndpoint: (host:String,port:Int)?
     private let routeChanged: @MainActor (Bool) -> Void
     private var lan: NOLANClient?
     private var lanExpiry: Date = .distantPast
@@ -91,6 +92,12 @@ final class NOTransactionLane {
         if detached { return canDetach }
         return await connection.currentInfo().state == .ready
     }
+    func updateBonjour(host: String?,port: Int?) {
+        guard let host,let port,(1...65535).contains(port),host.lowercased().hasSuffix(".local.") || host.lowercased().hasSuffix(".local") else {
+            discoveredEndpoint = nil; return
+        }
+        discoveredEndpoint = (host,port)
+    }
     func eventSocket() -> URLSessionWebSocketTask? {
         guard eventsSupported,valid,Date.now < lanExpiry else { return nil }
         return lan?.eventSocket()
@@ -109,6 +116,24 @@ final class NOTransactionLane {
         return client
     }
 
+    // DNS-SD is only a routing hint. Preserve the BLE pin and token, and retry
+    // through a new address only for reads. Never resend a mutation here.
+    private func lanRead(_ payload: Data,endpoint: String) async throws -> NOTransactionReceipt {
+        let client = try await openLAN()
+        do { return try await client.read(payload,endpoint:endpoint) }
+        catch {
+            try Task.checkCancellation()
+            guard valid,let hint = discoveredEndpoint,!client.matches(host:hint.host,port:hint.port) else { throw error }
+            let replacement = client.retarget(host:hint.host,port:hint.port)
+            do {
+                let result = try await replacement.read(payload,endpoint:endpoint)
+                guard valid else { throw Failure.disconnected }
+                client.close(); lan = replacement
+                return result
+            } catch { replacement.close(); throw error }
+        }
+    }
+
     // A cheap info probe, never falls back to BLE business traffic.
     // The session holds the same exclusive business reservation during this call.
     func probeLAN() async {
@@ -117,8 +142,7 @@ final class NOTransactionLane {
         do { try await acquire(token) } catch { return }
         defer { release(token) }
         do {
-            let client = try await openLAN()
-            let result = try await client.read(NODeviceCommand.info.encoded(),endpoint:"device")
+            let result = try await lanRead(NODeviceCommand.info.encoded(),endpoint:"device")
             guard valid,result.revision == 0,await sessionReady() else { throw Failure.disconnected }
             routeChanged(true)
         } catch {
@@ -201,8 +225,7 @@ final class NOTransactionLane {
         // Only allowlisted reads may transparently fall back.
         if readOnly,lanSupported,Date.now >= retryLANAfter {
             do {
-                let lan = try await openLAN()
-                let receipt = try await lan.read(payload,endpoint:endpoint == .device ? "device" : "scene")
+                let receipt = try await lanRead(payload,endpoint:endpoint == .device ? "device" : "scene")
                 try Task.checkCancellation()
                 guard valid, await sessionReady() else { throw Failure.disconnected }
                 if endpoint == .device && receipt.revision != 0 { throw Failure.invalidRevision }
@@ -472,6 +495,7 @@ nonisolated private final class NOLANPinDelegate: NSObject, URLSessionTaskDelega
 private final class NOLANClient {
     private let ticket: NOLANTicket
     private let session: URLSession
+    private let eventsSession: URLSession
     init(ticket: NOLANTicket) {
         self.ticket = ticket
         let config = URLSessionConfiguration.ephemeral
@@ -482,13 +506,22 @@ private final class NOLANClient {
         config.urlCache = nil
         config.httpCookieStorage = nil
         session = URLSession(configuration:config,delegate:NOLANPinDelegate(pin:ticket.pin),delegateQueue:nil)
+        let events = URLSessionConfiguration.ephemeral
+        events.timeoutIntervalForRequest = 70; events.timeoutIntervalForResource = 75
+        events.waitsForConnectivity = false; events.allowsCellularAccess = false
+        events.httpCookieStorage = nil; events.urlCache = nil
+        eventsSession = URLSession(configuration:events,delegate:NOLANPinDelegate(pin:ticket.pin),delegateQueue:nil)
     }
-    func close() { session.invalidateAndCancel() }
+    func matches(host:String,port:Int) -> Bool { ticket.host == host && ticket.port == port }
+    func retarget(host:String,port:Int) -> NOLANClient {
+        NOLANClient(ticket:.init(host:host,port:port,pin:ticket.pin,token:ticket.token))
+    }
+    func close() { session.invalidateAndCancel(); eventsSession.invalidateAndCancel() }
     func eventSocket() -> URLSessionWebSocketTask? {
         guard let url = URL(string:"wss://\(ticket.host):\(ticket.port)/v1/events") else { return nil }
         var request = URLRequest(url:url)
         request.setValue("Bearer " + ticket.token,forHTTPHeaderField:"Authorization")
-        let task = session.webSocketTask(with:request)
+        let task = eventsSession.webSocketTask(with:request)
         task.maximumMessageSize = NOTransactionV1.maxReply
         task.resume()
         return task
