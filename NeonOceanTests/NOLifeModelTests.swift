@@ -169,6 +169,15 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         XCTAssertEqual(record.personality.parentalCare, 0.2)
         XCTAssertEqual(record.pos.coordinates, [120.5,300])
         XCTAssertNil(record.relationshipScope)
+        XCTAssertNil(record.thermalAcclimation)
+        var thermalWire = try XCTUnwrap(JSONSerialization.jsonObject(with:Data(json.utf8)) as? [String:Any])
+        thermalWire["thermal_acclimation"] = -0.75
+        let acclimated = try JSONDecoder().decode(NOIndividual.self,from:JSONSerialization.data(withJSONObject:thermalWire))
+        try acclimated.validate(id:first)
+        XCTAssertEqual(acclimated.thermalAcclimation,-0.75)
+        thermalWire["thermal_acclimation"] = 1.6
+        let invalidThermal = try JSONDecoder().decode(NOIndividual.self,from:JSONSerialization.data(withJSONObject:thermalWire))
+        XCTAssertThrowsError(try invalidThermal.validate(id:first))
         var wire = try XCTUnwrap(JSONSerialization.jsonObject(with:Data(json.utf8)) as? [String:Any])
         wire["relationshipScope"] = ["schemaVersion":1,"revision":1,"sourceBlob":NOLifeRelationshipGraph.sourceBlob,
                                      "biomeId":"legacy","speciesIds":["neon_fish","orca"]]
