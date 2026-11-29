@@ -270,3 +270,14 @@ extension NODeviceContractTests {
         XCTAssertThrowsError(try NOPlayfulResourceDraft.scene(id:"child_ocean",name:"Ocean",color:0,bubbles:0,population:[13],dayNight:false))
     }
 }
+
+
+extension NODeviceContractTests {
+    @MainActor func testStripedCreationUsesExistingProtocolShape() throws {
+        let draft = try NOPlayfulResourceDraft.creature(id:"child_striped",shape:6,color:1,size:1,speed:1,school:true)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with:Data(draft.utf8)) as? [String:Any])
+        XCTAssertEqual(object["shape"] as? String,"clownfish")
+        XCTAssertEqual(object["count"] as? Int,0)
+        XCTAssertNoThrow(try NOResourceCreator.build(payload:draft,scene:false,version:"1.0.0",dependencies:"{}",key:Curve25519.Signing.PrivateKey()))
+    }
+}

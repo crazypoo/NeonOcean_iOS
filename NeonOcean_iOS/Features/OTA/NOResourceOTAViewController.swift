@@ -2,6 +2,7 @@ import UIKit
 import UniformTypeIdentifiers
 import CryptoKit
 import Security
+import LocalAuthentication
 
 /// Local staging is exact signed bytes, not decoded/extracted package content.
 /// Every mutating action has an explicit user entry point and server receipt.
@@ -22,6 +23,8 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
     private let transferLabel = NOComponents.label("",secondary:true)
     private let progress = UIProgressView(progressViewStyle:.default)
     private lazy var createButton = NOComponents.button(NOL10n.text("creator.title"),symbol:"square.and.pencil") { [weak self] in self?.createPack() }
+    private lazy var guidedButton = NOComponents.button(NOL10n.text("creator.send"),symbol:"sparkles") { [weak self] in self?.requestGuidedInstall() }
+    private lazy var libraryButton = NOComponents.button(NOL10n.text("creator.library"),symbol:"books.vertical") { [weak self] in self?.showLibrary() }
     private lazy var importButton = NOComponents.button(NOL10n.text("ota.import"),symbol:"doc.badge.plus") { [weak self] in self?.pick() }
     private lazy var upload = NOComponents.button(NOL10n.text("ota.upload")) { [weak self] in
         guard let self,let record = self.record else { return }; self.run(.upload(record))
@@ -48,7 +51,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         super.viewDidLoad()
         titleSet(NOL10n.text("ota.title")); heading(NOL10n.text("ota.title"),detail:NOL10n.text("ota.hint"))
         addDeviceStatus(); add(message)
-        add(NOComponents.card([transferLabel,progress,createButton,importButton,upload,query,verify,install,cancel,pause,remove]))
+        add(NOComponents.card([transferLabel,progress,createButton,libraryButton,importButton,guidedButton,upload,query,verify,install,cancel,pause,remove]))
         add(refresh); body.axis = .vertical; body.spacing = 12; add(body)
         reloadRecord()
         built = true; renderDevice(deviceSession.snapshot)
@@ -87,6 +90,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         } else { transferLabel.text = NOL10n.text("ota.noArchive"); progress.progress = 0 }
         createButton.isEnabled = true // Local creation/export needs no device or authorization.
         importButton.isEnabled = active && record == nil
+        guidedButton.isEnabled = active && own && record?.terminal == false && record?.installAttempted == false && snapshot.details?.authorization?.role == .owner && record.map { NOChildLibrary.entry(filename:$0.name) != nil } == true
         upload.isEnabled = active && own && record?.terminal == false && record?.installAttempted == false &&
             (receipt == nil || receipt?.phase == .receiving)
         query.isEnabled = active && own
@@ -105,7 +109,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         let originalGeneration = generation
         // Reuse the same authorization policy as import/upload, including trusted legacy BLE.
         let canStage = canRun && record == nil && device != nil && originalGeneration != nil
-        let creator = NOResourceCreatorViewController(canStage:canStage) { [weak self] name,archive in
+        let creator = NOResourceCreatorViewController(canStage:canStage,launch:{ [weak self] in self?.requestGuidedInstall() }) { [weak self] name,archive in
             guard let self,canStage,self.canRun,self.record == nil,self.generation == originalGeneration,
                   let device,let current = self.deviceSession.snapshot.details,
                   (current.stableID ?? current.identifier) == device,
@@ -117,6 +121,96 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
             self.renderDevice(self.deviceSession.snapshot)
         }
         present(UINavigationController(rootViewController:creator),animated:true)
+    }
+    private func showLibrary() {
+        let controller = NOChildLibraryViewController { [weak self] entry in
+            guard let self,self.canRun,self.record == nil,let details = self.deviceSession.snapshot.details else { throw NOOTAError.unavailable }
+            let value = try NOResourceRecord(device:details.stableID ?? details.identifier,slot:details.authorization?.slot ?? 0,name:entry.filename,archive:entry.archive)
+            try NOResourceStore.save(value)
+            self.record = value; self.receipt = nil; self.renderDevice(self.deviceSession.snapshot)
+        }
+        present(UINavigationController(rootViewController:controller),animated:true)
+    }
+    private func requestGuidedInstall() {
+        guard canRun,let record,matches(deviceSession.snapshot),!record.terminal,!record.installAttempted,
+              deviceSession.snapshot.details?.authorization?.role == .owner,
+              let entry = NOChildLibrary.entry(filename:record.name) else { return }
+        NOOTAPresentation.confirm(self,key:entry.scene ? "creator.confirmScene" : "creator.confirmCreature") { [weak self] in
+            Task { @MainActor [weak self] in
+                let context = LAContext()
+                var error: NSError?
+                guard context.canEvaluatePolicy(.deviceOwnerAuthentication,error:&error),
+                      (try? await context.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:NOL10n.text("creator.parent"))) == true else {
+                    self?.message.text = NOL10n.text("creator.parentRequired"); return
+                }
+                guard let self,self.record?.id == record.id else { return }
+                self.guidedInstall(record,entry:entry)
+            }
+        }
+    }
+    private func guidedInstall(_ record: NOResourceRecord,entry: NOChildLibrary.Entry) {
+        guard canRun,let generation,matches(deviceSession.snapshot),deviceSession.snapshot.details?.authorization?.role == .owner else { return }
+        let id = UUID(),session = deviceSession
+        token = id; message.text = NOL10n.text("state.loading")
+        task = Task { [weak self] in
+            var installed = false
+            do {
+                func check() throws {
+                    try Task.checkCancellation()
+                    guard session.snapshot.connectionGeneration == generation,session.snapshot.active,
+                          session.snapshot.details?.authorization?.role == .owner else { throw NOOTAError.uncertain }
+                }
+                func transfer(_ action: NOResourceAction,phase: NOResourceV1.Phase) async throws -> NOResourceV1.Ack {
+                    try check()
+                    guard case .transfer(let ack) = try await session.queryResource(action,generation:generation),
+                          ack.status == .ok,ack.phase == phase,ack.offset == record.archive.count else { throw NOOTAError.uncertain }
+                    return ack
+                }
+                _ = try await transfer(.upload(record),phase:.receiving)
+                _ = try await transfer(.verify(record),phase:.verified)
+                let ack = try await transfer(.install(record),phase:.installed)
+                installed = true
+                self?.receipt = ack
+                if !entry.scene {
+                    // Installation is durable. Query authoritative population before one explicit add.
+                    // Never retry a mutation, including after a disconnect or revision conflict.
+                    try check()
+                    var command = NOPopulationCommand.catalog
+                    var added = false
+                    var seen = Set<String>()
+                    for _ in 0..<100 {
+                        let receipt = try await session.queryScene(.population(command),generation:generation)
+                        let reply = try NODeviceDecoder.decode(NOPopulationReply.self,from:receipt.bytes)
+                        try reply.validate(for:command)
+                        guard reply.ok,let revision = reply.revision,let capacity = reply.capacity else { throw NOOTAError.uncertain }
+                        if let item = reply.species?.first(where:{$0.id == entry.resourceID}) {
+                            guard item.available,capacity>0 else { break }
+                            try check()
+                            let add = NOPopulationCommand.add(species:entry.resourceID,count:1,revision:revision,request:UUID())
+                            let response = try await session.queryScene(.population(add),generation:generation)
+                            let result = try NODeviceDecoder.decode(NOPopulationReply.self,from:response.bytes)
+                            try result.validate(for:add)
+                            guard result.ok,result.affected?.count == 1 else { throw NOOTAError.uncertain }
+                            added = true; break
+                        }
+                        guard let next = reply.next,seen.insert(next).inserted else { break }
+                        command = .catalogPage(next)
+                    }
+                    guard added else { throw NOOTAError.uncertain }
+                }
+                guard let self,self.token == id else { return }
+                self.message.text = NOL10n.text(entry.scene ? "creator.sceneInstalled" : "creator.swimming")
+                self.transferLabel.alpha = 0.2
+                UIView.animate(withDuration:0.8) { self.transferLabel.alpha = 1 }
+            } catch {
+                guard let self,self.token == id else { return }
+                self.message.text = NOL10n.text(installed ? "creator.installedCheck" : "ota.uncertain")
+            }
+            guard let self,self.token == id else { return }
+            self.task = nil; self.token = nil; self.catalog = nil; self.catalogRenderKey = nil
+            self.reloadRecord(); self.renderDevice(session.snapshot)
+        }
+        renderDevice(session.snapshot)
     }
     private func pick() {
         guard canRun,record == nil else { return }
@@ -335,15 +429,15 @@ enum NOResourceCreator {
 
 // Pure data generator; the child-facing controls never need to edit JSON.
 nonisolated enum NOPlayfulResourceDraft {
-    static let shapes = ["fish","shark","whale","dolphin","jelly","turtle"]
-    static let icons = ["🐠","🦈","🐋","🐬","🪼","🐢"]
+    static let shapes = ["fish","shark","whale","dolphin","jelly","turtle","clownfish"]
+    static let icons = ["🐟","🦈","🐋","🐬","🪼","🐢","🐠"]
     static let colors = ["#54E6FF","#FF85D4","#FFD45C","#8DFF9B","#B59BFF"]
     static let backgrounds = ["#031D35","#280C3C","#06352C","#311B24","#02070C"]
     static let species = ["neon_fish","clownfish","jellyfish","sea_turtle","dolphin","blue_whale"]
     static func creature(id: String, shape: Int, color: Int, size: Int, speed: Int, school: Bool) throws -> String {
         guard NOSceneSchema.id(id), shapes.indices.contains(shape),colors.indices.contains(color),
               (0...2).contains(size),(0...2).contains(speed) else { throw NOOTAError.invalid }
-        let food = ["flake","meat","krill","meat","plankton","shrimp"][shape]
+        let food = ["flake","meat","krill","meat","plankton","shrimp","flake"][shape]
         let obj: [String:Any] = ["id":id,"shape":shapes[shape],"color":colors[color],
             "scale":[0.4,0.7,1.2][size],"speed":[30,64,100][speed],"food":[food],
             "count":0,"school":school,"min_y":130,"max_y":520]
@@ -364,9 +458,101 @@ nonisolated enum NOPlayfulResourceDraft {
     }
 }
 
+/// Private local collection, bounded to 64 exact signed packages. Names are phone-local
+/// aliases, not new protocol fields. Files are protected and excluded from backup.
+@MainActor
+enum NOChildLibrary {
+    nonisolated struct Entry: Codable, Sendable {
+        let resourceID: String
+        let name: String
+        let filename: String
+        let archive: Data
+        let scene: Bool
+    }
+    private static func folder() throws -> URL {
+        var dir = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
+            .appendingPathComponent("NeonOceanCreations",isDirectory:true)
+        try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+        var values = URLResourceValues(); values.isExcludedFromBackup = true
+        try dir.setResourceValues(values)
+        return dir
+    }
+    static func entries() -> [Entry] {
+        guard let dir = try? folder(),let files = try? FileManager.default.contentsOfDirectory(at:dir,includingPropertiesForKeys:[.fileSizeKey]) else { return [] }
+        return files.filter { $0.pathExtension == "json" }.prefix(64).compactMap { url in
+            guard let size = try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize,size<=400_000,
+                  let data = try? Data(contentsOf:url),let entry = try? JSONDecoder().decode(Entry.self,from:data),
+                  NOSceneSchema.id(entry.resourceID),entry.filename == entry.resourceID + "-1.0.0.neonpack",
+                  entry.archive.count<=NOResourceV1.maxArchive,entry.archive.starts(with:[0x50,0x4b,0x03,0x04]) else { return nil }
+            return entry
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+    static func entry(filename: String) -> Entry? { entries().first { $0.filename == filename } }
+    static func alias(_ id: String) -> String? { entries().first { $0.resourceID == id && !$0.scene }?.name }
+    static func save(_ entry: Entry) throws {
+        guard NOSceneSchema.id(entry.resourceID),NOSceneSchema.name(entry.name),
+              entry.filename == entry.resourceID + "-1.0.0.neonpack",entry.archive.count<=NOResourceV1.maxArchive else { throw NOOTAError.invalid }
+        let url = try folder().appendingPathComponent(entry.resourceID + ".json")
+        guard !FileManager.default.fileExists(atPath:url.path),entries().count<64 else { throw NOOTAError.storage }
+        try JSONEncoder().encode(entry).write(to:url,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+    }
+    static func remove(_ entry: Entry) throws {
+        guard NOSceneSchema.id(entry.resourceID) else { throw NOOTAError.invalid }
+        try FileManager.default.removeItem(at:folder().appendingPathComponent(entry.resourceID + ".json"))
+    }
+}
+
+@MainActor
+private final class NOChildLibraryViewController: UITableViewController {
+    private var entries: [NOChildLibrary.Entry] = []
+    private let stage: @MainActor (NOChildLibrary.Entry) throws -> Void
+    init(stage: @escaping @MainActor (NOChildLibrary.Entry) throws -> Void) { self.stage = stage; super.init(style:.insetGrouped) }
+    required init?(coder: NSCoder) { nil }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = NOL10n.text("creator.library")
+        navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem:.close,target:self,action:#selector(close))
+        entries = NOChildLibrary.entries()
+        tableView.register(UITableViewCell.self,forCellReuseIdentifier:"entry")
+        if entries.isEmpty { tableView.backgroundView = NOComponents.label(NOL10n.text("creator.emptyLibrary"),secondary:true) }
+    }
+    @objc private func close() { dismiss(animated:true) }
+    override func tableView(_ tableView:UITableView,numberOfRowsInSection section:Int)->Int { entries.count }
+    override func tableView(_ tableView:UITableView,cellForRowAt indexPath:IndexPath)->UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier:"entry",for:indexPath)
+        let entry = entries[indexPath.row]
+        var config = cell.defaultContentConfiguration(); config.text = entry.name
+        config.secondaryText = NOL10n.text(entry.scene ? "ota.scene" : "ota.creature")
+        cell.contentConfiguration = config; cell.accessoryType = .disclosureIndicator
+        return cell
+    }
+    override func tableView(_ tableView:UITableView,didSelectRowAt indexPath:IndexPath) {
+        tableView.deselectRow(at:indexPath,animated:true)
+        let entry = entries[indexPath.row]
+        let alert = UIAlertController(title:entry.name,message:nil,preferredStyle:.alert)
+        alert.addAction(UIAlertAction(title:NOL10n.text("creator.stage"),style:.default) { [weak self] _ in
+            guard let self else { return }
+            do { try self.stage(entry); self.dismiss(animated:true) }
+            catch { self.showError(error) }
+        })
+        alert.addAction(UIAlertAction(title:NOL10n.text("creator.removeLocal"),style:.destructive) { [weak self] _ in
+            guard let self else { return }
+            do { try NOChildLibrary.remove(entry); self.entries = NOChildLibrary.entries(); self.tableView.reloadData() }
+            catch { self.showError(error) }
+        })
+        alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+        present(alert,animated:true)
+    }
+    private func showError(_ error: Error) {
+        let alert = UIAlertController(title:NOL10n.text(NOOTAPresentation.error(error)),message:nil,preferredStyle:.alert)
+        alert.addAction(UIAlertAction(title:NOL10n.text("common.ok"),style:.default)); present(alert,animated:true)
+    }
+}
+
 @MainActor
 private final class NOResourceCreatorViewController: UIViewController {
     private let canStage: Bool
+    private let launch: @MainActor () -> Void
     private let stage: @MainActor (String,Data) throws -> Void
     private let kind = UISegmentedControl(items:[NOL10n.text("ota.creature"),NOL10n.text("ota.scene")])
     private let payload = UITextView()
@@ -384,14 +570,15 @@ private final class NOResourceCreatorViewController: UIViewController {
     private let school = UISwitch()
     private let dayNight = UISwitch()
     private let sceneName = UITextField()
+    private let creatureName = UITextField()
     private let preview = UIImageView()
     private let previewCaption = NOComponents.label("",secondary:true)
     private var population: [UIStepper] = []
     private var populationLabels: [UILabel] = []
-    private let creatureID = "fish_" + UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased()
-    private let sceneID = "scene_" + UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased()
-    init(canStage: Bool,stage: @escaping @MainActor (String,Data) throws -> Void) {
-        self.canStage = canStage
+    private var creatureID = "fish_" + UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased()
+    private var sceneID = "scene_" + UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased()
+    init(canStage: Bool,launch: @escaping @MainActor () -> Void,stage: @escaping @MainActor (String,Data) throws -> Void) {
+        self.canStage = canStage; self.launch = launch
         self.stage = stage
         super.init(nibName:nil,bundle:nil)
     }
@@ -450,6 +637,9 @@ private final class NOResourceCreatorViewController: UIViewController {
         bubbles.accessibilityLabel = NOL10n.text("creator.bubbles")
         school.accessibilityLabel = NOL10n.text("creator.school")
         dayNight.accessibilityLabel = NOL10n.text("creator.dayNight")
+        creatureName.borderStyle = .roundedRect
+        creatureName.placeholder = NOL10n.text("creator.name")
+        creatureName.text = NOL10n.text("creator.friend")
         sceneName.borderStyle = .roundedRect
         sceneName.placeholder = NOL10n.text("creator.myOcean")
         sceneName.text = NOL10n.text("creator.myOcean")
@@ -463,7 +653,11 @@ private final class NOResourceCreatorViewController: UIViewController {
             step.addTarget(self,action:#selector(refreshPreview),for:.valueChanged)
             population.append(step); populationLabels.append(NOComponents.label(""))
         }
+        let send = NOComponents.button(NOL10n.text("creator.send"),symbol:"sparkles") { [weak self] in self?.make(guided:true) }
+        send.isEnabled = canStage
         for v in [NOComponents.label(NOL10n.text("creator.hint"),secondary:true),kind,mode,preview,previewCaption,easy,expert,
+                  NOComponents.button(NOL10n.text("creator.random"),symbol:"dice") { [weak self] in self?.randomize() },
+                  NOComponents.button(NOL10n.text("creator.save"),symbol:"heart") { [weak self] in self?.saveCreation() },send,
                   NOComponents.button(NOL10n.text("creator.key")) { [weak self] in self?.shareKey() },
                   NOComponents.button(NOL10n.text("creator.export")) { [weak self] in self?.exportPack() },
                   stageButton,message] as [UIView] {
@@ -517,11 +711,46 @@ private final class NOResourceCreatorViewController: UIViewController {
                 easy.addArrangedSubview(row)
             }
         } else {
-            add("creator.shape",shape); add("creator.color",palette); add("creator.size",sizeChoice)
+            add("creator.name",creatureName); add("creator.shape",shape); add("creator.color",palette); add("creator.size",sizeChoice)
             add("creator.speed",speedChoice); add("creator.school",school)
             easy.addArrangedSubview(NOComponents.label(NOL10n.text("creator.adoptHint"),secondary:true))
         }
         refreshPreview()
+    }
+    private func randomize() {
+        guard mode.selectedSegmentIndex == 0 else { return }
+        shape.selectedSegmentIndex = Int.random(in:NOPlayfulResourceDraft.shapes.indices)
+        palette.selectedSegmentIndex = Int.random(in:NOPlayfulResourceDraft.colors.indices)
+        sizeChoice.selectedSegmentIndex = Int.random(in:0...2); speedChoice.selectedSegmentIndex = Int.random(in:0...2)
+        bubbles.selectedSegmentIndex = Int.random(in:0...2); school.isOn = Bool.random()
+        dayNight.isOn = Bool.random()
+        if kind.selectedSegmentIndex == 1 { for step in population { step.value = Double(Int.random(in:0...8)) } }
+        refreshPreview()
+    }
+    private func remember(_ result: (String,Data)) throws {
+        guard mode.selectedSegmentIndex == 0 else { return }
+        let scene = kind.selectedSegmentIndex == 1
+        let raw = (scene ? sceneName.text : creatureName.text) ?? ""
+        let name = String(raw.unicodeScalars.prefix(60))
+        let id = scene ? sceneID : creatureID
+        if let old = NOChildLibrary.entry(filename:result.0) {
+            guard old.archive == result.1,old.name == name else { throw NOOTAError.storage }
+            return
+        }
+        try NOChildLibrary.save(.init(resourceID:id,name:name.isEmpty ? NOL10n.text(scene ? "creator.myOcean" : "creator.friend") : name,filename:result.0,archive:result.1,scene:scene))
+    }
+    private func nextIdentity() {
+        creatureID = "fish_" + UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased()
+        sceneID = "scene_" + UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased()
+    }
+    private func saveCreation() {
+        guard mode.selectedSegmentIndex == 0 else { message.text = NOL10n.text("creator.easyOnly"); return }
+        do {
+            let result = try buildPack(); try remember(result); nextIdentity()
+            message.text = NOL10n.text("creator.saved")
+            preview.transform = CGAffineTransform(scaleX:0.8,y:0.8)
+            UIView.animate(withDuration:0.65,delay:0,usingSpringWithDamping:0.55,initialSpringVelocity:0.5) { self.preview.transform = .identity }
+        } catch { message.text = NOL10n.text(NOOTAPresentation.error(error)) }
     }
     @objc private func refreshPreview() {
         let scene = kind.selectedSegmentIndex == 1
@@ -549,6 +778,14 @@ private final class NOResourceCreatorViewController: UIViewController {
                 halo.lineWidth = 5; halo.stroke()
                 (glyph as NSString).draw(at:CGPoint(x:160-extent.width/2,y:75-extent.height/2),withAttributes:attrs)
             }
+        }
+        preview.layer.removeAnimation(forKey:"swim")
+        if !UIAccessibility.isReduceMotionEnabled && !scene {
+            let animation = CABasicAnimation(keyPath:"transform.translation.x")
+            animation.fromValue = -14; animation.toValue = 14
+            animation.duration = [2.8,1.8,0.9][max(0,speedChoice.selectedSegmentIndex)]
+            animation.autoreverses = true; animation.repeatCount = .infinity
+            preview.layer.add(animation,forKey:"swim")
         }
         previewCaption.text = NOL10n.text("creator.previewHint")
         preview.accessibilityLabel = previewCaption.text
@@ -590,12 +827,15 @@ private final class NOResourceCreatorViewController: UIViewController {
             present(share,animated:true)
         } catch { message.text = NOL10n.text(NOOTAPresentation.error(error)) }
     }
-    private func make() {
+    private func make(guided: Bool = false) {
         guard canStage else { return }
+        if guided && mode.selectedSegmentIndex != 0 { message.text = NOL10n.text("creator.easyOnly"); return }
         do {
             let result = try buildPack()
+            if guided { try remember(result) }
             try stage(result.0,result.1)
-            dismiss(animated:true)
+            let completion = launch
+            dismiss(animated:true) { if guided { completion() } }
         } catch { message.text = NOL10n.text(NOOTAPresentation.error(error)) }
     }
 }

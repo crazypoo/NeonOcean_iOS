@@ -8,6 +8,7 @@ enum NOLifePresentation {
         return name == key ? raw : name
     }
     static func species(_ id: String) -> String {
+        if id.hasPrefix("fish_"),let alias = NOChildLibrary.alias(id) { return alias }
         let key = "life.species." + id
         let name = NOL10n.text(key)
         return name == key ? id : name
