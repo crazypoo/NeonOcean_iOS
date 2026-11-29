@@ -219,11 +219,13 @@ nonisolated struct NOIndividual: Decodable, Sendable {
     let pos: Vector
     var visual: NOCreatureVisual? = nil
     var relationshipScope: NOLifeRelationshipScope? = nil
+    var thermalAcclimation: Double? = nil
     enum CodingKeys: String, CodingKey {
         case uuid, spec, sex, stage, health, generation, protected, energy, stress, satiety
         case parents, genome, personality, brooding, resting, action, pos, visual, relationshipScope
         case ageSeconds = "age_seconds"
         case partnerUUID = "partner_uuid"
+        case thermalAcclimation = "thermal_acclimation"
     }
     func validate(id: String) throws {
         try NOCreatureSummary(uuid: uuid, species: spec.id, sex: sex, age: ageSeconds, stage: stage,
@@ -236,6 +238,7 @@ nonisolated struct NOIndividual: Decodable, Sendable {
               partnerUUID.isEmpty || (NOLifeValidation.validID(partnerUUID) && partnerUUID != uuid),
               pos.coordinates.count == 2, pos.coordinates.allSatisfy(\.isFinite) else { throw NOLifeFailure.invalid }
         try genome.validate()
+        guard thermalAcclimation.map({$0.isFinite && (-1.5...1.5).contains($0)}) ?? true else { throw NOLifeFailure.invalid }
         try relationshipScope?.validate(species:spec.id)
     }
 }
