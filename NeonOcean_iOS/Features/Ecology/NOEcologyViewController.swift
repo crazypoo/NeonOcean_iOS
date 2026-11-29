@@ -445,6 +445,9 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                 } else if capacity == 0 {
                     rows.append(NOComponents.label(NOL10n.text("population.error.capacity_full"),secondary:true))
                 }
+                if let warning = item.habitatWarning {
+                    rows.append(NOComponents.label(NOL10n.text("habitat.risk") + ": " + NOL10n.text("population.error."+warning),secondary:true))
+                }
                 if let recommendations = item.recommendedBiomes, !recommendations.isEmpty {
                     rows.append(NOComponents.label(NOL10n.text("habitat.recommended") + ": " + recommendations.map { self.regionName($0) }.joined(separator:", "),secondary:true))
                 }
