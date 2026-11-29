@@ -1200,3 +1200,16 @@
 
 "habitat.acclimation" = "模拟温度适应";
 "habitat.acclimationHint" = "游戏模型中的逐步耐温调整，不代表真实生理数据或免疫能力。严格模式不使用此调整。";
+
+"population.error.world_context_required" = "请更新手机 App 后再修改此世界。";
+"population.error.world_context_changed" = "世界已切换或更新，请刷新后操作。";
+"population.error.receipt_unknown" = "未找到对应的已提交回执，请勿自动重复操作。";
+"population.checkReceipt" = "检查已提交回执";
+"worlds.rename" = "重命名";
+"worlds.archive" = "归档世界";
+"worlds.restore" = "恢复归档世界";
+"worlds.state.archived" = "已归档";
+"worlds.maintenanceHint" = "归档会释放一个使用名额，但不会删除存档文件。当前世界及原始世界不可归档。";
+"worlds.invalidName" = "请输入1～40字符的名称。";
+"balance.death.air_deprivation" = "空气呼吸不足";
+"eco.cause.air_deprivation" = "空气呼吸不足";
