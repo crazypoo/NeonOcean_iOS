@@ -118,7 +118,26 @@ enum NOLifeRelationships {
         case "orca":
             chain = t("Fish or marine mammals → orcas (varies by population)","鱼类或海洋哺乳动物 → 虎鲸（因种群而异）","魚類或海洋哺乳動物 → 虎鯨（因族群而異）")
             ids = ["orca"]
-        default: return nil
+        case "dugong","seagrass":
+            chain = t("Seagrass → dugong","海草 → 儒艮","海草 → 儒艮")
+            ids = ["dugong"]
+        case "crabeater_seal","chinstrap_penguin","leopard_seal":
+            chain = t("Antarctic krill → crabeater seal; krill and fish → chinstrap penguin; penguins and other prey → leopard seal","南极磷虾 → 食蟹海豹；磷虾和鱼类 → 帽带企鹅；企鹅及其他猎物 → 豹海豹","南極磷蝦 → 食蟹海豹；磷蝦和魚類 → 帽帶企鵝；企鵝及其他獵物 → 豹海豹")
+            ids = ["crabeater_seal","chinstrap_penguin","leopard_seal"]
+        case "atlantic_bluefin_tuna","atlantic_herring","atlantic_mackerel":
+            chain = t("Schooling fish such as herring and mackerel → adult Atlantic bluefin tuna","鲱鱼、鲭鱼等群游鱼类 → 成年大西洋蓝鳍金枪鱼","鯡魚、鯖魚等群游魚類 → 成年大西洋藍鰭鮪魚")
+            ids = ["atlantic_bluefin_tuna"]
+        case "powder_blue_tang","queen_conch":
+            chain = t("Algae → powder blue tang and queen conch","藻类 → 粉蓝吊和女王凤凰螺","藻類 → 粉藍倒吊和女王鳳凰螺")
+            ids = ["powder_blue_tang","queen_conch"]
+        case "reef_manta_ray","oceanic_manta","whale_shark":
+            chain = t("Planktonic food → filter-feeding rays and whale sharks","浮游食物 → 滤食性蝠鲼及鲸鲨","浮游食物 → 濾食性蝠鱝及鯨鯊")
+            ids = ["reef_manta_ray","oceanic_manta","whale_shark"]
+        default:
+            guard let entry = catalog.entries[species],entry.kind == .species,
+                  entry.facts?["diet"] != nil else { return nil }
+            chain = t("Documented food → consumer","有记录的食物 → 消费者","有記錄的食物 → 消費者") + ": " + NOLifePresentation.species(species)
+            ids = [species]
         }
         var views: [UIView] = [
             NOComponents.label(t("Real-world feeding example","真实食物关系示例","真實食物關係示例"),style:.headline),
@@ -135,7 +154,7 @@ enum NOLifeRelationships {
         }
         return NOComponents.card(views)
     }
-    static func simulationCard(species: String) -> UIView? {
+    static func simulationCard(species: String, scope: NOLifeRelationshipScope? = nil) -> UIView? {
         guard let graph,let prey = graph.diet[species] else { return nil }
         let lang = Bundle.main.preferredLocalizations.first ?? Locale.preferredLanguages.first ?? "en"
         func t(_ en: String,_ zh: String,_ tw: String) -> String {
@@ -144,6 +163,7 @@ enum NOLifeRelationships {
         func names(_ ids: [String]) -> String {
             Set(ids).map { NOLifePresentation.species($0) }.sorted().joined(separator:", ")
         }
+        let members = scope?.compatibleMembers(graph:graph,species:species)
         let groups: [(String,[String])] = [
             (t("Potential food","可能的食物","可能的食物"),prey),
             (t("Potential predators","可能的捕食者","可能的捕食者"),predators[species] ?? []),
@@ -157,17 +177,25 @@ enum NOLifeRelationships {
             NOComponents.label(t("Bundled gameplay possibilities, not live events or verified wild-animal relationships.","内置游戏模型中的可能关系，并非实时事件或已证实的野外生态关系。","內建遊戲模型中的可能關係，並非即時事件或已證實的野外生態關係。"),secondary:true),
             NOComponents.label(t("Model revision","模型版本","模型版本") + ": " + String(graph.revision),secondary:true)
         ]
+        if members != nil, let scope {
+            views.append(NOComponents.label(t("Filtered to species present in the committed world snapshot","仅展示当前世界存档中实际存在的物种","僅顯示目前世界存檔中實際存在的物種") + " · " + scope.biomeId,secondary:true))
+        } else {
+            views.append(NOComponents.label(t("Global offline model; current world scope unavailable or incompatible.","全局离线模型；当前世界范围不可用或版本不兼容。","全域離線模型；目前世界範圍不可用或版本不相容。"),secondary:true))
+        }
+        let baseCount = views.count
         if graph.scavengers.contains(species) {
             views.append(NOComponents.label(t("Scavenging / detritus recycling","食腐／碎屑回收","食腐／碎屑回收")))
         }
         if graph.cooperative.contains(species) {
             views.append(NOComponents.label(t("Cooperative hunting","协同捕猎","協同捕獵")))
         }
-        for (label, ids) in groups where !ids.isEmpty {
+        for (label, candidates) in groups {
+            let ids = members.map { set in candidates.filter { set.contains($0) } } ?? candidates
+            guard !ids.isEmpty else { continue }
             views.append(NOComponents.label(label,style:.headline))
             views.append(NOComponents.label(names(ids)))
         }
-        if views.count == 3 {
+        if views.count == baseCount {
             views.append(NOComponents.label(t("No listed relationships in this model.","当前模型没有列出相关关系。","目前模型沒有列出相關關係。"),secondary:true))
         }
         return NOComponents.card(views)
