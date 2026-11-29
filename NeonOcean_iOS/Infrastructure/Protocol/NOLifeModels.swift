@@ -17,9 +17,16 @@ nonisolated struct NOLifeStamp: Equatable, Sendable {
     let id: Int64
     let savedAt: Double
     let recovered: Bool
-    init(id: Int64?, savedAt: Double?, recovered: Bool?) throws {
+    let world: NOPopulationWorld?
+    init(id: Int64?, savedAt: Double?, recovered: Bool?,worldId:String?=nil,worldEpoch:Int?=nil) throws {
         guard let id, id > 0, let savedAt, savedAt.isFinite, savedAt > 0, savedAt < 253402300800,
               let recovered else { throw NOLifeFailure.invalid }
+        guard (worldId == nil) == (worldEpoch == nil) else { throw NOLifeFailure.invalid }
+        if let worldId,let worldEpoch {
+            let context=NOPopulationWorld(id:worldId,epoch:worldEpoch)
+            guard context.valid else { throw NOLifeFailure.invalid }
+            self.world=context
+        } else { self.world=nil }
         self.id = id; self.savedAt = savedAt; self.recovered = recovered
     }
 }
@@ -111,6 +118,8 @@ nonisolated struct NOCreaturePage: Decodable, Sendable {
     let snapshotId: Int64?
     let savedAt: Double?
     let recovered: Bool?
+    var worldId:String? = nil
+    var worldEpoch:Int? = nil
     let total: Int?
     let offset: Int?
     let items: [NOCreatureSummary]?
@@ -129,7 +138,7 @@ nonisolated struct NOCreatureList: Sendable {
             if stamp != nil { throw NOLifeFailure.snapshotChanged }
             unavailable = true; return
         }
-        let incoming = try NOLifeStamp(id: page.snapshotId, savedAt: page.savedAt, recovered: page.recovered)
+        let incoming = try NOLifeStamp(id: page.snapshotId, savedAt: page.savedAt, recovered: page.recovered,worldId:page.worldId,worldEpoch:page.worldEpoch)
         if let stamp, stamp != incoming { throw NOLifeFailure.snapshotChanged }
         guard let count = page.total, (0...100).contains(count), let offset = page.offset,
               offset == requestedOffset, offset <= count, let items = page.items,
@@ -272,10 +281,12 @@ nonisolated struct NOLifeRecordEnvelope<Record: Decodable & Sendable>: Decodable
     let snapshotId: Int64?
     let savedAt: Double?
     let recovered: Bool?
+    var worldId:String? = nil
+    var worldEpoch:Int? = nil
     let record: Record?
     func stamp() throws -> NOLifeStamp? {
         guard available else { return nil }
-        return try .init(id: snapshotId, savedAt: savedAt, recovered: recovered)
+        return try .init(id: snapshotId, savedAt: savedAt, recovered: recovered,worldId:worldId,worldEpoch:worldEpoch)
     }
 }
 
