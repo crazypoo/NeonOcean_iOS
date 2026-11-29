@@ -5,6 +5,7 @@ nonisolated enum NOCombatV1 {
     static let characteristic = NODeviceContract.uuid("8d7e0073")
     struct Settings: Equatable, Sendable { var intensity: UInt8 }
     struct Status: Equatable, Sendable {
+        var world:NOPopulationWorld? = nil
         let requested: Settings
         let revision: UInt32
         let applied: Bool
