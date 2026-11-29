@@ -42,6 +42,9 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_ota.py'
           python3 -m unittest discover -s tests -p 'test_scenes.py'
           python3 -m unittest discover -s tests -p 'test_lan.py'
+          python3 -m unittest discover -s tests -p 'test_world_store.py'
+          python3 -m unittest discover -s tests -p 'test_worlds.py'
+          python3 -m unittest discover -s tests -p 'test_software_release.py'
   ios-protocol:
     runs-on: macos-15
     steps:
