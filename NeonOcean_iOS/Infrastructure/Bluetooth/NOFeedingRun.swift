@@ -9,6 +9,7 @@ final class NOFeedingRun {
     private let transport: NOAckTransport
     private let sid = UInt32.random(in: 1...UInt32.max)
     private let food: NOFeedingV1.Food
+    private let worldEpoch:Int?
     private let publish: @MainActor (NOFeedingSnapshot) -> Void
     private let clock = ContinuousClock()
     private let service = PTBluetoothUUID(rawValue: NOProtocolV1.feedingService)
@@ -28,9 +29,9 @@ final class NOFeedingRun {
     private var lastFrameStart: ContinuousClock.Instant?
 
     init(connection: PTBluetoothConnection, transport: NOAckTransport, food: NOFeedingV1.Food,
-         telemetry: NOFeedingV1.Telemetry, publish: @escaping @MainActor (NOFeedingSnapshot) -> Void) {
+         telemetry: NOFeedingV1.Telemetry,worldEpoch:Int?=nil, publish: @escaping @MainActor (NOFeedingSnapshot) -> Void) {
         self.connection = connection; self.transport = transport; self.food = food
-        self.telemetry = telemetry; self.publish = publish
+        self.telemetry = telemetry; self.publish = publish; self.worldEpoch=worldEpoch
         lastMotion = ContinuousClock().now
     }
 
@@ -83,7 +84,7 @@ final class NOFeedingRun {
                 state = .completed
             } else {
                 guard lastMotion.duration(to: clock.now) <= .milliseconds(300) else { throw NOFeedingV1.Failure.motion }
-                let frame = try NOFeedingV1.begin(session: sid, food: food)
+                let frame = try NOFeedingV1.begin(session:sid,food:food,worldEpoch:worldEpoch)
                 beginSent = true
                 let started = clock.now
                 lastFrameStart = started
