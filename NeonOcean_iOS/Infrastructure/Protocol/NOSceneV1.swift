@@ -283,11 +283,32 @@ nonisolated enum NOSceneReceipt {
 
 
 // The Scene framing/owner policy is reused; population revision is independent of scene revision.
+nonisolated struct NOPopulationWorld: Equatable, Sendable {
+    let id: String
+    let epoch: Int
+    var valid: Bool {
+        (id == "legacy" || UUID(uuidString:id)?.uuidString.lowercased() == id) && (0..<2147483647).contains(epoch)
+    }
+}
 nonisolated enum NOPopulationCommand: Sendable {
     case catalog, catalogPage(String), list(String), listPage(String, UUID)
-    case add(species: String,count: Int,revision: Int,request: UUID)
-    case remove(species: String,uuid: UUID,revision: Int,request: UUID)
-    case habitatPolicy(String,revision: Int,request: UUID)
+    case add(species: String,count: Int,revision: Int,request: UUID,world: NOPopulationWorld? = nil)
+    case remove(species: String,uuid: UUID,revision: Int,request: UUID,world: NOPopulationWorld? = nil)
+    case habitatPolicy(String,revision: Int,request: UUID,world: NOPopulationWorld? = nil)
+    case receipt(UUID, world: NOPopulationWorld)
+    var world: NOPopulationWorld? {
+        switch self {
+        case .add(_,_,_,_,let world),.remove(_,_,_,_,let world),.habitatPolicy(_,_,_,let world): return world
+        case .receipt(_,let world): return world
+        default: return nil
+        }
+    }
+    var requestID: UUID? {
+        switch self {
+        case .add(_,_,_,let request,_),.remove(_,_,_,let request,_),.habitatPolicy(_,_,let request,_),.receipt(let request,_): return request
+        default: return nil
+        }
+    }
     var isMutation: Bool {
         switch self { case .add,.remove,.habitatPolicy: true; default: false }
     }
@@ -301,8 +322,10 @@ nonisolated enum NOPopulationCommand: Sendable {
             var uuid: String? = nil
             var after: String? = nil
             var policy: String? = nil
+            var worldId: String? = nil
+            var worldEpoch: Int? = nil
         }
-        let value: Request
+        var value: Request
         switch self {
         case .catalog: value = .init(op:"population_catalog")
         case .catalogPage(let after):
@@ -310,14 +333,19 @@ nonisolated enum NOPopulationCommand: Sendable {
             value = .init(op:"population_catalog",after:after)
         case .list(let id): value = .init(op:"population_list",speciesId:id)
         case .listPage(let id,let after): value = .init(op:"population_list",speciesId:id,after:after.uuidString.lowercased())
-        case .add(let id,let count,let rev,let req):
+        case .add(let id,let count,let rev,let req,_):
             guard (1...12).contains(count) else { throw NOSceneFailure.invalid }
             value = .init(op:"population_add",speciesId:id,count:count,revision:rev,request:req.uuidString.lowercased())
-        case .habitatPolicy(let policy,let rev,let req):
+        case .habitatPolicy(let policy,let rev,let req,_):
             guard NOPopulationReply.policies.contains(policy) else { throw NOSceneFailure.invalid }
             value = .init(op:"population_policy",revision:rev,request:req.uuidString.lowercased(),policy:policy)
-        case .remove(let id,let uid,let rev,let req):
+        case .remove(let id,let uid,let rev,let req,_):
             value = .init(op:"population_remove",speciesId:id,revision:rev,request:req.uuidString.lowercased(),uuid:uid.uuidString.lowercased())
+        case .receipt(let request,_): value = .init(op:"population_receipt",request:request.uuidString.lowercased())
+        }
+        if let world {
+            guard world.valid else { throw NOSceneFailure.invalid }
+            value.worldId = world.id; value.worldEpoch = world.epoch
         }
         guard value.speciesId.map(NOSceneSchema.id) ?? true,
               value.revision.map({(0..<2147483647).contains($0)}) ?? true else { throw NOSceneFailure.invalid }
@@ -354,6 +382,12 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
     let individuals: [NOPopulationIndividual]?
     let affected: [UUID]?
     let next: String?
+    var worldId: String? = nil
+    var worldEpoch: Int? = nil
+    var world: NOPopulationWorld? {
+        guard let worldId,let worldEpoch else { return nil }
+        return .init(id:worldId,epoch:worldEpoch)
+    }
     var habitatPolicy: String? = nil
     var habitatBiome: String? = nil
     var habitatTemperature: Double? = nil
@@ -361,6 +395,8 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
     static let reasons: Set<String> = ["ok","species_unavailable","region_mismatch","surface_required","light_required","custom_habitat","temperature_low","temperature_high","salinity_low","salinity_high","depth_mismatch","regional_world_required","catalog_unavailable","initialize_world_first"]
     func validate(for command: NOPopulationCommand) throws {
         guard ok else { return }
+        guard (worldId == nil) == (worldEpoch == nil),world.map({$0.valid}) ?? true else { throw NOSceneFailure.invalid }
+        if let expected = command.world,world != expected { throw NOSceneFailure.uncertain }
         guard let revision,(0..<2147483647).contains(revision) else { throw NOSceneFailure.invalid }
         switch command {
         case .catalog,.catalogPage:
@@ -383,11 +419,13 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
                   individuals.allSatisfy({ $0.age.isFinite && $0.age >= 0 &&
                       [$0.health,$0.energy,$0.satiety,$0.stress].allSatisfy({(0...100).contains($0)}) })
             else { throw NOSceneFailure.invalid }
-        case .add(_,let n,let old,_):
+        case .add(_,let n,let old,_,_):
             guard revision == old+1,let affected,affected.count == n,Set(affected).count == n else { throw NOSceneFailure.uncertain }
-        case .habitatPolicy(let policy,let old,_):
+        case .habitatPolicy(let policy,let old,_,_):
             guard revision == old+1,habitatPolicy == policy,affected == [] else { throw NOSceneFailure.uncertain }
-        case .remove(_,let id,let old,_):
+        case .receipt:
+            guard let affected,affected.count <= 12,Set(affected).count == affected.count else { throw NOSceneFailure.invalid }
+        case .remove(_,let id,let old,_,_):
             guard revision == old+1,affected == [id] else { throw NOSceneFailure.uncertain }
         }
     }
