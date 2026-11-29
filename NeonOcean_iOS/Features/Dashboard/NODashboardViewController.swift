@@ -174,6 +174,9 @@ final class NODashboardViewController: NODeviceAwareViewController {
             row("device.savedAt", value.savedAt.map { stamp($0) }, in: statusStack)
             row("device.freshness", NOL10n.text("device.freshness." + value.freshness().rawValue), in: statusStack)
             if value.recovered == true { message("device.recovered", into: statusStack) }
+            if let history=value.rendererRecovery {
+                row("device.rendererRecovery", "#\(history.replaced) → #\(history.source) → #\(history.promoted)", in:statusStack)
+            }
         } else if data.status?.available == false { message("device.noSnapshot", into: statusStack) }
         else { message(data.loading ? "state.loading" : "dashboard.unavailable", into: statusStack) }
         if let received = data.receivedAt { row("device.receivedAt", received.formatted(date: .abbreviated, time: .standard), in: statusStack) }
