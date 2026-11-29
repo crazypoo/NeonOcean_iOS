@@ -96,7 +96,7 @@ class NOScenePage: NODeviceAwareViewController {
     let message = NOComponents.label("",secondary:true)
     let spinner = UIActivityIndicatorView(style:.medium)
     var sceneGeneration: UUID?
-    private var sceneWorld:NOPopulationWorld?
+    var sceneWorld:NOPopulationWorld?
     private(set) var running = false
     private(set) var visible = false
     private var token: UUID?
