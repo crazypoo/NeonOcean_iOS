@@ -168,6 +168,18 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         XCTAssertEqual(record.ageSeconds, 12.5)
         XCTAssertEqual(record.personality.parentalCare, 0.2)
         XCTAssertEqual(record.pos.coordinates, [120.5,300])
+        XCTAssertNil(record.relationshipScope)
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with:Data(json.utf8)) as? [String:Any])
+        wire["relationshipScope"] = ["schemaVersion":1,"revision":1,"sourceBlob":NOLifeRelationshipGraph.sourceBlob,
+                                     "biomeId":"legacy","speciesIds":["neon_fish","orca"]]
+        let scoped = try JSONDecoder().decode(NOIndividual.self,from:JSONSerialization.data(withJSONObject:wire))
+        try scoped.validate(id:first)
+        XCTAssertEqual(scoped.relationshipScope?.speciesIds,["neon_fish","orca"])
+        wire["relationshipScope"] = ["schemaVersion":1,"revision":1,"sourceBlob":NOLifeRelationshipGraph.sourceBlob,
+                                     "biomeId":"legacy","speciesIds":["orca"]]
+        let malformed = try JSONDecoder().decode(NOIndividual.self,from:JSONSerialization.data(withJSONObject:wire))
+        XCTAssertThrowsError(try malformed.validate(id:first))
+
         XCTAssertThrowsError(try record.validate(id: second))
         let invalid = try JSONDecoder().decode(NOIndividual.self, from: Data(json.replacingOccurrences(of: "\"health\":99", with: "\"health\":101").utf8))
         XCTAssertThrowsError(try invalid.validate(id: first))
