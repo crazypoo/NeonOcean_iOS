@@ -287,8 +287,9 @@ nonisolated enum NOPopulationCommand: Sendable {
     case catalog, catalogPage(String), list(String), listPage(String, UUID)
     case add(species: String,count: Int,revision: Int,request: UUID)
     case remove(species: String,uuid: UUID,revision: Int,request: UUID)
+    case habitatPolicy(String,revision: Int,request: UUID)
     var isMutation: Bool {
-        switch self { case .add,.remove: true; default: false }
+        switch self { case .add,.remove,.habitatPolicy: true; default: false }
     }
     func encoded() throws -> Data {
         struct Request: Encodable {
@@ -299,6 +300,7 @@ nonisolated enum NOPopulationCommand: Sendable {
             var request: String? = nil
             var uuid: String? = nil
             var after: String? = nil
+            var policy: String? = nil
         }
         let value: Request
         switch self {
@@ -311,6 +313,9 @@ nonisolated enum NOPopulationCommand: Sendable {
         case .add(let id,let count,let rev,let req):
             guard (1...12).contains(count) else { throw NOSceneFailure.invalid }
             value = .init(op:"population_add",speciesId:id,count:count,revision:rev,request:req.uuidString.lowercased())
+        case .habitatPolicy(let policy,let rev,let req):
+            guard NOPopulationReply.policies.contains(policy) else { throw NOSceneFailure.invalid }
+            value = .init(op:"population_policy",revision:rev,request:req.uuidString.lowercased(),policy:policy)
         case .remove(let id,let uid,let rev,let req):
             value = .init(op:"population_remove",speciesId:id,revision:rev,request:req.uuidString.lowercased(),uuid:uid.uuidString.lowercased())
         }
@@ -325,6 +330,8 @@ nonisolated struct NOPopulationSpecies: Decodable, Sendable {
     let available: Bool
     let managed: Bool
     let displayName: String?
+    var habitatReason: String? = nil
+    var recommendedBiomes: [String]? = nil
 }
 nonisolated struct NOPopulationIndividual: Decodable, Sendable {
     let uuid: UUID
@@ -346,15 +353,27 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
     let individuals: [NOPopulationIndividual]?
     let affected: [UUID]?
     let next: String?
+    var habitatPolicy: String? = nil
+    var habitatBiome: String? = nil
+    var habitatTemperature: Double? = nil
+    static let policies: Set<String> = ["strict","free","fantasy"]
+    static let reasons: Set<String> = ["ok","species_unavailable","region_mismatch","surface_required","custom_habitat","temperature_low","temperature_high","catalog_unavailable","initialize_world_first"]
     func validate(for command: NOPopulationCommand) throws {
         guard ok else { return }
         guard let revision,(0..<2147483647).contains(revision) else { throw NOSceneFailure.invalid }
         switch command {
         case .catalog,.catalogPage:
-            guard let capacity,(0...100).contains(capacity),let species,species.count <= 12,
+            guard habitatPolicy.map(Self.policies.contains) ?? true,
+                  habitatBiome.map(NOFoodWebPage.biomes.contains) ?? true,
+                  habitatTemperature.map({$0.isFinite && (-2...40).contains($0)}) ?? true,
+                  let capacity,(0...100).contains(capacity),let species,species.count <= 12,
                   next.map({ $0 == species.last?.id && NOSceneSchema.id($0) }) ?? true,
                   Set(species.map(\.id)).count == species.count,
                   species.allSatisfy({NOSceneSchema.id($0.id) && (0...100).contains($0.count) && ($0.displayName.map { (1...60).contains($0.unicodeScalars.count) && $0.rangeOfCharacter(from:.controlCharacters) == nil } ?? true)}),
+                  species.allSatisfy({ item in
+                      (item.habitatReason.map { Self.reasons.contains($0) && (($0 == "ok") == item.available) } ?? true) &&
+                      (item.recommendedBiomes.map { $0.count <= 15 && Set($0).count == $0.count && $0.allSatisfy(NOFoodWebPage.biomes.contains) } ?? true)
+                  }),
                   species.reduce(0,{$0+$1.count}) <= 100 else { throw NOSceneFailure.invalid }
         case .list,.listPage:
             guard let individuals,individuals.count <= 8,Set(individuals.map(\.uuid)).count == individuals.count,
@@ -364,6 +383,8 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
             else { throw NOSceneFailure.invalid }
         case .add(_,let n,let old,_):
             guard revision == old+1,let affected,affected.count == n,Set(affected).count == n else { throw NOSceneFailure.uncertain }
+        case .habitatPolicy(let policy,let old,_):
+            guard revision == old+1,habitatPolicy == policy,affected == [] else { throw NOSceneFailure.uncertain }
         case .remove(_,let id,let old,_):
             guard revision == old+1,affected == [id] else { throw NOSceneFailure.uncertain }
         }
