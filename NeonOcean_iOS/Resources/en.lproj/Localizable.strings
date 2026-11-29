@@ -1124,3 +1124,9 @@
 "habitat.airSeeking" = "Seeking air";
 "habitat.airRecovering" = "Recovering at surface";
 "habitat.layerNutrients" = "Layer nutrient index";
+
+"habitat.iceNursery" = "Ice nursery";
+"habitat.shoreNursery" = "Shore nursery";
+"habitat.nurseryBroods" = "Reserved nursery broods";
+"habitat.migrationRouteCount" = "Configured cross-ocean routes";
+"habitat.migrationOffline" = "Cross-world transfers require stopped-device maintenance; route count does not indicate an available destination or automatic migration.";

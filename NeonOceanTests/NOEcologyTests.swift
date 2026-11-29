@@ -154,6 +154,10 @@ nonisolated final class NOEcologyTests: XCTestCase {
         let enriched=json.dropLast()+#","routePhase":0.25,"iceRestAvailable":false,"airSeeking":0,"airRecovering":0,"waterColumn":[{"id":"twilight","minDepth":200,"maxDepth":1000,"fraction":0.21052631578947367,"nutrients":3},{"id":"deep","minDepth":1000,"maxDepth":4000,"fraction":0.7894736842105263,"nutrients":9}]}"#
         let layered=try JSONDecoder().decode(NORegionalEnvironment.self,from:Data(enriched.utf8))
         try layered.validate()
+        let nurseryJSON=json.dropLast()+#","iceNursery":false,"shoreNursery":false,"nurseryBroods":0,"migrationRouteCount":0}"#
+        try JSONDecoder().decode(NORegionalEnvironment.self,from:Data(nurseryJSON.utf8)).validate()
+        let impossible=String(nurseryJSON).replacingOccurrences(of:#""iceNursery":false"#,with:#""iceNursery":true"#)
+        XCTAssertThrowsError(try JSONDecoder().decode(NORegionalEnvironment.self,from:Data(impossible.utf8)).validate())
         let invalid=try JSONDecoder().decode(NORegionalEnvironment.self,from:Data(json.replacingOccurrences(of:"\"pressureBar\":61",with:"\"pressureBar\":1").utf8))
         XCTAssertThrowsError(try invalid.validate())
     }

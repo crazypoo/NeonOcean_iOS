@@ -284,6 +284,10 @@ nonisolated struct NORegionalEnvironment: Decodable, Equatable, Sendable {
     let iceRestAvailable:Bool?
     let airRecovering:Int?
     let airSeeking:Int?
+    let iceNursery:Bool?
+    let shoreNursery:Bool?
+    let nurseryBroods:Int?
+    let migrationRouteCount:Int?
     func validate() throws {
         guard revision==1,model=="provisional_game_environment",biomeId != "legacy",NOFoodWebPage.biomes.contains(biomeId),
               [clock,eventUntil,nextEvent,snowImported,snowRecycled ?? 0].allSatisfy({$0.isFinite && $0>=0}),
@@ -294,6 +298,12 @@ nonisolated struct NORegionalEnvironment: Decodable, Equatable, Sendable {
               (0...11000).contains(depthMin),(0...11000).contains(depthMax),depthMax>depthMin,surfaceAccess==(depthMin==0),
               (1...3).contains(layers.count),layers.first?.minDepth==depthMin,layers.last?.maxDepth==depthMax,
               Set(layers.map(\.id)).count==layers.count else { throw NOTransactionV1.Failure.invalidModel }
+        let iceRegions=Set(["arctic_ice","arctic_shelf","southern_ice","southern_shelf","southern_open"])
+        let shoreRegions=Set(["pacific_reef","pacific_kelp","atlantic_reef","atlantic_shelf","indian_reef","indian_seagrass","southern_ice","southern_shelf"])
+        guard iceNursery.map({$0 == (surfaceAccess && iceRegions.contains(biomeId) && seaIce>=0.35 && event != "storm")}) ?? true,
+              shoreNursery.map({$0 == (shoreRegions.contains(biomeId) && event != "storm")}) ?? true,
+              nurseryBroods.map({(0...100).contains($0)}) ?? true,
+              migrationRouteCount.map({(0...6).contains($0)}) ?? true else { throw NOTransactionV1.Failure.invalidModel }
         guard routePhase.map({$0.isFinite && $0>=0 && $0<1}) ?? true,
               airRecovering.map({(0...100).contains($0)}) ?? true,
               airSeeking.map({(0...100).contains($0)}) ?? true,

@@ -192,6 +192,13 @@ final class NOEcologyViewController: NODeviceAwareViewController {
         if let rest=value.iceRestAvailable { rows.append(f.field("habitat.iceRest",NOL10n.text(rest ? "habitat.yes":"habitat.no"))) }
         if let seeking=value.airSeeking { rows.append(f.field("habitat.airSeeking",String(seeking))) }
         if let recovering=value.airRecovering { rows.append(f.field("habitat.airRecovering",String(recovering))) }
+        if let ice=value.iceNursery { rows.append(f.field("habitat.iceNursery",NOL10n.text(ice ? "habitat.yes":"habitat.no"))) }
+        if let shore=value.shoreNursery { rows.append(f.field("habitat.shoreNursery",NOL10n.text(shore ? "habitat.yes":"habitat.no"))) }
+        if let broods=value.nurseryBroods { rows.append(f.field("habitat.nurseryBroods",String(broods))) }
+        if let count=value.migrationRouteCount {
+            rows.append(f.field("habitat.migrationRouteCount",String(count)))
+            rows.append(NOComponents.label(NOL10n.text("habitat.migrationOffline"),secondary:true))
+        }
         for layer in value.layers {
             rows.append(f.field("habitat.layer."+layer.id,f.number(layer.minDepth)+"–"+f.number(layer.maxDepth)+" m · "+f.number(layer.pressureBar)+" bar"))
             if let row=value.waterColumn?.first(where:{$0.id==layer.id}) { rows.append(f.field("habitat.layerNutrients",f.number(row.nutrients))) }

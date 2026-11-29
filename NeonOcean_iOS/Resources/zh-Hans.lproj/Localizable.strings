@@ -1124,3 +1124,9 @@
 "habitat.airSeeking" = "正在寻找空气";
 "habitat.airRecovering" = "海面呼吸恢复";
 "habitat.layerNutrients" = "本层营养盐指数";
+
+"habitat.iceNursery" = "冰面育幼区";
+"habitat.shoreNursery" = "岸边育幼区";
+"habitat.nurseryBroods" = "育幼繁殖记录";
+"habitat.migrationRouteCount" = "已配置跨大洋路线";
+"habitat.migrationOffline" = "跨世界转移需要停机维护；路线数量不代表目标世界已存在，也不代表自动迁徙。";
