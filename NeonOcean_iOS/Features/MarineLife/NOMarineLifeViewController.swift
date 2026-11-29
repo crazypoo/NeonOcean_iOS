@@ -130,7 +130,7 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
             for item in group {
                 let detail = NOLifePresentation.term("sex", item.sex) + " · " + NOLifePresentation.term("stage", item.stage) +
                     "\n" + NOL10n.text("life.health") + " " + NOLifePresentation.number(item.health) + "/100 · " +
-                    NOL10n.text("life.generation") + " \(item.generation)\n" + NOLifePresentation.age(item.age) + "\n" + item.uuid
+                    NOL10n.text("life.generation") + " \(item.generation)\n" + NOLifePresentation.biologicalAge(item.age) + "\n" + item.uuid
                 let row = NOComponents.row(title: item.displayName ?? NOLifePresentation.species(item.species), detail: detail, symbol: "fish") { [weak self] in
                     guard let self, let generation = self.generation, self.deviceSession.snapshot.connectionGeneration == generation else { return }
                     self.navigationController?.pushViewController(NOIndividualViewController(deviceSession: self.deviceSession,

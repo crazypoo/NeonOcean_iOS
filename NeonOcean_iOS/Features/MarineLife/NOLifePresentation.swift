@@ -19,7 +19,14 @@ enum NOLifePresentation {
         return name == key ? value : name
     }
     static func number(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...2))) }
+    // Event timestamps are ecology-clock seconds; individual ages are biological seconds.
     static func age(_ value: Double) -> String { number(value) + " " + NOL10n.text("life.simSeconds") }
+    static func biologicalAge(_ value: Double) -> String {
+        guard value.isFinite,value >= 0 else { return "—" }
+        let units: [(Double,String)] = [(31_557_600,"years"),(2_629_800,"months"),(86_400,"days"),(3_600,"hours"),(60,"minutes"),(1,"seconds")]
+        let unit = units.first { value >= $0.0 } ?? units[units.count-1]
+        return number(value/unit.0) + " " + NOL10n.text("life.ageUnit." + unit.1)
+    }
     static func yes(_ value: Bool) -> String { NOL10n.text(value ? "life.yes" : "life.no") }
     static func error(_ error: Error) -> String {
         if let e = error as? NOLifeFailure {

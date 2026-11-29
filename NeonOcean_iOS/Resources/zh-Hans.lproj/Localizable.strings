@@ -841,3 +841,10 @@
 "lifetime.hint" = "1× 为真实时间年龄增长，输入 1～365。游动和代谢不会加速；部分物种仍采用估算参数。";
 "lifetime.confirm" = "修改后仅影响未来年龄增长，可能使自然死亡提前。请确认倍率。";
 "lifetime.actual" = "实际倍率";
+
+"life.ageUnit.years" = "年";
+"life.ageUnit.months" = "个月";
+"life.ageUnit.days" = "天";
+"life.ageUnit.hours" = "小时";
+"life.ageUnit.minutes" = "分钟";
+"life.ageUnit.seconds" = "秒";

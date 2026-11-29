@@ -841,3 +841,10 @@
 "lifetime.hint" = "1× means real-time aging. Enter 1–365; movement and metabolism are not accelerated. Species profiles may be approximations.";
 "lifetime.confirm" = "Changing this setting affects future aging and may bring natural death sooner. Confirm the new scale.";
 "lifetime.actual" = "Actual scale";
+
+"life.ageUnit.years" = "yr";
+"life.ageUnit.months" = "mo";
+"life.ageUnit.days" = "d";
+"life.ageUnit.hours" = "h";
+"life.ageUnit.minutes" = "min";
+"life.ageUnit.seconds" = "s";

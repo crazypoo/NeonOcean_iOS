@@ -79,7 +79,7 @@ final class NOIndividualViewController: NODeviceAwareViewController {
         body.addArrangedSubview(NOComponents.card([
             NOComponents.label(v.spec.displayName ?? f.species(v.spec.id), style: .title2),
             f.field("life.sex", f.term("sex", v.sex)), f.field("life.stage", f.term("stage", v.stage)),
-            f.field("life.age", f.age(v.ageSeconds)), f.field("life.generation", String(v.generation)),
+            f.field("life.age", f.biologicalAge(v.ageSeconds)), f.field("life.generation", String(v.generation)),
             f.field("life.protected", f.yes(v.protected)), f.field("life.brooding", f.yes(v.brooding)),
             f.field("life.resting", f.yes(v.resting)), f.field("life.action", f.behavior(v.action)),
             f.field("life.diet", v.spec.food.isEmpty ? NOL10n.text("life.none") : v.spec.food.map { f.term("food", $0) }.joined(separator: ", ")),
