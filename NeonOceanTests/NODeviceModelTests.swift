@@ -29,6 +29,19 @@ nonisolated final class NODeviceModelTests: XCTestCase {
         XCTAssertEqual(model.freshness(now: Date(timeIntervalSince1970: 990)), .clockMismatch)
     }
 
+    func testRendererRecoveryAudit() throws {
+        let valid = Data(#"{"available":true,"snapshotId":12,"savedAt":1000.25,"recovered":false,"population":9,"births":3,"deaths":1,"mutations":2,"mode":"view","timeScale":1.0,"scene":"mixed_ocean","oxygen":93.5,"quality":95.0,"nutrients":10.0,"broods":0,"territories":2,"relations":3,"rendererRecovery":{"from":9,"head":10,"promoted":11}}"#.utf8)
+        let model=try NODeviceDecoder.decode(NODeviceStatus.self,from:valid)
+        try model.validate()
+        XCTAssertEqual(model.rendererRecovery?.source,9)
+        XCTAssertEqual(model.rendererRecovery?.replaced,10)
+        XCTAssertEqual(model.rendererRecovery?.promoted,11)
+        var object=try XCTUnwrap(JSONSerialization.jsonObject(with:valid) as? [String:Any])
+        object["rendererRecovery"]=["from":9,"head":10,"promoted":13]
+        let invalid=try NODeviceDecoder.decode(NODeviceStatus.self,from:JSONSerialization.data(withJSONObject:object))
+        XCTAssertThrowsError(try invalid.validate())
+    }
+
     func testInvalidAvailableSnapshotRejected() throws {
         let model = try NODeviceDecoder.decode(NODeviceStatus.self, from: Data(#"{"available":true,"population":5}"#.utf8))
         XCTAssertThrowsError(try model.validate())
