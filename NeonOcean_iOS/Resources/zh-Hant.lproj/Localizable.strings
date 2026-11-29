@@ -1216,3 +1216,6 @@
 
 "population.dismissReceipt" = "解除未確認請求";
 "population.dismissReceiptHint" = "請先核對實際世界狀態。解除不會取消或重試裝置操作。";
+
+"device.rendererRecovery" = "上次快照復原";
+"software.launcherUpdateRequired" = "安裝軟體前，請先在海洋館本機更新穩定啟動器。";
