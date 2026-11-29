@@ -1,19 +1,16 @@
-# Hybrid transport — read-only milestone
+# NeonOcean hybrid transport V1 — current implementation
 
-Optional encrypted BLE 0080/0081 ticket (71 bytes) pins an ephemeral TLS certificate and bearer. Device and scene reads prefer the LAN endpoint while BLE is connected; on failure retry safe reads over original BLE lane. No mutation, feeding or OTA uses LAN yet. UI shows last successful read route, not independent Wi-Fi connectivity. Local network permission denial falls back to BLE. Bonjour, RSSI/proximity, Wi-Fi-only, write transactions, live push and OTA uploads remain pending.
+## Negotiated services
+Optional encrypted/authenticated BLE service 0080. 0081 is the legacy 71-byte LAN ticket, 0082 signals scene writes, 0083 bulk resource data, 0084 revisioned settings, 0085 memory-only detached LAN session, 0086 WSS snapshots. Existing BLE capability byte and legacy clients remain compatible. The BLE ticket contains IPv4, port, ephemeral TLS certificate SHA-256 pin and random short-lived bearer. Bonjour resolves the matching stable device UUID to a .local endpoint; it is a routing hint, never a trust source. Failed reads can retry a Bonjour endpoint with the original pin, then fallback to BLE while BLE remains connected. No mutation is automatically replayed.
 
-## Follow-up
-PTools connected readRSSI is pinned in the Xcode project and lockfile. Hybrid mode uses five-sample median, three strong confirmations (>= -65 dBm), two weak confirmations (<= -75 dBm), and 5 s freshness. Feeding remains BLE-only; app-side proximity is a UX policy, not physical proof. Optional 0082 negotiates owner scene writes on an already verified LAN route; mutations never automatically replay on BLE after an attempted network write. Remaining: active network health polling, independent Wi-Fi sessions, Bonjour, live push, graphics/ecology settings and bulk OTA migration, device validation.
+## Routing and sessions
+The active session probes the authenticated LAN info endpoint every 12 seconds while idle, with 30-second retry cooldown. Same business reservation as BLE. 0085 permits Wi-Fi-only dashboard, scene and settings operations for up to ten minutes from the last BLE ticket issue/renewal; each server request verifies the bound identity and role. No feeding or BLE-only controls in LAN-only mode. Explicit BLE reconnect ends the old generation and re-verifies the device. App suspension, Pi restart, expiry or revoked bond require fresh BLE authorization. There is no persistent/cold-start Wi-Fi credential in V1. A separate pinned WSS connection receives changed saved status snapshots and reconnects after bounded stream closure; it is not a full-resolution render feed.
 
-0083 supports bulk resource data (64 KiB) with original BLE BEGIN and durable ID/offset, and query-before-BLE-fallback after lost LAN ACK. Signature verification and install commands remain unchanged BLE. This is not a software package upload.
+## Feeding
+PTools connected readRSSI is pinned in project and lockfile. Hybrid mode uses five-sample median, three strong confirmations (>= -65 dBm), two weak confirmations (<= -75 dBm), minimum 500 ms sample interval and five-second freshness. Pure BLE retains existing feeding; LAN-only never allows feeding. App-side proximity is a UX policy, not physical proof. The Pi accepts feeding through existing authenticated BLE only.
 
-The active session probes the authenticated LAN info endpoint every 12 seconds while idle, with 30-second retry cooldown after failure. Probe holds the common reservation and does not send BLE business queries on failure. RSSI is shown in connection details. A Pi with no private IPv4 route returns an unavailable ticket instead of an ATT error. Wi-Fi loss is not instantaneous; in-flight operations retain their route until they finish or time out.
+## Resource and software OTA
+0083 uses 64 KiB chunks and existing BLE BEGIN, QUERY, VERIFY, INSTALL, durable ID/offset and signature checks. On lost LAN ACK, query durable offset before BLE fallback. 0084 uses existing graphics, ecology and combat revisioned SET frames with original read-back and conflict handling. Software status may use LAN; software CHECK/INSTALL remain BLE and Pi downloads/verifies its configured release. No implicit duplicate install or SET.
 
-0084 uses existing graphics, ecology and combat revisioned SET frames, with the original read-back and conflict checks; only status reads may fallback. Software status reads use LAN if available, while CHECK/INSTALL remain BLE. No second SET is sent after an ambiguous write response.
-
-0085 enables a BLE-authenticated, memory-only independent LAN session for up to ten minutes after last ticket read; 0086 enables authenticated WSS changed status snapshots. iOS retains the verified generation while LAN-only, disables feeding and BLE OTA/authorization operations, and provides explicit BLE reconnect. Bonjour discovery matches the known device UUID, not a new trust source; direct BLE ticket address is used for data. No cold-start LAN login or persistence of bearer. WSS reconnects on stream closure; latest valid status updates the dashboard. Device-specific and radio tests still required.
-
-Bonjour resolves the known UUID service to a .local endpoint. On failed reads only, iOS may retarget the existing certificate-pinned token to that endpoint; mutations never automatically retry. A separate URLSession keeps WSS timeout aligned to the 60-second stream. Explicit BLE reconnect ends the old detached session before binding again.
-
-## Validation and deployment
-The proximity policy is included in an isolated Foundation Swift 6.2 CI test. See HYBRID_TRANSPORT_QA.md for real-device acceptance checks. PTools pin includes the isolated Apple-hosted Bluetooth compile/test gate. No claims of measured radio range, frame rate or Pi throughput without actual hardware results.
+## Tests
+See [HYBRID_TRANSPORT_QA.md](HYBRID_TRANSPORT_QA.md). Foundation policy CI and PTools isolated Bluetooth gate are separate from full Xcode and physical acceptance. Do not label measured range, throughput or renderer performance as verified until actual hardware runs.

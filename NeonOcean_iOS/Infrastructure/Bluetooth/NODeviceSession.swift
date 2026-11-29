@@ -417,10 +417,13 @@ final class NODeviceSession {
                     $0.service == NOLANTicket.service.uppercased() && $0.characteristic == NOLANTicket.eventsCharacteristic.uppercased() && $0.properties & 0x02 != 0
                 }
                 transactionLane = NOTransactionLane(connection: connection, writeLength: responseLength, transport: transport, lanSupported:lanSupported,lanWriteSupported:lanWriteSupported,lanResourceSupported:lanResourceSupported,lanSettingsSupported:lanSettingsSupported,independentSupported:independentSupported,eventsSupported:eventsSupported) { [weak self] active in
-                    guard let self,self.linkID == id,self.snapshot.lanReadActive != active else { return }
-                    self.snapshot.lanReadActive = active
-                    if active { self.snapshot.proximity = .init() }
-                    self.publish()
+                    guard let self,self.linkID == id else { return }
+                    let changed = self.snapshot.lanReadActive != active
+                    if changed {
+                        self.snapshot.lanReadActive = active
+                        if active { self.snapshot.proximity = .init() }
+                        self.publish()
+                    }
                     if active {
                         self.startProximityMonitor()
                         self.startLANEvents()
