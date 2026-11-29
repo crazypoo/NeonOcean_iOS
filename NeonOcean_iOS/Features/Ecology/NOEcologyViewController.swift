@@ -139,7 +139,7 @@ final class NOEcologyViewController: NODeviceAwareViewController {
             NOComponents.label(NOL10n.text("device.mode"),style:.headline),
             f.field("device.mode",modeName),
             f.field("device.timeScale",v.timeScale.map(f.number) ?? "—"),
-            f.field("device.scene",v.scene ?? "—")
+            f.field("device.scene",v.scene.map { NOScenePresentation.name($0) } ?? "—")
         ]
         if hint != descKey { modeViews.append(NOComponents.label(hint,secondary:true)) }
         body.addArrangedSubview(NOComponents.card(modeViews))
@@ -249,11 +249,12 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
         backButton.isHidden = selected == nil; backButton.isEnabled = canRun
         NOLifePresentation.clear(body)
         if let sid = selected,let detail,let revision = detail.revision {
-            body.addArrangedSubview(NOComponents.label(sid,style:.headline))
+            body.addArrangedSubview(NOComponents.label(NOLifePresentation.species(sid),style:.headline))
             for individual in detail.individuals ?? [] {
-                let text = "\(individual.sex) · \(individual.stage) · \(individual.action)\n" +
-                    "\(individual.uuid.uuidString)\n" +
-                    "HP \(Int(individual.health)) · Energy \(Int(individual.energy)) · Satiety \(Int(individual.satiety)) · Stress \(Int(individual.stress))"
+                let f = NOLifePresentation.self
+                let text = [f.term("sex",individual.sex),f.term("stage",individual.stage),f.behavior(individual.action)].joined(separator:" · ") + "\n" +
+                    individual.uuid.uuidString + "\n" +
+                    [("life.health",individual.health),("life.energy",individual.energy),("life.satiety",individual.satiety),("life.stress",individual.stress)].map { NOL10n.text($0.0) + " " + f.number($0.1) }.joined(separator:" · ")
                 let button = NOComponents.button(NOL10n.text("population.remove"),symbol:"minus.circle") { [weak self] in
                     self?.confirmRemoval(sid,individual:individual,revision:revision)
                 }
@@ -267,7 +268,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
         } else if let catalog,let revision = catalog.revision,let capacity = catalog.capacity {
             body.addArrangedSubview(NOComponents.label(NOL10n.text("population.capacity") + ": \(capacity)",style:.headline))
             for item in catalog.species ?? [] {
-                let open = NOComponents.button("\(item.id) · \(item.count)") { [weak self] in self?.run(.list(item.id)) }
+                let open = NOComponents.button("\(NOLifePresentation.species(item.id)) · \(item.count)") { [weak self] in self?.run(.list(item.id)) }
                 open.isEnabled = canRun
                 let add = NOComponents.button(NOL10n.text("population.add"),symbol:"plus.circle") { [weak self] in
                     self?.askCount(item.id,capacity:capacity,revision:revision)
@@ -283,7 +284,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
     }
     private func askCount(_ species: String,capacity: Int,revision: Int) {
         guard canRun else { return }
-        let dialog = UIAlertController(title:NOL10n.text("population.add"),message:species,preferredStyle:.alert)
+        let dialog = UIAlertController(title:NOL10n.text("population.add"),message:NOLifePresentation.species(species),preferredStyle:.alert)
         dialog.addTextField { field in field.text = "1"; field.keyboardType = .numberPad }
         dialog.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
         dialog.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.default) { [weak self,weak dialog] _ in

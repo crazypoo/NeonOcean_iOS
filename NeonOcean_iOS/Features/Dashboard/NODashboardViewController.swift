@@ -101,7 +101,7 @@ final class NODashboardViewController: NODeviceAwareViewController {
             row("device.territories", number(value.territories), in: ecologyStack)
             row("device.relations", number(value.relations), in: ecologyStack)
             row("device.mode", value.mode, in: ecologyStack)
-            row("device.scene", value.scene, in: ecologyStack)
+            row("device.scene", value.scene.map { NOScenePresentation.name($0) }, in: ecologyStack)
             row("device.timeScale", decimal(value.timeScale), in: ecologyStack)
             row("device.oxygen", score(value.oxygen), in: ecologyStack)
             row("device.quality", score(value.quality), in: ecologyStack)

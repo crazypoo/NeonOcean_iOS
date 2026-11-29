@@ -669,11 +669,11 @@
 "life.behavior.combat_rest" = "恢复中";
 
 "creator.title" = "创建 NeonPack";
-"creator.hint" = "编辑纯数据 JSON。上传前先在树莓派配置导出的公钥；完整 Schema 校验由树莓派执行。";
+"creator.hint" = "离线也可创建签名生物或场景数据包。设备验证前请在树莓派配置导出的创建者公钥；树莓派仍会完整校验数据结构和签名。";
 "creator.version" = "版本";
 "creator.dependencies" = "依赖（JSON）";
 "creator.key" = "分享公钥（PEM）";
-"creator.stage" = "生成签名资源包";
+"creator.stage" = "生成并暂存待上传";
 
 "population.title" = "生物种群管理";
 "population.hint" = "直接管理实时种群。手动管理的物种不再由场景默认数量自动补充。";
@@ -716,3 +716,26 @@
 "lan.reconnectBLE" = "重新连接蓝牙";
 "lan.discovery.yes" = "正常";
 "lan.discovery.no" = "不可用";
+"scene.preset.mixed_ocean" = "混合海洋";
+"scene.preset.classic" = "经典水族箱";
+"scene.preset.coral_reef" = "珊瑚礁";
+"scene.preset.open_ocean" = "开阔海洋";
+"scene.preset.deep_ocean" = "深海";
+"scene.preset.polar_ocean" = "极地海洋";
+"scene.preset.seabed" = "海底世界";
+"life.behavior.cruise" = "巡游";
+"life.behavior.anchored" = "固着";
+"life.behavior.escape" = "逃离";
+"life.behavior.pursuit" = "追逐";
+"life.behavior.surface" = "上浮";
+"life.behavior.retreat" = "撤退";
+"life.behavior.feed" = "进食";
+"life.behavior.courtship" = "求偶";
+"life.behavior.territory" = "巡视领地";
+"life.behavior.challenge" = "挑战";
+"life.behavior.scavenge" = "食腐";
+"life.behavior.guard" = "守护";
+"life.behavior.follow" = "跟随";
+"creator.export" = "生成并导出 .neonpack";
+"creator.offline" = "现在可导出资源包。连接有授权且暂存区为空的设备后可直接暂存，也可稍后导入已导出的文件。";
+"creator.generated" = "签名资源包已生成，可保存到文件或分享。";

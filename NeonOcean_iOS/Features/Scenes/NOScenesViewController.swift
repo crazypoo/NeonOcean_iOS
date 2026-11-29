@@ -58,14 +58,14 @@ final class NOScenesViewController: NOScenePage {
         let f = NOLifePresentation.self
         body.addArrangedSubview(NOComponents.card([
             f.field("scene.revision",String(catalog.revision)),
-            f.field("scene.configured",catalog.active),
-            f.field("scene.actual",snapshot.dashboard.status?.scene ?? "—"),
+            f.field("scene.configured",NOScenePresentation.name(catalog.active,fallback:catalog.scenes.first(where:{$0.id == catalog.active})?.name)),
+            f.field("scene.actual",snapshot.dashboard.status?.scene.map { id in NOScenePresentation.name(id,fallback:catalog.scenes.first(where:{$0.id == id})?.name) } ?? "—"),
             NOComponents.label(NOL10n.text("scene.actualHint"),secondary:true)
         ]))
         body.addArrangedSubview(f.field("scene.catalogCount",String(catalog.scenes.count)))
         for item in catalog.scenes.dropFirst(offset).prefix(20) {
             let detail = item.id + "\n" + NOL10n.text(NOSceneSchema.presets.contains(item.id) ? "scene.builtin" : "scene.sourceUnknown")
-            let row = NOComponents.row(title:item.name,detail:detail,symbol:"water.waves") { [weak self] in
+            let row = NOComponents.row(title:NOScenePresentation.name(item.id,fallback:item.name),detail:detail,symbol:"water.waves") { [weak self] in
                 guard let self,self.canRun else { return }
                 self.navigationController?.pushViewController(NOSceneEditorViewController(deviceSession:self.deviceSession,generation:generation,catalog:catalog,id:item.id),animated:true)
             }

@@ -38,14 +38,14 @@ final class NOSceneScheduleViewController: NOScenePage {
         let enabled = canRun && revision != nil
         choose.isEnabled = enabled && !catalog.scenes.isEmpty; insert.isEnabled = choose.isEnabled && entries.count < 24
         clear.isEnabled = enabled; commit.isEnabled = enabled; time.isEnabled = enabled
-        chosen.text = catalog.scenes.indices.contains(selected) ? catalog.scenes[selected].name + " · " + catalog.scenes[selected].id : "—"
+        chosen.text = catalog.scenes.indices.contains(selected) ? NOScenePresentation.name(catalog.scenes[selected].id,fallback:catalog.scenes[selected].name) : "—"
         NOLifePresentation.clear(body)
         for item in entries.sorted(by:{$0.minute < $1.minute}) {
             let button = NOComponents.button(NOL10n.text("scene.remove")) { [weak self] in
                 self?.entries.removeAll(where:{$0.minute == item.minute}); self?.draw()
             }
             button.isEnabled = enabled
-            body.addArrangedSubview(NOComponents.card([NOComponents.label(NOScenePresentation.time(item.minute) + " · " + item.id),button]))
+            body.addArrangedSubview(NOComponents.card([NOComponents.label(NOScenePresentation.time(item.minute) + " · " + NOScenePresentation.name(item.id,fallback:catalog.scenes.first(where:{$0.id == item.id})?.name)),button]))
         }
     }
     private func chooseScene() {
@@ -103,5 +103,5 @@ private final class NOSceneChoiceController: NOBaseViewController, UIPickerViewD
     }
     func numberOfComponents(in pickerView:UIPickerView)->Int { 1 }
     func pickerView(_ pickerView:UIPickerView,numberOfRowsInComponent component:Int)->Int { entries.count }
-    func pickerView(_ pickerView:UIPickerView,titleForRow row:Int,forComponent component:Int)->String? { entries.indices.contains(row) ? entries[row].name : nil }
+    func pickerView(_ pickerView:UIPickerView,titleForRow row:Int,forComponent component:Int)->String? { entries.indices.contains(row) ? NOScenePresentation.name(entries[row].id,fallback:entries[row].name) : nil }
 }

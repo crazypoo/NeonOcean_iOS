@@ -29,7 +29,7 @@ final class NOSceneEditorViewController: NOScenePage {
     override func viewDidLoad() {
         super.viewDidLoad()
         titleSet(NOL10n.text(sceneID == nil ? "scene.import" : "scene.editor"))
-        heading(NOL10n.text(sceneID == nil ? "scene.import" : "scene.editor"),detail:sceneID ?? NOL10n.text("scene.importHint"))
+        heading(NOL10n.text(sceneID == nil ? "scene.import" : "scene.editor"),detail:sceneID.map { id in NOScenePresentation.name(id,fallback:catalog.scenes.first(where:{$0.id == id})?.name) } ?? NOL10n.text("scene.importHint"))
         addProgress(); add(missing)
         if sceneID != nil {
             add(reload)
@@ -81,7 +81,7 @@ final class NOSceneEditorViewController: NOScenePage {
             self.source = detail.scene
             self.json.text = NOScenePresentation.pretty(detail.scene) ?? ""
             self.rebuild(detail.scene)
-            self.missing.text = detail.missingSpecies.isEmpty ? NOL10n.text("scene.resourcesOK") : NOL10n.text("scene.missing") + ": " + detail.missingSpecies.joined(separator:", ")
+            self.missing.text = detail.missingSpecies.isEmpty ? NOL10n.text("scene.resourcesOK") : NOL10n.text("scene.missing") + ": " + detail.missingSpecies.map(NOLifePresentation.species).joined(separator:", ")
         }
     }
     private func rebuild(_ value: NOSceneConfig) {
@@ -99,7 +99,12 @@ final class NOSceneEditorViewController: NOScenePage {
             return row
         }
         form.addArrangedSubview(NOComponents.label(NOL10n.text("scene.fieldsHint"),secondary:true))
-        form.addArrangedSubview(field("name",value.name,numeric:false))
+        if NOSceneSchema.presets.contains(value.id) {
+            form.addArrangedSubview(NOLifePresentation.field("scene.field.name",NOScenePresentation.name(value.id,fallback:value.name)))
+        }
+        let nameField = field("name",value.name,numeric:false)
+        nameField.isHidden = NOSceneSchema.presets.contains(value.id)
+        form.addArrangedSubview(nameField)
         form.addArrangedSubview(NOComponents.label(NOL10n.text("scene.visual"),style:.headline))
         form.addArrangedSubview(field("background",value.visual.background,numeric:false))
         for (k,v) in [("glow",value.visual.glow),("brightness",value.visual.brightness),("bubbles",Double(value.visual.bubbles)),("seaweed",Double(value.visual.seaweed)),("scale",Double(value.visual.scale))] {

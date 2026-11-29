@@ -34,6 +34,13 @@ enum NOSceneClient {
 }
 @MainActor
 enum NOScenePresentation {
+    /// Translate built-in IDs for display only; keep server IDs and custom names intact.
+    static func name(_ id: String, fallback: String? = nil) -> String {
+        guard NOSceneSchema.presets.contains(id) else { return fallback ?? id }
+        let key = "scene.preset." + id
+        let value = NOL10n.text(key)
+        return value == key ? (fallback ?? id) : value
+    }
     static func key(_ error: Error) -> String {
         if let error = error as? NOSceneFailure {
             switch error {

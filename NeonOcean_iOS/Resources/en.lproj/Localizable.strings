@@ -669,11 +669,11 @@
 "life.behavior.combat_rest" = "Recovering";
 
 "creator.title" = "Create NeonPack";
-"creator.hint" = "Edit data-only JSON. Provision the exported public key on the Pi before uploading. Full schema validation takes place on the Pi.";
+"creator.hint" = "Create signed data-only creature or scene packages even offline. Install the exported creator public key on the Pi before verification. The Pi still validates the complete schema and signature.";
 "creator.version" = "Version";
 "creator.dependencies" = "Dependencies (JSON)";
 "creator.key" = "Share public key (PEM)";
-"creator.stage" = "Create signed package";
+"creator.stage" = "Generate and stage for upload";
 
 "population.title" = "Population";
 "population.hint" = "Manage the live population. Modified species are not automatically replenished by scene defaults.";
@@ -716,3 +716,26 @@
 "lan.reconnectBLE" = "Reconnect Bluetooth";
 "lan.discovery.yes" = "Ready";
 "lan.discovery.no" = "Unavailable";
+"scene.preset.mixed_ocean" = "Mixed Ocean";
+"scene.preset.classic" = "Classic Aquarium";
+"scene.preset.coral_reef" = "Coral Reef";
+"scene.preset.open_ocean" = "Open Ocean";
+"scene.preset.deep_ocean" = "Deep Ocean";
+"scene.preset.polar_ocean" = "Polar Ocean";
+"scene.preset.seabed" = "Seabed World";
+"life.behavior.cruise" = "Swimming";
+"life.behavior.anchored" = "Anchored";
+"life.behavior.escape" = "Escaping";
+"life.behavior.pursuit" = "Pursuing";
+"life.behavior.surface" = "Surfacing";
+"life.behavior.retreat" = "Retreating";
+"life.behavior.feed" = "Feeding";
+"life.behavior.courtship" = "Courting";
+"life.behavior.territory" = "Patrolling territory";
+"life.behavior.challenge" = "Challenging";
+"life.behavior.scavenge" = "Scavenging";
+"life.behavior.guard" = "Guarding";
+"life.behavior.follow" = "Following";
+"creator.export" = "Generate and export .neonpack";
+"creator.offline" = "You can export a package now. Connect to an authorized device with an empty staging slot to stage it directly, or import the exported file later.";
+"creator.generated" = "Signed package generated. Save it to Files or share it.";

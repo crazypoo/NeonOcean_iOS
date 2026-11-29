@@ -85,7 +85,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
             } else { progress.progress = 0; text += "\n" + NOL10n.text("ota.queryHint") }
             transferLabel.text = text
         } else { transferLabel.text = NOL10n.text("ota.noArchive"); progress.progress = 0 }
-        createButton.isEnabled = active && record == nil && snapshot.details?.authorization?.role == .owner
+        createButton.isEnabled = true // Local creation/export needs no device or authorization.
         importButton.isEnabled = active && record == nil
         upload.isEnabled = active && own && record?.terminal == false && record?.installAttempted == false &&
             (receipt == nil || receipt?.phase == .receiving)
@@ -99,16 +99,17 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         drawCatalog()
     }
     private func createPack() {
-        guard canRun,record == nil,let details = deviceSession.snapshot.details,
-              details.authorization?.role == .owner else { return }
-        let device = details.stableID ?? details.identifier
-        let slot = details.authorization?.slot ?? 0
+        let details = deviceSession.snapshot.details
+        let device = details.map { $0.stableID ?? $0.identifier }
+        let slot = details?.authorization?.slot ?? 0
         let originalGeneration = generation
-        let creator = NOResourceCreatorViewController { [weak self] name,archive in
-            guard let self,self.canRun,self.record == nil,self.generation == originalGeneration,
-                  let current = self.deviceSession.snapshot.details,
+        // Reuse the same authorization policy as import/upload, including trusted legacy BLE.
+        let canStage = canRun && record == nil && device != nil && originalGeneration != nil
+        let creator = NOResourceCreatorViewController(canStage:canStage) { [weak self] name,archive in
+            guard let self,canStage,self.canRun,self.record == nil,self.generation == originalGeneration,
+                  let device,let current = self.deviceSession.snapshot.details,
                   (current.stableID ?? current.identifier) == device,
-                  current.authorization?.slot == slot,current.authorization?.role == .owner else { throw NOOTAError.uncertain }
+                  (current.authorization?.slot ?? 0) == slot else { throw NOOTAError.uncertain }
             let value = try NOResourceRecord(device:device,slot:slot,name:name,archive:archive)
             try NOResourceStore.save(value)
             self.record = value; self.receipt = nil
@@ -185,7 +186,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         body.addArrangedSubview(NOComponents.label(NOL10n.text("scene.revision") + " \(catalog.revision) · \(items.count)",secondary:true))
         if items.isEmpty { body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.emptyCatalog"),secondary:true)) }
         for (kind,item) in items.dropFirst(offset).prefix(12) {
-            var views: [UIView] = [NOComponents.label(item.id,style:.headline),
+            var views: [UIView] = [NOComponents.label(kind == "ota.creature" ? NOLifePresentation.species(item.id) : NOScenePresentation.name(item.id),style:.headline),
                 NOComponents.label(NOL10n.text(kind) + " · " + (item.active ?? NOL10n.text("ota.inactive")),secondary:true)]
             let versions = item.versions.sorted { a,b in
                 guard let x = try? NOResourceVersion(a),let y = try? NOResourceVersion(b) else { return a < b }
@@ -334,13 +335,15 @@ enum NOResourceCreator {
 
 @MainActor
 private final class NOResourceCreatorViewController: UIViewController {
+    private let canStage: Bool
     private let stage: @MainActor (String,Data) throws -> Void
     private let kind = UISegmentedControl(items:[NOL10n.text("ota.creature"),NOL10n.text("ota.scene")])
     private let payload = UITextView()
     private let version = UITextField()
     private let dependencies = UITextField()
     private let message = NOComponents.label("",secondary:true)
-    init(stage: @escaping @MainActor (String,Data) throws -> Void) {
+    init(canStage: Bool,stage: @escaping @MainActor (String,Data) throws -> Void) {
+        self.canStage = canStage
         self.stage = stage
         super.init(nibName:nil,bundle:nil)
     }
@@ -379,14 +382,18 @@ private final class NOResourceCreatorViewController: UIViewController {
             field.smartQuotesType = .no; field.smartDashesType = .no
         }
         version.text = "1.0.0"; dependencies.text = "{}"
+        let stageButton = NOComponents.button(NOL10n.text("creator.stage")) { [weak self] in self?.make() }
+        stageButton.isEnabled = canStage
         for v in [NOComponents.label(NOL10n.text("creator.hint"),secondary:true),kind,
                   NOComponents.label(NOL10n.text("creator.version")),version,
                   NOComponents.label(NOL10n.text("creator.dependencies")),dependencies,payload,
                   NOComponents.button(NOL10n.text("creator.key")) { [weak self] in self?.shareKey() },
-                  NOComponents.button(NOL10n.text("creator.stage")) { [weak self] in self?.make() },message] as [UIView] {
+                  NOComponents.button(NOL10n.text("creator.export")) { [weak self] in self?.exportPack() },
+                  stageButton,message] as [UIView] {
             stack.addArrangedSubview(v)
         }
         resetTemplate()
+        if !canStage { message.text = NOL10n.text("creator.offline") }
     }
     @objc private func close() { dismiss(animated:true) }
     @objc private func changeKind() { resetTemplate() }
@@ -421,10 +428,33 @@ private final class NOResourceCreatorViewController: UIViewController {
             present(share,animated:true)
         } catch { message.text = NOL10n.text(NOOTAPresentation.error(error)) }
     }
-    private func make() {
+    private func buildPack() throws -> (String,Data) {
         do {
-            let result = try NOResourceCreator.build(payload:payload.text ?? "",scene:kind.selectedSegmentIndex == 1,
+            return try NOResourceCreator.build(payload:payload.text ?? "",scene:kind.selectedSegmentIndex == 1,
                 version:version.text ?? "",dependencies:dependencies.text ?? "{}")
+        } catch let error as NOOTAError { throw error }
+        catch { throw NOOTAError.invalid }
+    }
+    private func exportPack() {
+        do {
+            let (name,archive) = try buildPack()
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+            try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+            let url = folder.appendingPathComponent(name)
+            do { try archive.write(to:url,options:.atomic) }
+            catch { try? FileManager.default.removeItem(at:folder); throw NOOTAError.storage }
+            let share = UIActivityViewController(activityItems:[url],applicationActivities:nil)
+            share.popoverPresentationController?.sourceView = view
+            share.popoverPresentationController?.sourceRect = CGRect(x:view.bounds.midX,y:view.bounds.midY,width:1,height:1)
+            share.completionWithItemsHandler = { _,_,_,_ in try? FileManager.default.removeItem(at:folder) }
+            message.text = NOL10n.text("creator.generated")
+            present(share,animated:true)
+        } catch { message.text = NOL10n.text(NOOTAPresentation.error(error)) }
+    }
+    private func make() {
+        guard canStage else { return }
+        do {
+            let result = try buildPack()
             try stage(result.0,result.1)
             dismiss(animated:true)
         } catch { message.text = NOL10n.text(NOOTAPresentation.error(error)) }
