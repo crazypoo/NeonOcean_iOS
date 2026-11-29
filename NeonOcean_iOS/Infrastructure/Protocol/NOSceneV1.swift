@@ -318,7 +318,7 @@ nonisolated enum NOSceneReceipt {
 
 
 // The Scene framing/owner policy is reused; population revision is independent of scene revision.
-nonisolated struct NOPopulationWorld: Equatable, Sendable {
+nonisolated struct NOPopulationWorld: Codable, Equatable, Sendable {
     let id: String
     let epoch: Int
     static func decode(id:String?,epoch:Int?) -> Self? {
@@ -329,6 +329,15 @@ nonisolated struct NOPopulationWorld: Equatable, Sendable {
     var valid: Bool {
         (id == "legacy" || UUID(uuidString:id)?.uuidString.lowercased() == id) && (0..<2147483647).contains(epoch)
     }
+}
+/// The recovery record stores no credentials and cannot be replayed as a write.
+nonisolated struct NOPopulationPending: Codable, Equatable, Sendable {
+    let device:UUID
+    let ownerSlot:UInt8
+    let request:UUID
+    let world:NOPopulationWorld
+    var valid:Bool { (1...4).contains(ownerSlot) && world.valid }
+    var query:NOPopulationCommand { .receipt(request,world:world) }
 }
 nonisolated enum NOPopulationCommand: Sendable {
     case catalog, catalogPage(String), list(String), listPage(String, UUID)
