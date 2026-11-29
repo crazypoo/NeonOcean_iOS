@@ -122,6 +122,8 @@ nonisolated struct NOResourceEntry: Decodable, Sendable {
     let active: String?
     let versions: [String]
     var displayName: String? = nil
+    var shadowed: Bool? = nil
+    var canActivate: Bool { shadowed != true }
     func keyBytes() throws -> Data {
         let b = Array(key.utf8)
         guard b.count == 16,b.allSatisfy({(48...57).contains($0)||(97...102).contains($0)}) else { throw NOOTAError.invalid }
@@ -142,7 +144,9 @@ nonisolated struct NOResourceCatalog: Decodable, Sendable {
     let revision: UInt64
     let species: [NOResourceEntry]
     let scenes: [NOResourceEntry]?
+    var engineVersion: String? = nil
     func validate() throws {
+        if let engineVersion { _ = try NOResourceVersion(engineVersion) }
         let groups = [species,scenes ?? []]
         for group in groups {
             guard group.count <= 64,Set(group.map(\.id)).count == group.count else { throw NOOTAError.invalid }

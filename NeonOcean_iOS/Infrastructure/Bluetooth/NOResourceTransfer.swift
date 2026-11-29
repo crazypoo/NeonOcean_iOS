@@ -257,7 +257,7 @@ final class NOResourceTransfer {
             return .catalog(catalog)
         case .select(let entry,let version):
             try entry.validate()
-            guard version.map({entry.versions.contains($0)}) ?? true else { throw NOOTAError.invalid }
+            guard version.map({entry.canActivate && entry.versions.contains($0)}) ?? true else { throw NOOTAError.invalid }
             let frame = try NOResourceV1.selectCatalog(id:id,key:entry.keyBytes(),version:version.map{try NOResourceVersion($0)})
             guard case .ack(let value) = try await exchange(frame,characteristic:control,id:id,inbox:inbox),
                   value.status == .ok,value.phase == .empty,value.offset == 0,value.size == 0 else { throw NOOTAError.uncertain }

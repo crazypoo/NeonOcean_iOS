@@ -63,6 +63,20 @@ nonisolated final class NOOTAV1Tests: XCTestCase {
         let duplicate = Data(String(decoding:bytes,as:UTF8.self).replacingOccurrences(of:"abcdef0123456789",with:"0123456789abcdef").utf8)
         XCTAssertThrowsError(try JSONDecoder().decode(NOResourceCatalog.self,from:duplicate).validate())
     }
+    func testRegionalResourceCatalogCompatibility() throws {
+        let modern = Data(#"{"revision":4,"engineVersion":"1.3.0","species":[{"id":"blue_whale","key":"0123456789abcdef","active":"1.0.0","versions":["1.0.0"],"shadowed":true}]}"#.utf8)
+        let decoded = try JSONDecoder().decode(NOResourceCatalog.self,from:modern)
+        try decoded.validate()
+        XCTAssertEqual(decoded.engineVersion,"1.3.0")
+        XCTAssertFalse(decoded.species[0].canActivate)
+        let legacy = Data(#"{"revision":3,"species":[{"id":"custom_a","key":"0123456789abcdef","active":null,"versions":["1.0.0"]}]}"#.utf8)
+        let old = try JSONDecoder().decode(NOResourceCatalog.self,from:legacy)
+        try old.validate()
+        XCTAssertNil(old.engineVersion)
+        XCTAssertTrue(old.species[0].canActivate)
+        let bad = Data(String(decoding:modern,as:UTF8.self).replacingOccurrences(of:"1.3.0",with:"1.3.65536").utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode(NOResourceCatalog.self,from:bad).validate())
+    }
     func testSoftwareGoldenStatusAndCommands() throws {
         XCTAssertEqual(NOSoftwareV1.check,Data([1,1])); XCTAssertEqual(NOSoftwareV1.install,Data([1,2]))
         let bytes = Data([1,2,0,0,0,0,0,0,5,0,0,0,3,0,0,0])

@@ -1130,3 +1130,6 @@
 "habitat.nurseryBroods" = "育幼繁殖记录";
 "habitat.migrationRouteCount" = "已配置跨大洋路线";
 "habitat.migrationOffline" = "跨世界转移需要停机维护；路线数量不代表目标世界已存在，也不代表自动迁徙。";
+
+"ota.engineVersion" = "资源引擎版本";
+"ota.shadowed" = "此资源 ID 已由内置物种或场景占用，仅可停用旧资源。";

@@ -339,17 +339,23 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         guard let catalog else { return }
         let items = catalog.species.map{("ota.creature",$0)} + (catalog.scenes ?? []).map{("ota.scene",$0)}
         body.addArrangedSubview(NOComponents.label(NOL10n.text("scene.revision") + " \(catalog.revision) · \(items.count)",secondary:true))
+        if let engineVersion = catalog.engineVersion {
+            body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.engineVersion") + " " + engineVersion,secondary:true))
+        }
         if items.isEmpty { body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.emptyCatalog"),secondary:true)) }
         for (kind,item) in items.dropFirst(offset).prefix(12) {
             var views: [UIView] = [NOComponents.label(kind == "ota.creature" ? (item.displayName ?? NOLifePresentation.species(item.id)) : NOScenePresentation.name(item.id),style:.headline),
                 NOComponents.label(NOL10n.text(kind) + " · " + (item.active ?? NOL10n.text("ota.inactive")),secondary:true)]
+            if !item.canActivate {
+                views.append(NOComponents.label(NOL10n.text("ota.shadowed"),secondary:true))
+            }
             let versions = item.versions.sorted { a,b in
                 guard let x = try? NOResourceVersion(a),let y = try? NOResourceVersion(b) else { return a < b }
                 return x > y
             }
             for version in versions {
                 let button = NOComponents.button(version + (version == item.active ? " ✓" : "")) { [weak self] in self?.select(item,version:version) }
-                button.isEnabled = canRun && version != item.active; views.append(button)
+                button.isEnabled = canRun && item.canActivate && version != item.active; views.append(button)
             }
             let off = NOComponents.button(NOL10n.text("ota.deactivate")) { [weak self] in self?.select(item,version:nil) }
             off.isEnabled = canRun && item.active != nil; views.append(off)
@@ -367,7 +373,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         }
     }
     private func select(_ entry: NOResourceEntry,version: String?) {
-        guard canRun else { return }
+        guard canRun,version == nil || entry.canActivate else { return }
         NOOTAPresentation.confirm(self,key:version == nil ? "ota.deactivateConfirm" : "ota.selectConfirm",destructive:version == nil) { [weak self] in
             self?.run(.select(entry,version:version))
         }
