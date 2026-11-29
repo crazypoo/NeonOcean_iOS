@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'NeonOcean_iOS/Infrastructure/Protocol/NOLifeModels.swift'
+      - 'NeonOcean_iOS/Infrastructure/Protocol/NOSceneV1.swift'
+      - 'NeonOcean_iOS/Features/Ecology/**'
+      - 'NeonOceanTests/NOSceneV1Tests.swift'
       - 'NeonOcean_iOS/Features/MarineLife/**'
       - 'NeonOcean_iOS/Resources/species_education_v1.json'
       - 'NeonOceanTests/NOLifeModelTests.swift'
@@ -37,6 +40,8 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_species_education.py'
           command -v openssl
           python3 -m unittest discover -s tests -p 'test_ota.py'
+          python3 -m unittest discover -s tests -p 'test_scenes.py'
+          python3 -m unittest discover -s tests -p 'test_lan.py'
   ios-protocol:
     runs-on: macos-15
     steps:
