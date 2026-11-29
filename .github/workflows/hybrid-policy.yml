@@ -22,3 +22,5 @@ jobs:
           done
           echo "No Xcode 26 toolchain found; using runner default"
       - run: bash Scripts/validate_hybrid_policy.sh
+
+      - run: bash Scripts/validate_hybrid_transport.sh
