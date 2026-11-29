@@ -17,7 +17,7 @@ final class NOSceneScheduleViewController: NOScenePage {
 
     init(deviceSession: NODeviceSession,generation: UUID,catalog: NOSceneCatalog) {
         self.catalog = catalog; entries = catalog.schedule; revision = catalog.revision
-        super.init(deviceSession:deviceSession); sceneGeneration = generation
+        super.init(deviceSession:deviceSession); sceneGeneration = generation; sceneWorld=catalog.world
     }
     required init?(coder:NSCoder) { nil }
     override func viewDidLoad() {
