@@ -98,9 +98,17 @@ nonisolated struct NODeviceSnapshot: Sendable {
         if details.capabilities.contains(.binding) { return details.authorization?.role == .owner }
         return details.authorization == nil && details.transport == .notification
     }
-    var canQueryResource: Bool {
-        !lanOnly && active && resourceAuthorized && softwarePending == nil && !softwareIntentFault && !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
+    var resourceBlockKey: String? {
+        guard phase == .ready,let details else { return "ota.block.disconnected" }
+        if details.capabilities.contains(.binding),details.authorization?.role != .owner { return "ota.block.owner" }
+        guard resourceAuthorized else { return "ota.block.unsupported" }
+        if lanOnly { return "ota.block.bluetooth" }
+        if !active { return "ota.block.inactive" }
+        if softwarePending != nil || softwareIntentFault { return "ota.block.software" }
+        if dashboard.loading || authorizationBusy || feedingReserved || lifeBusy { return "ota.block.busy" }
+        return nil
     }
+    var canQueryResource: Bool { resourceBlockKey == nil }
     var canQuerySoftware: Bool {
         softwareQueryBlock == nil
     }

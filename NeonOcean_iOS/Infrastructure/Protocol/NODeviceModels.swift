@@ -41,13 +41,15 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
     var stockImported: Double? = nil
     var hazardKind: String? = nil
     var hazardCount: Int? = nil
+    var fecalMass: Double? = nil
+    var excretions: Int? = nil
     func validate() throws {
         let base = Set(["phyto","zoo","krill","seaweed"])
         let keys = Set(stocks.keys)
         guard keys == base || keys == base.union(["forage","benthos"]),
               stocks.values.allSatisfy({ (0...1000).contains($0) }),
               [clock,production,recycling,consumed,respiration].allSatisfy(NOLifeValidation.time),
-              immigrants >= 0,diseaseCases >= 0,stockImported.map(NOLifeValidation.time) ?? true,hazardCount.map({ $0 >= 0 }) ?? true,hazardKind.map({ ["","algal_bloom","low_oxygen"].contains($0) }) ?? true,deathCauses.count <= 16,deathCauses.values.allSatisfy({ $0 >= 0 }),
+              immigrants >= 0,diseaseCases >= 0,stockImported.map(NOLifeValidation.time) ?? true,fecalMass.map(NOLifeValidation.time) ?? true,excretions.map({ $0 >= 0 }) ?? true,hazardCount.map({ $0 >= 0 }) ?? true,hazardKind.map({ ["","algal_bloom","low_oxygen"].contains($0) }) ?? true,deathCauses.count <= 16,deathCauses.values.allSatisfy({ $0 >= 0 }),
               speciesCounts.count <= 100,speciesCounts.values.allSatisfy({ (1...100).contains($0) }),
               speciesCounts.values.reduce(0,+) <= 100,extinct.count <= 128,
               history.count <= 24,history.allSatisfy({ NOLifeValidation.time($0.clock) && (0...100).contains($0.population) && (0...100).contains($0.species) && $0.births >= 0 && $0.deaths >= 0 && $0.immigrants >= 0 }),

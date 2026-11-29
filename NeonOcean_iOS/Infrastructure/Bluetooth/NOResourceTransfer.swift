@@ -52,6 +52,55 @@ enum NOResourceStore {
         let url = try url()
         if FileManager.default.fileExists(atPath:url.path) { try FileManager.default.removeItem(at:url) }
     }
+    nonisolated struct Draft: Codable, Sendable {
+        let name: String
+        let archive: Data
+        let digest: Data
+        init(name: String,archive: Data) throws {
+            guard (1...NOResourceV1.maxArchive).contains(archive.count),archive.starts(with:[0x50,0x4b,0x03,0x04]) else { throw NOOTAError.invalid }
+            self.name = String(name.prefix(120)); self.archive = archive; self.digest = Data(SHA256.hash(data:archive))
+        }
+        func validate() throws {
+            guard !name.isEmpty,name.utf8.count <= 480,(1...NOResourceV1.maxArchive).contains(archive.count),archive.starts(with:[0x50,0x4b,0x03,0x04]),digest == Data(SHA256.hash(data:archive)) else { throw NOOTAError.storage }
+        }
+    }
+    private static func draftsURL() throws -> URL { try url().deletingLastPathComponent().appendingPathComponent("drafts.json") }
+    static func drafts() throws -> [Draft] {
+        let url = try draftsURL()
+        guard FileManager.default.fileExists(atPath:url.path) else { return [] }
+        let h = try FileHandle(forReadingFrom:url); defer { try? h.close() }
+        guard let raw = try h.read(upToCount:6_400_001),raw.count <= 6_400_000 else { throw NOOTAError.storage }
+        let values = try JSONDecoder().decode([Draft].self,from:raw)
+        guard values.count <= 16 else { throw NOOTAError.storage }
+        for value in values { try value.validate() }
+        return values
+    }
+    private static func saveDrafts(_ values: [Draft]) throws {
+        try JSONEncoder().encode(values).write(to:try draftsURL(),options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+    }
+    static func enqueue(_ value: Draft) throws {
+        try value.validate()
+        var values = try drafts()
+        if values.contains(where:{ $0.digest == value.digest }) { return }
+        guard values.count < 16 else { throw NOOTAError.storage }
+        values.append(value); try saveDrafts(values)
+    }
+    static func removeDraft(_ value: Draft) throws {
+        let values = try drafts().filter { $0.digest != value.digest }
+        try saveDrafts(values)
+    }
+    static func readArchive(_ url: URL) throws -> Draft {
+        guard url.pathExtension.lowercased() == "neonpack" else { throw NOOTAError.invalid }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let h = try FileHandle(forReadingFrom:url); defer { try? h.close() }
+        var data = Data()
+        while let part = try h.read(upToCount:min(65_536,NOResourceV1.maxArchive+1-data.count)),!part.isEmpty {
+            data.append(part)
+            guard data.count <= NOResourceV1.maxArchive else { throw NOOTAError.invalid }
+        }
+        return try Draft(name:url.lastPathComponent,archive:data)
+    }
     static func importFile(_ url: URL,device: UUID,slot: UInt8) throws -> NOResourceRecord {
         guard url.pathExtension.lowercased() == "neonpack" else { throw NOOTAError.invalid }
         let scoped = url.startAccessingSecurityScopedResource()

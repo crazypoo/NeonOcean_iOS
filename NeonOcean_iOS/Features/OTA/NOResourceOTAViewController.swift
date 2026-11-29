@@ -20,6 +20,10 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
     private var catalogRenderKey: String?
     private let body = UIStackView()
     private let message = NOComponents.label("",secondary:true)
+    private var drafts: [NOResourceStore.Draft] = []
+    private let availabilityLabel = NOComponents.label("",secondary:true)
+    private lazy var reconnectButton = NOComponents.button(NOL10n.text("ota.reconnectBLE"),symbol:"antenna.radiowaves.left.and.right") { [weak self] in self?.deviceSession.reconnect() }
+    private lazy var pendingButton = NOComponents.button(NOL10n.text("ota.pendingDrafts"),symbol:"tray.full") { [weak self] in self?.showDrafts() }
     private let transferLabel = NOComponents.label("",secondary:true)
     private let progress = UIProgressView(progressViewStyle:.default)
     private lazy var createButton = NOComponents.button(NOL10n.text("creator.title"),symbol:"square.and.pencil") { [weak self] in self?.createPack() }
@@ -50,7 +54,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
     override func viewDidLoad() {
         super.viewDidLoad()
         titleSet(NOL10n.text("ota.title")); heading(NOL10n.text("ota.title"),detail:NOL10n.text("ota.hint"))
-        addDeviceStatus(); add(message)
+        addDeviceStatus(); add(message); add(availabilityLabel); add(reconnectButton); add(pendingButton)
         add(NOComponents.card([transferLabel,progress,createButton,libraryButton,importButton,guidedButton,upload,query,verify,install,cancel,pause,remove]))
         add(refresh); body.axis = .vertical; body.spacing = 12; add(body)
         reloadRecord()
@@ -61,10 +65,11 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         if task == nil { reloadRecord(); if built { renderDevice(deviceSession.snapshot) } }
     }
     private func reloadRecord() {
-        do { record = try NOResourceStore.load(); loadFailed = false }
+        do { record = try NOResourceStore.load(); drafts = try NOResourceStore.drafts(); loadFailed = false }
         catch { loadFailed = true; message.text = NOL10n.text("ota.storage") }
     }
-    private var canRun: Bool { task == nil && !loadFailed && deviceSession.snapshot.canQueryResource && generation == deviceSession.snapshot.connectionGeneration }
+    private var canRun: Bool { task == nil && deviceSession.snapshot.canQueryResource && generation == deviceSession.snapshot.connectionGeneration }
+    private var canStageOnline: Bool { canRun && !loadFailed && (record == nil || record?.terminal == true) }
     private func matches(_ snapshot: NODeviceSnapshot) -> Bool {
         guard let record,let details = snapshot.details else { return false }
         return record.device == (details.stableID ?? details.identifier) && record.slot == (details.authorization?.slot ?? 0)
@@ -75,7 +80,13 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         if generation != snapshot.connectionGeneration {
             generation = snapshot.connectionGeneration; catalog = nil; receipt = nil; offset = 0; catalogRenderKey = nil
         }
-        let active = canRun, own = matches(snapshot)
+        let active = canRun, own = matches(snapshot) && !loadFailed
+        let block = snapshot.resourceBlockKey
+        availabilityLabel.text = block.map(NOL10n.text) ?? (loadFailed ? NOL10n.text("ota.storage") : NOL10n.text("ota.ready"))
+        reconnectButton.isHidden = !(snapshot.lanOnly || snapshot.phase != .ready)
+        reconnectButton.isEnabled = task == nil && snapshot.active && snapshot.remembered != nil && !snapshot.lifeBusy && !snapshot.dashboard.loading && !snapshot.authorizationBusy && !snapshot.feedingReserved
+        pendingButton.setTitle(NOL10n.text("ota.pendingDrafts") + " (\(drafts.count))",for:.normal)
+        pendingButton.isEnabled = task == nil && !loadFailed && !drafts.isEmpty
         let live = snapshot.resourceProgress
         let ack = (task != nil && live?.id == record?.id) ? live : receipt
         if let record {
@@ -89,7 +100,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
             transferLabel.text = text
         } else { transferLabel.text = NOL10n.text("ota.noArchive"); progress.progress = 0 }
         createButton.isEnabled = true // Local creation/export needs no device or authorization.
-        importButton.isEnabled = active && record == nil
+        importButton.isEnabled = task == nil && !loadFailed
         guidedButton.isEnabled = active && own && record?.terminal == false && record?.installAttempted == false && snapshot.details?.authorization?.role == .owner && record.map { NOChildLibrary.entry(filename:$0.name)?.archive == $0.archive } == true
         upload.isEnabled = active && own && record?.terminal == false && record?.installAttempted == false &&
             (receipt == nil || receipt?.phase == .receiving)
@@ -102,34 +113,68 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         refresh.isEnabled = active
         drawCatalog()
     }
-    private func createPack() {
-        let details = deviceSession.snapshot.details
-        let device = details.map { $0.stableID ?? $0.identifier }
-        let slot = details?.authorization?.slot ?? 0
-        let originalGeneration = generation
-        // Reuse the same authorization policy as import/upload, including trusted legacy BLE.
-        let canStage = canRun && record == nil && device != nil && originalGeneration != nil
-        let creator = NOResourceCreatorViewController(canStage:canStage,launch:{ [weak self] in self?.requestGuidedInstall() }) { [weak self] name,archive in
-            guard let self,canStage,self.canRun,self.record == nil,self.generation == originalGeneration,
-                  let device,let current = self.deviceSession.snapshot.details,
-                  (current.stableID ?? current.identifier) == device,
-                  (current.authorization?.slot ?? 0) == slot else { throw NOOTAError.uncertain }
-            let value = try NOResourceRecord(device:device,slot:slot,name:name,archive:archive)
+    // Offline signed drafts are not bound to a device until the user explicitly
+    // chooses a connected owner session. Existing uncertain transfers are preserved.
+    private func queue(_ name: String,archive: Data,bindIfPossible: Bool) throws -> Bool {
+        guard !loadFailed,task == nil else { throw NOOTAError.storage }
+        let draft = try NOResourceStore.Draft(name:name,archive:archive)
+        try NOResourceStore.enqueue(draft)
+        drafts = try NOResourceStore.drafts()
+        if bindIfPossible,canStageOnline,let details = deviceSession.snapshot.details {
+            let value = try NOResourceRecord(device:details.stableID ?? details.identifier,slot:details.authorization?.slot ?? 0,name:name,archive:archive)
             try NOResourceStore.save(value)
-            self.record = value; self.receipt = nil
-            self.message.text = NOL10n.text("ota.staged")
-            self.renderDevice(self.deviceSession.snapshot)
+            record = value; receipt = nil
+            try NOResourceStore.removeDraft(draft)
+            drafts = try NOResourceStore.drafts()
+            message.text = NOL10n.text("ota.staged")
+            renderDevice(deviceSession.snapshot)
+            return true
+        }
+        message.text = NOL10n.text("ota.draftSaved")
+        renderDevice(deviceSession.snapshot)
+        return false
+    }
+    private func createPack() {
+        let originalGeneration = generation
+        let creator = NOResourceCreatorViewController(launch:{ [weak self] in self?.requestGuidedInstall() }) { [weak self] name,archive in
+            guard let self else { throw NOOTAError.unavailable }
+            return try self.queue(name,archive:archive,bindIfPossible:originalGeneration != nil && self.generation == originalGeneration)
         }
         present(UINavigationController(rootViewController:creator),animated:true)
     }
     private func showLibrary() {
         let controller = NOChildLibraryViewController { [weak self] entry in
-            guard let self,self.canRun,self.record == nil,let details = self.deviceSession.snapshot.details else { throw NOOTAError.unavailable }
-            let value = try NOResourceRecord(device:details.stableID ?? details.identifier,slot:details.authorization?.slot ?? 0,name:entry.filename,archive:entry.archive)
-            try NOResourceStore.save(value)
-            self.record = value; self.receipt = nil; self.renderDevice(self.deviceSession.snapshot)
+            guard let self else { throw NOOTAError.unavailable }
+            _ = try self.queue(entry.filename,archive:entry.archive,bindIfPossible:true)
         }
         present(UINavigationController(rootViewController:controller),animated:true)
+    }
+    private func showDrafts() {
+        guard task == nil,!loadFailed else { return }
+        let sheet = UIAlertController(title:NOL10n.text("ota.pendingDrafts"),message:NOL10n.text("ota.draftHint"),preferredStyle:.actionSheet)
+        for draft in drafts {
+            sheet.addAction(UIAlertAction(title:draft.name,style:.default) { [weak self] _ in self?.chooseDraft(draft) })
+        }
+        sheet.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+        sheet.popoverPresentationController?.sourceView = pendingButton
+        sheet.popoverPresentationController?.sourceRect = pendingButton.bounds
+        present(sheet,animated:true)
+    }
+    private func chooseDraft(_ draft: NOResourceStore.Draft) {
+        let alert = UIAlertController(title:draft.name,message:canStageOnline ? NOL10n.text("ota.draftHint") : NOL10n.text(deviceSession.snapshot.resourceBlockKey ?? "ota.block.pending"),preferredStyle:.alert)
+        let stage = UIAlertAction(title:NOL10n.text("creator.stage"),style:.default) { [weak self] _ in
+            guard let self,self.canStageOnline else { return }
+            do { _ = try self.queue(draft.name,archive:draft.archive,bindIfPossible:true) }
+            catch { self.message.text = NOL10n.text(NOOTAPresentation.error(error)) }
+        }
+        stage.isEnabled = canStageOnline; alert.addAction(stage)
+        alert.addAction(UIAlertAction(title:NOL10n.text("creator.removeLocal"),style:.destructive) { [weak self] _ in
+            guard let self else { return }
+            do { try NOResourceStore.removeDraft(draft); self.reloadRecord(); self.renderDevice(self.deviceSession.snapshot) }
+            catch { self.message.text = NOL10n.text(NOOTAPresentation.error(error)) }
+        })
+        alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+        present(alert,animated:true)
     }
     private func requestGuidedInstall() {
         guard canRun,let record,matches(deviceSession.snapshot),!record.terminal,!record.installAttempted,
@@ -214,17 +259,17 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         renderDevice(session.snapshot)
     }
     private func pick() {
-        guard canRun,record == nil else { return }
+        guard task == nil,!loadFailed else { return }
         let type = UTType(filenameExtension:"neonpack") ?? .data
         let picker = UIDocumentPickerViewController(forOpeningContentTypes:[type,.data],asCopy:true)
         picker.allowsMultipleSelection = false; picker.delegate = self
         present(picker,animated:true)
     }
     func documentPicker(_ controller: UIDocumentPickerViewController,didPickDocumentsAt urls:[URL]) {
-        guard canRun,record == nil,let url = urls.first,let details = deviceSession.snapshot.details else { return }
+        guard task == nil,!loadFailed,let url = urls.first else { return }
         do {
-            record = try NOResourceStore.importFile(url,device:details.stableID ?? details.identifier,slot:details.authorization?.slot ?? 0)
-            receipt = nil; message.text = NOL10n.text("ota.staged")
+            let draft = try NOResourceStore.readArchive(url)
+            _ = try queue(draft.name,archive:draft.archive,bindIfPossible:true)
         } catch { message.text = NOL10n.text(NOOTAPresentation.error(error)) }
         renderDevice(deviceSession.snapshot)
     }
@@ -256,7 +301,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
     }
     private func runApproved(_ action: NOResourceAction) {
         guard canRun,let generation else { return }
-        if action.record != nil && !matches(deviceSession.snapshot) { return }
+        if action.record != nil && (loadFailed || !matches(deviceSession.snapshot)) { return }
         let id = UUID(),session = deviceSession
         token = id; message.text = NOL10n.text("state.loading")
         if case .select = action { catalog = nil }
@@ -649,9 +694,8 @@ private enum NONeonPreview {
 
 @MainActor
 private final class NOResourceCreatorViewController: UIViewController {
-    private let canStage: Bool
     private let launch: @MainActor () -> Void
-    private let stage: @MainActor (String,Data) throws -> Void
+    private let stage: @MainActor (String,Data) throws -> Bool
     private let kind = UISegmentedControl(items:[NOL10n.text("ota.creature"),NOL10n.text("ota.scene")])
     private let payload = UITextView()
     private let version = UITextField()
@@ -678,8 +722,8 @@ private final class NOResourceCreatorViewController: UIViewController {
     private var populationLabels: [UILabel] = []
     private var creatureID = "fish_" + UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased()
     private var sceneID = "scene_" + UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased()
-    init(canStage: Bool,launch: @escaping @MainActor () -> Void,stage: @escaping @MainActor (String,Data) throws -> Void) {
-        self.canStage = canStage; self.launch = launch
+    init(launch: @escaping @MainActor () -> Void,stage: @escaping @MainActor (String,Data) throws -> Bool) {
+        self.launch = launch
         self.stage = stage
         super.init(nibName:nil,bundle:nil)
     }
@@ -719,7 +763,7 @@ private final class NOResourceCreatorViewController: UIViewController {
         }
         version.text = "1.0.0"; dependencies.text = "{}"
         let stageButton = NOComponents.button(NOL10n.text("creator.stage")) { [weak self] in self?.make() }
-        stageButton.isEnabled = canStage
+        stageButton.isEnabled = true
         easy.axis = .vertical; easy.spacing = 14
         expert.axis = .vertical; expert.spacing = 10
         mode.selectedSegmentIndex = 0
@@ -756,7 +800,7 @@ private final class NOResourceCreatorViewController: UIViewController {
             population.append(step); populationLabels.append(NOComponents.label(""))
         }
         let send = NOComponents.button(NOL10n.text("creator.send"),symbol:"sparkles") { [weak self] in self?.make(guided:true) }
-        send.isEnabled = canStage
+        send.isEnabled = true
         for v in [NOComponents.label(NOL10n.text("creator.hint"),secondary:true),kind,mode,preview,previewCaption,easy,expert,
                   NOComponents.button(NOL10n.text("creator.random"),symbol:"dice") { [weak self] in self?.randomize() },
                   NOComponents.button(NOL10n.text("creator.save"),symbol:"heart") { [weak self] in self?.saveCreation() },send,
@@ -771,7 +815,7 @@ private final class NOResourceCreatorViewController: UIViewController {
         }
         rebuildEasy()
         expert.isHidden = true
-        if !canStage { message.text = NOL10n.text("creator.offline") }
+        message.text = NOL10n.text("ota.draftHint")
     }
     @objc private func close() { dismiss(animated:true) }
     @objc private func changeKind() {
@@ -963,14 +1007,13 @@ private final class NOResourceCreatorViewController: UIViewController {
         } catch { message.text = NOL10n.text(NOOTAPresentation.error(error)) }
     }
     private func make(guided: Bool = false) {
-        guard canStage else { return }
         if guided && mode.selectedSegmentIndex != 0 { message.text = NOL10n.text("creator.easyOnly"); return }
         do {
             let result = try buildPack()
             if guided { try remember(result) }
-            try stage(result.0,result.1)
+            let bound = try stage(result.0,result.1)
             let completion = launch
-            dismiss(animated:true) { if guided { completion() } }
+            dismiss(animated:true) { if guided && bound { completion() } }
         } catch { message.text = NOL10n.text(NOOTAPresentation.error(error)) }
     }
 }
