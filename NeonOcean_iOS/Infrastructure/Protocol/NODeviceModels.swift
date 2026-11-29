@@ -15,6 +15,43 @@ nonisolated struct NODeviceInfo: Decodable, Equatable, Sendable {
     }
 }
 
+/// Optional V1 balance statistics from the same committed world snapshot.
+nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
+    struct Sample: Decodable, Equatable, Sendable {
+        let clock: Double
+        let population: Int
+        let species: Int
+        let births: Int
+        let deaths: Int
+        let immigrants: Int
+    }
+    let stocks: [String:Double]
+    let clock: Double
+    let production: Double
+    let recycling: Double
+    let consumed: Double
+    let respiration: Double
+    let immigrants: Int
+    let diseaseCases: Int
+    let deathCauses: [String:Int]
+    let speciesCounts: [String:Int]
+    let history: [Sample]
+    let extinct: [String]
+    var foodWeb: [String:[String]]? = nil
+    func validate() throws {
+        guard Set(stocks.keys) == Set(["phyto","zoo","krill","seaweed"]),
+              stocks.values.allSatisfy({ (0...1000).contains($0) }),
+              [clock,production,recycling,consumed,respiration].allSatisfy(NOLifeValidation.time),
+              immigrants >= 0,diseaseCases >= 0,deathCauses.count <= 16,deathCauses.values.allSatisfy({ $0 >= 0 }),
+              speciesCounts.count <= 100,speciesCounts.values.allSatisfy({ (1...100).contains($0) }),
+              speciesCounts.values.reduce(0,+) <= 100,extinct.count <= 128,
+              history.count <= 24,history.allSatisfy({ NOLifeValidation.time($0.clock) && (0...100).contains($0.population) && (0...100).contains($0.species) && $0.births >= 0 && $0.deaths >= 0 && $0.immigrants >= 0 }),
+              history.dropFirst().enumerated().allSatisfy({ history[$0.offset].clock <= $0.element.clock }),
+              foodWeb.map({ $0.count <= 32 && $0.values.allSatisfy({ $0.count <= 32 && $0.allSatisfy(NOLifeValidation.validText) }) }) ?? true
+        else { throw NOTransactionV1.Failure.invalidModel }
+    }
+}
+
 nonisolated struct NODeviceStatus: Decodable, Equatable, Sendable {
     let available: Bool
     let snapshotId: Int64?
@@ -33,6 +70,7 @@ nonisolated struct NODeviceStatus: Decodable, Equatable, Sendable {
     let broods: Int?
     let territories: Int?
     let relations: Int?
+    var balance: NOEcologicalBalance? = nil
 
     func validate() throws {
         guard available else { return }
@@ -44,6 +82,7 @@ nonisolated struct NODeviceStatus: Decodable, Equatable, Sendable {
               let timeScale, timeScale.isFinite, timeScale >= 0,
               let oxygen, (0...100).contains(oxygen), let quality, (0...100).contains(quality),
               let nutrients, (0...100).contains(nutrients) else { throw NOTransactionV1.Failure.invalidModel }
+        try balance?.validate()
     }
 
     func freshness(now: Date = .now) -> NODeviceFreshness {

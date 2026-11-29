@@ -18,6 +18,10 @@ final class NOEcologyViewController: NODeviceAwareViewController {
     private var freshnessTask: Task<Void,Never>?
     private lazy var refresh = NOComponents.button(NOL10n.text("life.refresh"), symbol: "arrow.clockwise") { [weak self] in self?.load() }
     private var links: [UIView] = []
+    private lazy var settingsButton = NOComponents.button(NOL10n.text("ecology.settings.title"),symbol:"slider.horizontal.3") { [weak self] in
+        guard let self,self.deviceSession.snapshot.ecologyAuthorized else { return }
+        self.navigationController?.pushViewController(NOEcologySettingsViewController(deviceSession:self.deviceSession),animated:true)
+    }
     private lazy var populationButton = NOComponents.button(NOL10n.text("population.title"),symbol:"plus.minus") { [weak self] in
         guard let self,self.deviceSession.snapshot.sceneAuthorized else { return }
         self.navigationController?.pushViewController(NOPopulationViewController(deviceSession:self.deviceSession),animated:true)
@@ -41,7 +45,7 @@ final class NOEcologyViewController: NODeviceAwareViewController {
             self?.open(NOSocialRecord.self)
         }
         links = [events,territories,relations]
-        add(NOComponents.card(links)); add(populationButton)
+        add(NOComponents.card(links)); add(settingsButton); add(populationButton)
         built = true
         renderDevice(deviceSession.snapshot)
     }
@@ -113,6 +117,7 @@ final class NOEcologyViewController: NODeviceAwareViewController {
     private func draw(_ snapshot: NODeviceSnapshot) {
         updateStamp()
         refresh.isEnabled = snapshot.canQueryLife && !loading
+        settingsButton.isEnabled = snapshot.ecologyAuthorized && !loading
         populationButton.isEnabled = snapshot.sceneAuthorized && snapshot.details?.authorization?.role == .owner
         let capable = snapshot.phase == .ready && snapshot.details?.capabilities.contains(.device) == true
         for (index, collection) in NOEcologyCollection.allCases.enumerated() {
@@ -160,6 +165,55 @@ final class NOEcologyViewController: NODeviceAwareViewController {
         }
         meters.append(NOComponents.label(NOL10n.text("device.simulatedScores"),secondary:true))
         body.addArrangedSubview(NOComponents.card(meters))
+        if let balance = v.balance { drawBalance(balance) }
+    }
+    private func drawBalance(_ value: NOEcologicalBalance) {
+        let f = NOLifePresentation.self
+        var resources: [UIView] = [NOComponents.label(NOL10n.text("balance.title"),style:.headline),NOComponents.label(NOL10n.text("balance.note"),secondary:true)]
+        for key in ["phyto","zoo","krill","seaweed"] {
+            guard let stock = value.stocks[key] else { continue }
+            resources.append(f.field("balance.stock." + key,f.number(stock) + "/1000"))
+            let bar = UIProgressView(progressViewStyle:.default)
+            bar.progress = Float(stock/1000)
+            bar.progressTintColor = NOTheme.color(.accent)
+            resources.append(bar)
+        }
+        resources.append(contentsOf:[f.field("balance.production",f.number(value.production)),f.field("balance.consumed",f.number(value.consumed)),f.field("balance.recycling",f.number(value.recycling)),f.field("balance.respiration",f.number(value.respiration)),f.field("balance.immigrants",String(value.immigrants)),f.field("balance.diseaseCases",String(value.diseaseCases))])
+        body.addArrangedSubview(NOComponents.card(resources))
+        var population: [UIView] = [NOComponents.label(NOL10n.text("balance.population"),style:.headline)]
+        for key in value.speciesCounts.keys.sorted() {
+            population.append(NOComponents.label(NOLifePresentation.species(key) + ": " + String(value.speciesCounts[key] ?? 0),secondary:true))
+        }
+        if !value.extinct.isEmpty {
+            population.append(NOComponents.label(NOL10n.text("balance.absent") + ": " + value.extinct.map(NOLifePresentation.species).joined(separator:", "),secondary:true))
+        }
+        for key in value.deathCauses.keys.sorted() {
+            let k = "balance.death." + key
+            let name = NOL10n.text(k)
+            population.append(NOComponents.label((name == k ? key : name) + ": " + String(value.deathCauses[key] ?? 0),secondary:true))
+        }
+        body.addArrangedSubview(NOComponents.card(population))
+        if !value.history.isEmpty {
+            var history: [UIView] = [NOComponents.label(NOL10n.text("balance.history"),style:.headline)]
+            for sample in value.history.suffix(12) {
+                history.append(NOComponents.label(f.number(sample.clock/3600) + "h · " + String(sample.population) + " · +" + String(sample.births) + " / −" + String(sample.deaths),secondary:true))
+                let bar = UIProgressView(progressViewStyle:.default)
+                bar.progress = Float(sample.population)/100
+                history.append(bar)
+            }
+            body.addArrangedSubview(NOComponents.card(history))
+        }
+        if let web = value.foodWeb {
+            let aliases = ["phyto":"phytoplankton","zoo":"zooplankton","fish":"neon_fish","whale":"blue_whale","humpback":"humpback_whale","pilot":"pilot_whale","sperm":"sperm_whale","jelly":"jellyfish","turtle":"sea_turtle","seal":"seal","anemone":"sea_anemone","hermit":"hermit_crab","snail":"sea_snail"]
+            var rows: [UIView] = [NOComponents.label(NOL10n.text("balance.foodWeb"),style:.headline),NOComponents.label(NOL10n.text("balance.foodWebHint"),secondary:true)]
+            for predator in web.keys.sorted() {
+                guard let prey = web[predator],!prey.isEmpty else { continue }
+                let target = NOLifePresentation.species(aliases[predator] ?? predator)
+                let sources = prey.map { NOLifePresentation.species(aliases[$0] ?? $0) }.joined(separator:", ")
+                rows.append(NOComponents.label(sources + " → " + target,secondary:true))
+            }
+            body.addArrangedSubview(NOComponents.card(rows))
+        }
     }
 }
 

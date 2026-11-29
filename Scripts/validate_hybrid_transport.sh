@@ -23,7 +23,7 @@ import Foundation
 import XCTest
 @testable import NeonOcean_iOS
 
-final class TransportCompileSmokeTests: XCTestCase {
+nonisolated final class TransportCompileSmokeTests: XCTestCase {
     func testExactTicketPinAndMalformedLength() throws {
         let wire = Data([1,192,168,1,9,0x12,0x34] + Array(repeating:UInt8(0xAB),count:32) + Array(repeating:UInt8(0xCD),count:32))
         let ticket = try NOLANTicket.decode(wire)
