@@ -710,3 +710,9 @@
 "feeding.nearRequired" = "混合通訊模式下，請靠近水族箱後再餵食。";
 
 "lan.near" = "近距離：允許餵食";
+
+"lan.nav.only" = "僅 Wi-Fi";
+"lan.only.hint" = "區域網路會話已連線，餵食及藍牙專屬操作需要重新連線藍牙。";
+"lan.reconnectBLE" = "重新連線藍牙";
+"lan.discovery.yes" = "正常";
+"lan.discovery.no" = "不可用";

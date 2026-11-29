@@ -16,6 +16,9 @@ final class NOTransactionLane {
     private let lanWriteSupported: Bool
     private let lanResourceSupported: Bool
     private let lanSettingsSupported: Bool
+    private let independentSupported: Bool
+    private let eventsSupported: Bool
+    private var detached = false
     private let routeChanged: @MainActor (Bool) -> Void
     private var lan: NOLANClient?
     private var lanExpiry: Date = .distantPast
@@ -25,11 +28,13 @@ final class NOTransactionLane {
     private var lastRequestID: UInt32 = 0
     private var mailbox: NOReplyMailbox?
 
-    init(connection: PTBluetoothConnection, writeLength: Int, transport: NOAckTransport, lanSupported: Bool = false, lanWriteSupported: Bool = false, lanResourceSupported: Bool = false, lanSettingsSupported: Bool = false, routeChanged: @escaping @MainActor (Bool) -> Void = { _ in }) {
+    init(connection: PTBluetoothConnection, writeLength: Int, transport: NOAckTransport, lanSupported: Bool = false, lanWriteSupported: Bool = false, lanResourceSupported: Bool = false, lanSettingsSupported: Bool = false, independentSupported: Bool = false, eventsSupported: Bool = false, routeChanged: @escaping @MainActor (Bool) -> Void = { _ in }) {
         self.lanSupported = lanSupported
         self.lanWriteSupported = lanWriteSupported
         self.lanResourceSupported = lanResourceSupported
         self.lanSettingsSupported = lanSettingsSupported
+        self.independentSupported = independentSupported
+        self.eventsSupported = eventsSupported
         self.routeChanged = routeChanged
         self.connection = connection
         self.writeLength = writeLength
@@ -75,11 +80,27 @@ final class NOTransactionLane {
     }
 
     var supportsLAN: Bool { lanSupported && valid }
+    var canDetach: Bool { valid && independentSupported && lan != nil && Date.now < lanExpiry }
+    func detachBLE() -> Bool {
+        guard canDetach else { return false }
+        detached = true
+        return true
+    }
+    private func sessionReady() async -> Bool {
+        if !valid { return false }
+        if detached { return canDetach }
+        return await connection.currentInfo().state == .ready
+    }
+    func eventSocket() -> URLSessionWebSocketTask? {
+        guard eventsSupported,valid,Date.now < lanExpiry else { return nil }
+        return lan?.eventSocket()
+    }
     private func openLAN() async throws -> NOLANClient {
         if let lan,Date.now < lanExpiry { return lan }
+        guard !detached else { throw Failure.disconnected }
         lan?.close(); lan = nil
         let bytes = try await connection.read(service:.init(rawValue:NOLANTicket.service),
-            characteristic:.init(rawValue:NOLANTicket.characteristic),timeout:5)
+            characteristic:.init(rawValue:independentSupported ? NOLANTicket.sessionCharacteristic : NOLANTicket.characteristic),timeout:5)
         let ticket = try NOLANTicket.decode(bytes)
         guard valid else { throw Failure.disconnected }
         let client = NOLANClient(ticket:ticket)
@@ -98,7 +119,7 @@ final class NOTransactionLane {
         do {
             let client = try await openLAN()
             let result = try await client.read(NODeviceCommand.info.encoded(),endpoint:"device")
-            guard valid,result.revision == 0,await connection.currentInfo().state == .ready else { throw Failure.disconnected }
+            guard valid,result.revision == 0,await sessionReady() else { throw Failure.disconnected }
             routeChanged(true)
         } catch {
             lan?.close(); lan = nil
@@ -117,7 +138,7 @@ final class NOTransactionLane {
         guard canUseLANSettings,let lan else { throw Failure.unsupported }
         do {
             let value = try await lan.settings(kind:kind,frame:frame)
-            guard valid,await connection.currentInfo().state == .ready else { throw Failure.disconnected }
+            guard valid,await sessionReady() else { throw Failure.disconnected }
             return value
         } catch {
             lan.close(); self.lan = nil
@@ -137,7 +158,7 @@ final class NOTransactionLane {
               !bytes.isEmpty,bytes.count <= 65536 else { throw Failure.unsupported }
         do {
             let result = try await lan.resourceChunk(id:id,offset:offset,bytes:bytes)
-            guard valid,await connection.currentInfo().state == .ready else { throw Failure.disconnected }
+            guard valid,await sessionReady() else { throw Failure.disconnected }
             return result
         } catch {
             lan.close(); self.lan = nil
@@ -166,7 +187,7 @@ final class NOTransactionLane {
         if !readOnly,endpoint == .scene,lanWriteSupported,let lan,Date.now < lanExpiry {
             do {
                 let receipt = try await lan.writeScene(payload)
-                guard valid,await connection.currentInfo().state == .ready else { throw Failure.disconnected }
+                guard valid,await sessionReady() else { throw Failure.disconnected }
                 try NOSceneReceipt.check(receipt.revision,expected:expectedRevision)
                 routeChanged(true)
                 return receipt
@@ -183,7 +204,7 @@ final class NOTransactionLane {
                 let lan = try await openLAN()
                 let receipt = try await lan.read(payload,endpoint:endpoint == .device ? "device" : "scene")
                 try Task.checkCancellation()
-                guard valid, await connection.currentInfo().state == .ready else { throw Failure.disconnected }
+                guard valid, await sessionReady() else { throw Failure.disconnected }
                 if endpoint == .device && receipt.revision != 0 { throw Failure.invalidRevision }
                 routeChanged(true)
                 return receipt
@@ -192,9 +213,10 @@ final class NOTransactionLane {
                 retryLANAfter = Date.now.addingTimeInterval(30)
                 routeChanged(false)
                 try Task.checkCancellation()
-                guard valid, await connection.currentInfo().state == .ready else { throw Failure.disconnected }
+                guard valid, await sessionReady() else { throw Failure.disconnected }
             }
         }
+        guard !detached else { throw Failure.disconnected }
         var id = UInt32.random(in: 1...UInt32.max)
         while id == lastRequestID { id = UInt32.random(in: 1...UInt32.max) }
         lastRequestID = id
@@ -265,7 +287,7 @@ final class NOTransactionLane {
             await subscription?.cancel()
             reader.cancel()
             mailbox = nil
-            guard valid, await connection.currentInfo().state == .ready else { throw Failure.disconnected }
+            guard valid, await sessionReady() else { throw Failure.disconnected }
             try Task.checkCancellation()
             return .init(bytes: assembly.bytes, revision: ack.revision)
         } catch {
@@ -409,6 +431,8 @@ nonisolated struct NOLANTicket: Sendable {
     static let writeCharacteristic = "8d7e0082" + NOProtocolV1.suffix
     static let resourceCharacteristic = "8d7e0083" + NOProtocolV1.suffix
     static let settingsCharacteristic = "8d7e0084" + NOProtocolV1.suffix
+    static let sessionCharacteristic = "8d7e0085" + NOProtocolV1.suffix
+    static let eventsCharacteristic = "8d7e0086" + NOProtocolV1.suffix
     let host: String
     let port: Int
     let pin: Data
@@ -460,6 +484,15 @@ private final class NOLANClient {
         session = URLSession(configuration:config,delegate:NOLANPinDelegate(pin:ticket.pin),delegateQueue:nil)
     }
     func close() { session.invalidateAndCancel() }
+    func eventSocket() -> URLSessionWebSocketTask? {
+        guard let url = URL(string:"wss://\(ticket.host):\(ticket.port)/v1/events") else { return nil }
+        var request = URLRequest(url:url)
+        request.setValue("Bearer " + ticket.token,forHTTPHeaderField:"Authorization")
+        let task = session.webSocketTask(with:request)
+        task.maximumMessageSize = NOTransactionV1.maxReply
+        task.resume()
+        return task
+    }
     func read(_ payload: Data,endpoint: String) async throws -> NOTransactionReceipt {
         try await request(payload,endpoint:endpoint,requestID:nil)
     }

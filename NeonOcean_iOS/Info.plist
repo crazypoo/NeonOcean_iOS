@@ -4,6 +4,10 @@
 <dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Connect to your NeonOcean aquarium to read its status and send feeding and scene commands.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_neonocean._tcp</string>
+	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Read aquarium information faster over the local network using your authenticated Bluetooth connection.</string>
 	<key>NSMotionUsageDescription</key>

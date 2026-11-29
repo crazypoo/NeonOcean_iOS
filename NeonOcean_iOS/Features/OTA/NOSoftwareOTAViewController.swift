@@ -75,8 +75,8 @@ final class NOSoftwareOTAViewController: NODeviceAwareViewController {
         connectionHelp.isEnabled = !running
         let enabled = snapshot.canQuerySoftware && !running
         refresh.isEnabled = enabled
-        check.isEnabled = enabled && !snapshot.softwareIntentFault && pending == nil && status?.phase.restarting != true
-        install.isEnabled = enabled && !snapshot.softwareIntentFault && pending == nil && status?.canInstall == true
+        check.isEnabled = enabled && !snapshot.lanOnly && !snapshot.softwareIntentFault && pending == nil && status?.phase.restarting != true
+        install.isEnabled = enabled && !snapshot.lanOnly && !snapshot.softwareIntentFault && pending == nil && status?.canInstall == true
         recover.isHidden = pending == nil; recover.isEnabled = pending != nil && !snapshot.lifeBusy
         stop.isHidden = pending == nil && !snapshot.softwareIntentFault
         stop.isEnabled = !snapshot.lifeBusy && (pending != nil || (snapshot.softwareIntentFault && snapshot.softwareAuthorized && status != nil && status?.phase.restarting == false && status?.phase != .checking))

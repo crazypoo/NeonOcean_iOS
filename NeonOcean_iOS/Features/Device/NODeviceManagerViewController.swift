@@ -48,6 +48,7 @@ class NODeviceAwareViewController: NOBaseViewController {
     }()
     private var renderedConnectionPhase: NODevicePhase?
     private var renderedLAN = false
+    private var renderedLANOnly = false
 
     init(deviceSession: NODeviceSession) {
         self.deviceSession = deviceSession
@@ -75,15 +76,16 @@ class NODeviceAwareViewController: NOBaseViewController {
     private func updateConnectionNavigationItem(_ snapshot: NODeviceSnapshot) {
         let button = connectionButton
         button.accessibilityValue = NODevicePresentation.status(snapshot)
-        guard renderedConnectionPhase != snapshot.phase || renderedLAN != snapshot.lanReadActive else { return }
+        guard renderedConnectionPhase != snapshot.phase || renderedLAN != snapshot.lanReadActive || renderedLANOnly != snapshot.lanOnly else { return }
         renderedConnectionPhase = snapshot.phase
         renderedLAN = snapshot.lanReadActive
+        renderedLANOnly = snapshot.lanOnly
         let key: String
         let symbol: String
         let color: UIColor
         switch snapshot.phase {
         case .ready:
-            key = snapshot.lanReadActive ? "lan.nav.read" : "ble.nav.connected"; symbol = snapshot.lanReadActive ? "wifi" : "checkmark.circle.fill"; color = NOTheme.color(.success)
+            key = snapshot.lanOnly ? "lan.nav.only" : (snapshot.lanReadActive ? "lan.nav.read" : "ble.nav.connected"); symbol = snapshot.lanReadActive ? "wifi" : "checkmark.circle.fill"; color = NOTheme.color(.success)
         case .scanning, .connecting, .pairing, .verifying, .stopping:
             key = "ble.nav.connecting"; symbol = "ellipsis.circle"; color = NOTheme.color(.warning)
         case .failed:
@@ -206,12 +208,13 @@ final class NODeviceManagerViewController: NOBaseViewController {
 
     private func render(_ snapshot: NODeviceSnapshot) {
         proximityLabel.isHidden = !snapshot.lanReadActive
-        if snapshot.lanReadActive {
+        if snapshot.lanOnly { proximityLabel.text = NOL10n.text("lan.only.hint") }
+        else if snapshot.lanReadActive {
             let signal = snapshot.proximity.rssi.map { "\($0) dBm" } ?? "—"
             proximityLabel.text = "RSSI: " + signal + " · " + NOL10n.text(snapshot.feedingProximityAllowed ? "lan.near" : "feeding.nearRequired")
         }
         if let last = rendered,
-           last.phase == snapshot.phase,last.radio == snapshot.radio,last.details == snapshot.details,last.lanReadActive == snapshot.lanReadActive,
+           last.phase == snapshot.phase,last.radio == snapshot.radio,last.details == snapshot.details,last.lanReadActive == snapshot.lanReadActive,last.lanOnly == snapshot.lanOnly,last.bonjourDiscovered == snapshot.bonjourDiscovered,last.liveEvents == snapshot.liveEvents,
            last.remembered == snapshot.remembered,last.devices == snapshot.devices,last.errorKey == snapshot.errorKey,
            last.storageWarning == snapshot.storageWarning,last.active == snapshot.active,
            last.autoReconnect == snapshot.autoReconnect,last.reconnectAttempt == snapshot.reconnectAttempt,
@@ -224,7 +227,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
         status.text = NODevicePresentation.status(snapshot)
         status.textColor = NOTheme.color(snapshot.phase == .ready ? .success : .textPrimary)
         radio.text = NODevicePresentation.radio(snapshot.radio)
-        descriptionLabel.text = NODevicePresentation.description(snapshot) + (snapshot.phase == .ready ? "\n" + NOL10n.text(snapshot.lanReadActive ? "lan.detail.read" : "lan.detail.ble") : "")
+        descriptionLabel.text = NODevicePresentation.description(snapshot) + (snapshot.phase == .ready ? "\n" + NOL10n.text(snapshot.lanOnly ? "lan.only.hint" : (snapshot.lanReadActive ? "lan.detail.read" : "lan.detail.ble")) : "")
         clear(actions)
         clear(results)
 
@@ -272,6 +275,14 @@ final class NODeviceManagerViewController: NOBaseViewController {
                 }
                 ecologyButton.isEnabled = snapshot.canQueryEcology
                 actions.addArrangedSubview(ecologyButton)
+            }
+            if snapshot.lanReadActive {
+                actions.addArrangedSubview(NOComponents.label("Bonjour: " + NOL10n.text(snapshot.bonjourDiscovered ? "lan.discovery.yes" : "lan.discovery.no") + " · WSS: " + NOL10n.text(snapshot.liveEvents ? "lan.discovery.yes" : "lan.discovery.no"),secondary:true))
+            }
+            if snapshot.lanOnly {
+                let reconnect = NOComponents.button(NOL10n.text("lan.reconnectBLE")) { [weak self] in self?.deviceSession.reconnect() }
+                reconnect.isEnabled = !snapshot.lifeBusy && !snapshot.dashboard.loading
+                actions.addArrangedSubview(reconnect)
             }
             actions.addArrangedSubview(NOComponents.button(NOL10n.text("ble.disconnect")) { [weak self] in self?.deviceSession.disconnect() })
             return

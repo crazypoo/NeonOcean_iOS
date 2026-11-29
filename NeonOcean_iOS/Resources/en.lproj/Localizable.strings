@@ -710,3 +710,9 @@
 "feeding.nearRequired" = "Move closer to the aquarium to feed in hybrid mode.";
 
 "lan.near" = "Near: feeding allowed";
+
+"lan.nav.only" = "Wi-Fi only";
+"lan.only.hint" = "Wi-Fi session active. Reconnect Bluetooth to feed or use BLE-only operations.";
+"lan.reconnectBLE" = "Reconnect Bluetooth";
+"lan.discovery.yes" = "Ready";
+"lan.discovery.no" = "Unavailable";

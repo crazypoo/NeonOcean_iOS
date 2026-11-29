@@ -40,8 +40,11 @@ nonisolated struct NODeviceSnapshot: Sendable {
     var connectionGeneration: UUID?
     // Last successful read route; not a claim of independent Wi-Fi connectivity.
     var lanReadActive = false
+    var lanOnly = false
+    var bonjourDiscovered = false
+    var liveEvents = false
     var proximity = NOFeedingProximity()
-    var feedingProximityAllowed: Bool { !lanReadActive || proximity.isNear(now:ContinuousClock().now) }
+    var feedingProximityAllowed: Bool { !lanOnly && (!lanReadActive || proximity.isNear(now:ContinuousClock().now)) }
     var resourceProgress: NOResourceV1.Ack?
     var softwareStatus: NOSoftwareV1.Status?
     var softwarePending: NOSoftwareV1.Pending?
@@ -91,7 +94,7 @@ nonisolated struct NODeviceSnapshot: Sendable {
         return details.authorization == nil && details.transport == .notification
     }
     var canQueryResource: Bool {
-        active && resourceAuthorized && softwarePending == nil && !softwareIntentFault && !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
+        !lanOnly && active && resourceAuthorized && softwarePending == nil && !softwareIntentFault && !dashboard.loading && !authorizationBusy && !feedingReserved && !lifeBusy
     }
     var canQuerySoftware: Bool {
         softwareQueryBlock == nil

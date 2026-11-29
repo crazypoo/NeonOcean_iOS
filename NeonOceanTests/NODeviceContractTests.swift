@@ -237,3 +237,15 @@ extension NODeviceContractTests {
         XCTAssertTrue(state.feedingProximityAllowed)
     }
 }
+
+
+extension NODeviceContractTests {
+    func testLANOnlyNeverAllowsFeedingOrBLEUpload() {
+        var state = NODeviceSnapshot()
+        state.lanOnly = true
+        state.lanReadActive = true
+        XCTAssertFalse(state.feedingProximityAllowed)
+        XCTAssertFalse(state.canFeed)
+        XCTAssertFalse(state.canQueryResource)
+    }
+}

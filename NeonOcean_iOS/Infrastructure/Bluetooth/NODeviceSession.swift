@@ -18,6 +18,8 @@ final class NODeviceSession {
     private var linkTask: Task<Void, Never>?
     private var proximityTask: Task<Void, Never>?
     private var lanHealthTask: Task<Void, Never>?
+    private var lanEventsTask: Task<Void, Never>?
+    private var bonjour: NOBonjourDiscovery?
     private var link: PTBluetoothConnection?
     private var linkID: UUID?
     private var transactionLane: NOTransactionLane?
@@ -76,6 +78,7 @@ final class NODeviceSession {
         linkTask?.cancel()
         proximityTask?.cancel()
         lanHealthTask?.cancel()
+        lanEventsTask?.cancel()
         feedingTask?.cancel()
         dashboardTask?.cancel()
         authorizationTask?.cancel()
@@ -126,6 +129,11 @@ final class NODeviceSession {
             softwareMonitor = nil
             proximityTask?.cancel(); proximityTask = nil
             lanHealthTask?.cancel(); lanHealthTask = nil
+            lanEventsTask?.cancel(); lanEventsTask = nil
+            bonjour?.stop(); bonjour = nil
+            snapshot.bonjourDiscovered = false
+            snapshot.liveEvents = false
+            snapshot.lanOnly = false
             snapshot.proximity = .init()
             snapshot.lanReadActive = false
             snapshot.connectionGeneration = nil
@@ -180,8 +188,8 @@ final class NODeviceSession {
                 guard let self, !Task.isCancelled, self.radioID == id else { return }
                 self.snapshot.radio = state
                 self.publish()
-                if state != .poweredOn && self.snapshot.phase == .ready {
-                    self.disconnectLink()
+                if state != .poweredOn && self.snapshot.phase == .ready && !self.snapshot.lanOnly {
+                    if !self.tryDetachBLE() { self.disconnectLink() }
                 } else if state == .poweredOn {
                     self.scheduleReconnect()
                 }
@@ -266,6 +274,11 @@ final class NODeviceSession {
         guard let record = snapshot.remembered, snapshot.softwarePending == nil || snapshot.softwarePending?.deviceID == record.stableID else { return }
         cancelReconnect()
         reconnectBudget = 3
+        if snapshot.lanOnly {
+            guard lifeID == nil,dashboardTask == nil,authorizationTask == nil else { return }
+            link = nil; linkID = nil
+            phase(.idle)
+        }
         beginConnect(record, allowClaim: false, automatic: false)
     }
 
@@ -397,18 +410,38 @@ final class NODeviceSession {
                 let lanSettingsSupported = lanSupported && authorization?.role == .owner && characteristics.contains {
                     $0.service == NOLANTicket.service.uppercased() && $0.characteristic == NOLANTicket.settingsCharacteristic.uppercased() && $0.properties & 0x02 != 0
                 }
-                transactionLane = NOTransactionLane(connection: connection, writeLength: responseLength, transport: transport, lanSupported:lanSupported,lanWriteSupported:lanWriteSupported,lanResourceSupported:lanResourceSupported,lanSettingsSupported:lanSettingsSupported) { [weak self] active in
+                let independentSupported = lanSupported && characteristics.contains {
+                    $0.service == NOLANTicket.service.uppercased() && $0.characteristic == NOLANTicket.sessionCharacteristic.uppercased() && $0.properties & 0x02 != 0
+                }
+                let eventsSupported = independentSupported && characteristics.contains {
+                    $0.service == NOLANTicket.service.uppercased() && $0.characteristic == NOLANTicket.eventsCharacteristic.uppercased() && $0.properties & 0x02 != 0
+                }
+                transactionLane = NOTransactionLane(connection: connection, writeLength: responseLength, transport: transport, lanSupported:lanSupported,lanWriteSupported:lanWriteSupported,lanResourceSupported:lanResourceSupported,lanSettingsSupported:lanSettingsSupported,independentSupported:independentSupported,eventsSupported:eventsSupported) { [weak self] active in
                     guard let self,self.linkID == id,self.snapshot.lanReadActive != active else { return }
                     self.snapshot.lanReadActive = active
                     if active { self.snapshot.proximity = .init() }
                     self.publish()
-                    if active { self.startProximityMonitor() }
+                    if active {
+                        self.startProximityMonitor()
+                        self.startLANEvents()
+                    } else if self.snapshot.lanOnly {
+                        // Defer cleanup until this reservation unwinds; generation fencing
+                        // prevents the result from crossing into another aquarium.
+                        self.endDetachedSession()
+                    }
                 }
             }
             snapshot.reconnectAttempt = 0
             phase(.ready)
             watchLink(connection, id: id)
             startLANHealthMonitor()
+            if let stableID,transactionLane?.supportsLAN == true {
+                let discovery = NOBonjourDiscovery(deviceID:stableID) { [weak self] found in
+                    guard let self,self.linkID == id else { return }
+                    self.snapshot.bonjourDiscovered = found; self.publish()
+                }
+                bonjour = discovery; discovery.start()
+            }
             if snapshot.softwarePending != nil { startSoftwareMonitor() } else if !snapshot.softwareIntentFault { refreshDashboard() }
         } catch {
             if let candidate { await candidate.disconnect() }
@@ -431,11 +464,82 @@ final class NODeviceSession {
                 if state != .ready { break }
             }
             guard !Task.isCancelled, let self, self.linkID == id else { return }
+            self.linkTask = nil
+            if self.snapshot.lanOnly || self.tryDetachBLE() { return }
             self.link = nil
             self.linkID = nil
-            self.linkTask = nil
             self.phase(.failed, error: "ble.error.disconnected")
             self.scheduleReconnect()
+        }
+    }
+
+    // Retain the existing generation and lane only when a previously verified
+    // independent ticket is alive. The old connection handle is not used for writes.
+    private func tryDetachBLE() -> Bool {
+        guard snapshot.active,snapshot.lanReadActive,!snapshot.lanOnly,
+              snapshot.softwarePending == nil,!snapshot.softwareIntentFault,
+              transactionLane?.detachBLE() == true else { return false }
+        snapshot.lanOnly = true
+        proximityTask?.cancel(); proximityTask = nil
+        snapshot.proximity = .init()
+        if snapshot.feedingReserved {
+            feedingID = nil; feedingTask?.cancel(); feedingTask = nil; feedingRun = nil
+            snapshot.feedingReserved = false
+            snapshot.feeding.phase = .uncertain
+            snapshot.feeding.errorKey = "feeding.error.uncertain"
+        }
+        authorizationID = nil; authorizationTask?.cancel(); authorizationTask = nil
+        snapshot.authorizationBusy = false
+        publish()
+        return true
+    }
+
+    private func endDetachedSession() {
+        guard snapshot.lanOnly else { return }
+        link = nil; linkID = nil
+        linkTask?.cancel(); linkTask = nil
+        phase(.failed,error:"ble.error.disconnected")
+        scheduleReconnect()
+    }
+
+    private func startLANEvents() {
+        guard lanEventsTask == nil,let generation = linkID,let lane = transactionLane else { return }
+        lanEventsTask = Task { [weak self] in
+            defer {
+                if let self,self.linkID == generation {
+                    self.lanEventsTask = nil
+                    self.snapshot.liveEvents = false; self.publish()
+                }
+            }
+            while !Task.isCancelled {
+                guard let self,self.linkID == generation,self.snapshot.active,self.snapshot.lanReadActive,
+                      let socket = lane.eventSocket() else { return }
+                do {
+                    while !Task.isCancelled {
+                        let message = try await socket.receive()
+                        guard self.linkID == generation,self.snapshot.active,self.snapshot.lanReadActive else { break }
+                        let bytes: Data
+                        switch message {
+                        case .string(let value): bytes = Data(value.utf8)
+                        case .data(let value): bytes = value
+                        @unknown default: throw NOTransactionV1.Failure.invalidFrame
+                        }
+                        guard bytes.count <= NOTransactionV1.maxReply,
+                              let object = try JSONSerialization.jsonObject(with:bytes) as? [String:Any],
+                              object["revision"] as? UInt32 == 0,let data = object["data"],
+                              JSONSerialization.isValidJSONObject(data) else { throw NOTransactionV1.Failure.invalidFrame }
+                        let status = try NODeviceDecoder.decode(NODeviceStatus.self,from:JSONSerialization.data(withJSONObject:data))
+                        try status.validate()
+                        if !self.snapshot.dashboard.loading {
+                            self.snapshot.dashboard.status = status
+                            self.snapshot.dashboard.receivedAt = Date()
+                        }
+                        self.snapshot.liveEvents = true; self.publish()
+                    }
+                } catch { self.snapshot.liveEvents = false; self.publish() }
+                socket.cancel(with:.goingAway,reason:nil)
+                do { try await Task.sleep(for:.seconds(3)) } catch { return }
+            }
         }
     }
 
@@ -463,10 +567,10 @@ final class NODeviceSession {
     }
 
     private func startProximityMonitor() {
-        guard proximityTask == nil,let connection = link,let generation = linkID else { return }
+        guard !snapshot.lanOnly,proximityTask == nil,let connection = link,let generation = linkID else { return }
         proximityTask = Task { [weak self] in
             while !Task.isCancelled {
-                guard let self,self.linkID == generation,self.snapshot.active else { return }
+                guard let self,self.linkID == generation,self.snapshot.active,!self.snapshot.lanOnly else { return }
                 if self.snapshot.lanReadActive {
                     let rssi = try? await connection.readRSSI(timeout: 2)
                     guard !Task.isCancelled,self.linkID == generation else { return }
@@ -587,6 +691,7 @@ final class NODeviceSession {
                     return try NOGraphicsV1.decode(bytes)
                 } catch { try check() } // read-only fallback is safe
             }
+            guard !snapshot.lanOnly else { throw NOGraphicsV1.Failure.disconnected }
             let bytes = try await connection.read(service:.init(rawValue:NOGraphicsV1.service),
                 characteristic:.init(rawValue:NOGraphicsV1.status),timeout:5)
             try check()
@@ -607,6 +712,7 @@ final class NODeviceSession {
             if let lane = transactionLane,lane.canUseLANSettings {
                 _ = try await lane.settings(kind:"graphics",frame:frame)
             } else {
+                guard !snapshot.lanOnly else { throw NOGraphicsV1.Failure.disconnected }
                 try await connection.write(frame,service:.init(rawValue:NOGraphicsV1.service),
                     characteristic:.init(rawValue:NOGraphicsV1.control),withResponse:true,timeout:5)
             }
@@ -666,6 +772,7 @@ final class NODeviceSession {
                     return try NOEcologySettingsV1.decode(bytes)
                 } catch { try check() } // read-only fallback is safe
             }
+            guard !snapshot.lanOnly else { throw NOEcologySettingsV1.Failure.disconnected }
             let bytes = try await connection.read(service:.init(rawValue:NOEcologySettingsV1.service),
                 characteristic:.init(rawValue:NOEcologySettingsV1.status),timeout:5)
             try check()
@@ -686,6 +793,7 @@ final class NODeviceSession {
             if let lane = transactionLane,lane.canUseLANSettings {
                 _ = try await lane.settings(kind:"ecology",frame:frame)
             } else {
+                guard !snapshot.lanOnly else { throw NOEcologySettingsV1.Failure.disconnected }
                 try await connection.write(frame,service:.init(rawValue:NOEcologySettingsV1.service),
                     characteristic:.init(rawValue:NOEcologySettingsV1.control),withResponse:true,timeout:5)
             }
@@ -745,6 +853,7 @@ final class NODeviceSession {
                     return try NOCombatV1.decode(bytes)
                 } catch { try check() } // read-only fallback is safe
             }
+            guard !snapshot.lanOnly else { throw NOCombatV1.Failure.disconnected }
             let bytes = try await connection.read(service:.init(rawValue:NOCombatV1.service),
                 characteristic:.init(rawValue:NOCombatV1.characteristic),timeout:5)
             try check()
@@ -765,6 +874,7 @@ final class NODeviceSession {
             if let lane = transactionLane,lane.canUseLANSettings {
                 _ = try await lane.settings(kind:"combat",frame:frame)
             } else {
+                guard !snapshot.lanOnly else { throw NOCombatV1.Failure.disconnected }
                 try await connection.write(frame,service:.init(rawValue:NOCombatV1.service),
                     characteristic:.init(rawValue:NOCombatV1.characteristic),withResponse:true,timeout:5)
             }
@@ -844,6 +954,7 @@ final class NODeviceSession {
             do { return try NOSoftwareV1.decode(await lane.settings(kind:"software-status")) }
             catch { try Task.checkCancellation() }
         }
+        guard !snapshot.lanOnly else { throw NOOTAError.disconnected }
         return try NOSoftwareV1.decode(await connection.read(service:.init(rawValue:NOSoftwareV1.service),
             characteristic:.init(rawValue:NOSoftwareV1.status),timeout:8))
     }
@@ -860,7 +971,7 @@ final class NODeviceSession {
     /// CHECK only requests the Pi's locally configured HTTPS release. No URL, ZIP or
     /// private key is transmitted from the phone. INSTALL is never automatically replayed.
     func softwareCheck() async throws {
-        guard snapshot.canQuerySoftware,snapshot.softwarePending == nil, !snapshot.softwareIntentFault,let connection = link,let generation = linkID,
+        guard !snapshot.lanOnly,snapshot.canQuerySoftware,snapshot.softwarePending == nil, !snapshot.softwareIntentFault,let connection = link,let generation = linkID,
               lifeID == nil,feedingRun == nil,dashboardTask == nil,authorizationTask == nil else { throw NOOTAError.busy }
         let token = UUID(); lifeID = token; snapshot.lifeBusy = true; snapshot.softwareMessage = nil; publish()
         defer { if lifeID == token { lifeID = nil; snapshot.lifeBusy = false; publish() } }
@@ -900,7 +1011,7 @@ final class NODeviceSession {
     }
 
     func softwareInstall(expected: NOSoftwareV1.Status) async throws {
-        guard snapshot.canQuerySoftware,snapshot.softwarePending == nil, !snapshot.softwareIntentFault,expected.canInstall,
+        guard !snapshot.lanOnly,snapshot.canQuerySoftware,snapshot.softwarePending == nil, !snapshot.softwareIntentFault,expected.canInstall,
               let connection = link,let generation = linkID,let stable = snapshot.details?.stableID,
               lifeID == nil,feedingRun == nil,dashboardTask == nil,authorizationTask == nil else { throw NOOTAError.busy }
         let token = UUID(); lifeID = token; snapshot.lifeBusy = true; publish()
@@ -1224,7 +1335,7 @@ final class NODeviceSession {
     func removeAuthorization(slot: UInt8) { manageAuthorization(.remove(slot)) }
 
     private func manageAuthorization(_ action: AuthorizationAction) {
-        guard snapshot.active, snapshot.softwarePending == nil, !snapshot.softwareIntentFault, snapshot.phase == .ready, feedingRun == nil, lifeID == nil, dashboardTask == nil,
+        guard !snapshot.lanOnly,snapshot.active, snapshot.softwarePending == nil, !snapshot.softwareIntentFault, snapshot.phase == .ready, feedingRun == nil, lifeID == nil, dashboardTask == nil,
               authorizationTask == nil, let connection = link, let generation = linkID,
               let auth = snapshot.details?.authorization else { return }
         switch action {
@@ -1343,5 +1454,28 @@ final class NODeviceSession {
             }
         }
         return "ble.error.connection"
+    }
+}
+
+
+// Discovery is advisory only; authentication and endpoint pin remain BLE-issued.
+@MainActor
+private final class NOBonjourDiscovery: NSObject, @preconcurrency NetServiceBrowserDelegate {
+    private let browser = NetServiceBrowser()
+    private let name: String
+    private let changed: @MainActor (Bool) -> Void
+    init(deviceID: UUID,changed: @escaping @MainActor (Bool) -> Void) {
+        name = "NeonOcean-" + deviceID.uuidString.lowercased()
+        self.changed = changed
+        super.init()
+        browser.delegate = self
+    }
+    func start() { browser.searchForServices(ofType:"_neonocean._tcp.",inDomain:"local.") }
+    func stop() { browser.stop(); browser.delegate = nil }
+    func netServiceBrowser(_ browser: NetServiceBrowser,didFind service: NetService,moreComing: Bool) {
+        if service.name.lowercased() == name.lowercased() { changed(true) }
+    }
+    func netServiceBrowser(_ browser: NetServiceBrowser,didRemove service: NetService,moreComing: Bool) {
+        if service.name.lowercased() == name.lowercased() { changed(false) }
     }
 }
