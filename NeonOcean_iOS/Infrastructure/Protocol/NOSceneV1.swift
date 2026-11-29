@@ -134,6 +134,7 @@ nonisolated struct NOSceneCatalog: Decodable, Equatable, Sendable {
     let scenes: [NOSceneEntry]
     let schedule: [NOSceneScheduleEntry]
     func validate() throws {
+        guard (worldId==nil && worldEpoch==nil) || world != nil else { throw NOSceneFailure.invalid }
         guard NOSceneSchema.id(active), scenes.count <= 2048,
               scenes.allSatisfy({NOSceneSchema.id($0.id) && NOSceneSchema.name($0.name)}),
               Set(scenes.map(\.id)).count == scenes.count else { throw NOSceneFailure.invalid }
@@ -155,6 +156,7 @@ nonisolated struct NOSceneDetail: Decodable, Sendable {
     let missingSpecies: [String]
     func validate(id: String) throws {
         try scene.validate()
+        guard (worldId==nil && worldEpoch==nil) || world != nil else { throw NOSceneFailure.invalid }
         guard scene.id == id, Set(missingSpecies).count == missingSpecies.count,
               missingSpecies.allSatisfy({NOSceneSchema.id($0) && (scene.population[$0] ?? 0) > 0}) else { throw NOSceneFailure.invalid }
     }
@@ -280,9 +282,10 @@ nonisolated struct NOWorldSettingReply: Decodable, Sendable {
     let worldEpoch:Int
     let status:String
     func decoded(expected:NOPopulationWorld?=nil) throws -> (Data,NOPopulationWorld) {
-        guard let world=NOPopulationWorld.decode(id:worldId,epoch:worldEpoch),expected.map({$0==world}) ?? true,
-              status.count<=64,status.count%2==0 else { throw NOSceneFailure.uncertain }
         let bytes=Array(status.utf8)
+        guard let world=NOPopulationWorld.decode(id:worldId,epoch:worldEpoch),expected.map({$0==world}) ?? true,
+              !bytes.isEmpty,bytes.count<=64,bytes.count%2==0,
+              bytes.allSatisfy({(48...57).contains($0) || (97...102).contains($0)}) else { throw NOSceneFailure.uncertain }
         var data=Data()
         for i in stride(from:0,to:bytes.count,by:2) {
             guard let value=UInt8(String(decoding:bytes[i..<i+2],as:UTF8.self),radix:16) else { throw NOSceneFailure.invalid }
