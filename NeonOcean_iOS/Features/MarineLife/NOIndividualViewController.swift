@@ -132,6 +132,10 @@ final class NOIndividualViewController: NODeviceAwareViewController {
             let bar = UIProgressView(progressViewStyle: .default); bar.progress = Float(score / 100)
             views.append(bar)
         }
+        if let offset = v.thermalAcclimation {
+            views.append(f.field("habitat.acclimation", f.number(offset) + " °C"))
+            views.append(NOComponents.label(NOL10n.text("habitat.acclimationHint"),secondary:true))
+        }
         body.addArrangedSubview(NOComponents.card(views))
         body.addArrangedSubview(f.genome(v.genome))
         body.addArrangedSubview(NOComponents.card([
