@@ -210,7 +210,7 @@ final class NOEcologySettingsViewController: NODeviceAwareViewController {
                 guard let self,self.modeToken==id,session.snapshot.connectionGeneration==generation else { return }
                 let status = result.status
                 self.modeBaseline = status
-                self.lifeMode.selectedSegmentIndex = status.requested.mode<=2 ? Int(status.requested.mode) : status.actual.map(Int.init) ?? UISegmentedControl.noSegment
+                self.lifeMode.selectedSegmentIndex = status.requested.mode<=2 ? Int(status.requested.mode) : status.actual.map { Int($0) } ?? UISegmentedControl.noSegment
                 let names = ["view","pet","natural"]
                 let actual = status.actual.map { NOL10n.text("eco.mode." + names[Int($0)]) } ?? "—"
                 let label = status.requested.mode==255 ? NOL10n.text("lifeMode.followScene") : NOL10n.text(status.confirmedApplied ? "ecology.settings.applied" : "ecology.settings.persisted")
@@ -220,7 +220,7 @@ final class NOEcologySettingsViewController: NODeviceAwareViewController {
                 case .uncertain: self.modeBaseline = nil; resultText = NOL10n.text("ecology.settings.uncertain")
                 default: resultText = label
                 }
-                self.modeState.text = NOL10n.text("lifeMode.actual") + ": " + actual + "\\n" + resultText
+                self.modeState.text = NOL10n.text("lifeMode.actual") + ": " + actual + "\n" + resultText
             } catch {
                 guard let self,self.modeToken==id,session.snapshot.connectionGeneration==generation else { return }
                 self.modeBaseline = nil
