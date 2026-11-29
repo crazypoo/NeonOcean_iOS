@@ -23,6 +23,71 @@ nonisolated struct NOLifeStamp: Equatable, Sendable {
         self.id = id; self.savedAt = savedAt; self.recovered = recovered
     }
 }
+/// Read-only renderer snapshot. Neither scale nor growth is a real animal measurement.
+nonisolated struct NOCreatureVisual: Codable, Equatable, Sendable {
+    struct Appearance: Codable, Equatable, Sendable {
+        let pattern: String
+        let accent: String
+        let finColor: String
+        func validate() throws {
+            guard ["none","stripes","spots"].contains(pattern),
+                  NOSceneSchema.color(accent),NOSceneSchema.color(finColor) else { throw NOLifeFailure.invalid }
+        }
+    }
+    static let shapes: Set<String> = ["anemone","angelfish","angler","brittle","clam","clownfish","coelacanth","coral","crab","crabeater","cucumber","dolphin","dugong","eel","fish","flatfish","hermit","humpback","jelly","krill","lobster","manta","narwhal","octopus","orca","otter","penguin","phyto","pilot","seahorse","seal","seaweed","shark","shrimp","snail","sperm","squid","starfish","tube_worm","turtle","urchin","walrus","whale","whale_shark","zoo"]
+    let revision: Int
+    let shape: String
+    let color: String
+    let scale: Double
+    let growth: Double
+    var appearance: Appearance? = nil
+    func validate() throws {
+        guard revision == 2,Self.shapes.contains(shape),NOSceneSchema.color(color),
+              scale.isFinite,(0.1...2.0).contains(scale),growth.isFinite,(0.15...1.5).contains(growth) else { throw NOLifeFailure.invalid }
+        try appearance?.validate()
+    }
+}
+nonisolated struct NOSharedPoseCatalog: Decodable, Sendable {
+    struct Stroke: Decodable, Sendable {
+        let layer: String
+        let width: Double
+        let points: [[Double]]
+    }
+    let version: Int
+    let frames: Int
+    let shapes: [String:[[Stroke]]]
+    func validate() throws {
+        guard version == 2,frames == 12,Set(shapes.keys) == NOCreatureVisual.shapes else { throw NOLifeFailure.invalid }
+        for frames in shapes.values {
+            guard frames.count == 12 else { throw NOLifeFailure.invalid }
+            for strokes in frames {
+                guard (1...256).contains(strokes.count) else { throw NOLifeFailure.invalid }
+                for s in strokes {
+                    guard ["body","stripe","fin","stripes","spots"].contains(s.layer),
+                          s.width.isFinite,(0.1...10).contains(s.width),(2...256).contains(s.points.count),
+                          s.points.allSatisfy({ $0.count == 2 && $0.allSatisfy { $0.isFinite && abs($0) < 104 } }) else { throw NOLifeFailure.invalid }
+                }
+            }
+        }
+    }
+}
+nonisolated struct NOSpeciesVisualCatalog: Decodable, Sendable {
+    struct Entry: Decodable, Sendable {
+        let shape: String
+        let color: String
+        let scale: Double
+        var visual: NOCreatureVisual { .init(revision:2,shape:shape,color:color,scale:scale,growth:1) }
+    }
+    let version: Int
+    let species: [String:Entry]
+    func validate() throws {
+        guard version == 2,(1...512).contains(species.count) else { throw NOLifeFailure.invalid }
+        for (id,entry) in species {
+            guard NOSceneSchema.id(id) else { throw NOLifeFailure.invalid }
+            try entry.visual.validate()
+        }
+    }
+}
 nonisolated struct NOCreatureSummary: Decodable, Sendable {
     let uuid: String
     let species: String
@@ -33,10 +98,12 @@ nonisolated struct NOCreatureSummary: Decodable, Sendable {
     let generation: Int
     let protected: Bool
     var displayName: String? = nil
+    var visual: NOCreatureVisual? = nil
     func validate() throws {
         guard NOLifeValidation.validID(uuid), [species,sex,stage].allSatisfy(NOLifeValidation.validText),
               displayName.map({NOSceneSchema.validName($0)}) ?? true,
               NOLifeValidation.time(age), NOLifeValidation.score(health), (0...4096).contains(generation) else { throw NOLifeFailure.invalid }
+        try visual?.validate()
     }
 }
 nonisolated struct NOCreaturePage: Decodable, Sendable {
@@ -125,15 +192,16 @@ nonisolated struct NOIndividual: Decodable, Sendable {
     let resting: Bool
     let action: String
     let pos: Vector
+    var visual: NOCreatureVisual? = nil
     enum CodingKeys: String, CodingKey {
         case uuid, spec, sex, stage, health, generation, protected, energy, stress, satiety
-        case parents, genome, personality, brooding, resting, action, pos
+        case parents, genome, personality, brooding, resting, action, pos, visual
         case ageSeconds = "age_seconds"
         case partnerUUID = "partner_uuid"
     }
     func validate(id: String) throws {
         try NOCreatureSummary(uuid: uuid, species: spec.id, sex: sex, age: ageSeconds, stage: stage,
-                              health: health, generation: generation, protected: protected,displayName:spec.displayName).validate()
+                              health: health, generation: generation, protected: protected,displayName:spec.displayName,visual:visual).validate()
         guard uuid == id, NOLifeValidation.validText(spec.shape), spec.food.count <= 20,
               spec.food.allSatisfy(NOLifeValidation.validText), NOLifeValidation.validText(action),
               [energy,stress,satiety].allSatisfy(NOLifeValidation.score),

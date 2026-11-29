@@ -73,3 +73,162 @@ enum NOLifePresentation {
         for child in stack.arrangedSubviews { stack.removeArrangedSubview(child); child.removeFromSuperview() }
     }
 }
+
+
+/// One shared renderer for creator preview, individual thumbnails and detail animation.
+/// All drawings use Godot-exported coordinates; never fetch executable geometry.
+@MainActor
+enum NONeonPreview {
+    static func tint(_ hex: String) -> UIColor {
+        let rgb = UInt32(hex.dropFirst(),radix:16) ?? 0
+        return UIColor(red:CGFloat((rgb >> 16)&255)/255,green:CGFloat((rgb >> 8)&255)/255,blue:CGFloat(rgb&255)/255,alpha:1)
+    }
+    private static let poses: NOSharedPoseCatalog? = {
+        guard let url = Bundle.main.url(forResource:"creature_poses_v2",withExtension:"json"),
+              let data = try? Data(contentsOf:url),data.count <= 2_000_000,
+              let value = try? JSONDecoder().decode(NOSharedPoseCatalog.self,from:data),
+              (try? value.validate()) != nil else { return nil }
+        return value
+    }()
+    private static let catalog: NOSpeciesVisualCatalog? = {
+        guard let url = Bundle.main.url(forResource:"species_visual_v2",withExtension:"json"),
+              let data = try? Data(contentsOf:url),data.count <= 128_000,
+              let value = try? JSONDecoder().decode(NOSpeciesVisualCatalog.self,from:data),
+              (try? value.validate()) != nil else { return nil }
+        return value
+    }()
+    private static let thumbnails: NSCache<NSString,UIImage> = {
+        let cache = NSCache<NSString,UIImage>()
+        cache.countLimit = 160
+        cache.totalCostLimit = 12*1024*1024
+        return cache
+    }()
+    static func resolve(species: String,visual: NOCreatureVisual?) -> NOCreatureVisual? {
+        if let visual,(try? visual.validate()) != nil { return visual }
+        return catalog?.species[species]?.visual
+    }
+    static func hasShape(_ shape: String) -> Bool { poses?.shapes[shape] != nil }
+    private static func stroke(_ points: [CGPoint],width: CGFloat,color: UIColor) {
+        guard let first = points.first,points.count > 1 else { return }
+        let p = UIBezierPath(); p.move(to:first)
+        for point in points.dropFirst() { p.addLine(to:point) }
+        p.lineCapStyle = .round; p.lineJoinStyle = .round
+        for (factor,alpha) in [(3.8,0.10),(2.0,0.24),(1.0,1.0)] {
+            color.withAlphaComponent(alpha).setStroke()
+            p.lineWidth = width*factor; p.stroke()
+        }
+    }
+    static func draw(_ shape: String, phase: Double, body: UIColor, accent: UIColor?, fin: UIColor?, pattern: Int) {
+        guard phase.isFinite,let frames = poses?.shapes[shape],frames.count==12 else { return }
+        let index = Int((phase.truncatingRemainder(dividingBy:2*Double.pi)/(2*Double.pi)*12).rounded())
+        let frame = frames[(index+12)%12]
+        for s in frame {
+            let color: UIColor
+            switch s.layer {
+            case "body": color = body
+            case "stripe": color = tint("#F4EDFF")
+            case "fin": guard let fin else { continue }; color = fin
+            case "stripes": guard pattern==1,let accent else { continue }; color = accent
+            case "spots": guard pattern==2,let accent else { continue }; color = accent
+            default: continue
+            }
+            stroke(s.points.map { CGPoint(x:$0[0],y:$0[1]) },width:CGFloat(s.width),color:color)
+        }
+        // Same generic marks as the Pi's vector fallback for advanced pack shapes.
+        let authored = ["fish","shark","whale","dolphin","jelly","turtle","clownfish"]
+        if !authored.contains(shape),let accent {
+            let extent: CGPoint = ["orca","humpback","sperm","pilot"].contains(shape) ? CGPoint(x:38,y:14) : CGPoint(x:24,y:12)
+            for i in [-1,0,1] {
+                if pattern == 1 {
+                    let x = CGFloat(i)*extent.x*0.55
+                    stroke([.init(x:x,y:-extent.y),.init(x:x+3,y:0),.init(x:x,y:extent.y)],width:2,color:accent)
+                } else if pattern == 2 {
+                    let center = CGPoint(x:CGFloat(i)*extent.x*0.65,y:4*CGFloat(i%2))
+                    let points = (0...22).map { j in
+                        let a = Double(j)*2*Double.pi/22
+                        return CGPoint(x:center.x+3*cos(a),y:center.y+3*sin(a))
+                    }
+                    stroke(points,width:1.8,color:accent)
+                }
+            }
+            if shape=="orca",let fin {
+                stroke([.init(x:-13,y:20),.init(x:-32,y:36),.init(x:-44,y:26),.init(x:-32,y:17)],width:2.6,color:fin)
+            }
+        }
+    }
+    private static func image(_ visual: NOCreatureVisual,size: CGSize,frame: Int,thumbnail: Bool) -> UIImage? {
+        guard hasShape(visual.shape) else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        format.opaque = false
+        return UIGraphicsImageRenderer(size:size,format:format).image { context in
+            tint("#031D35").setFill()
+            UIBezierPath(roundedRect:CGRect(origin:.zero,size:size),cornerRadius:thumbnail ? 10 : 16).fill()
+            let ctx = context.cgContext
+            ctx.translateBy(x:size.width/2,y:size.height/2)
+            // Fit each species into the card; growth is relative to its own adult geometry.
+            // Keep tiny juveniles legible in thumbnails. Not a cross-species size chart.
+            let growth = max(thumbnail ? 0.55 : 0.24,min(1.0,visual.growth/1.4))
+            let scale = min(size.width,size.height)/208*CGFloat(growth)
+            ctx.scaleBy(x:scale,y:scale)
+            let appearance = visual.appearance
+            let pattern = appearance.map { $0.pattern=="stripes" ? 1 : ($0.pattern=="spots" ? 2 : 0) } ?? 0
+            draw(visual.shape,phase:Double(frame)*2*Double.pi/12,body:tint(visual.color),
+                 accent:appearance.map{tint($0.accent)},fin:appearance.map{tint($0.finColor)},pattern:pattern)
+        }.withRenderingMode(.alwaysOriginal)
+    }
+    static func thumbnail(species: String,visual: NOCreatureVisual?) -> UIImage? {
+        guard var value = resolve(species:species,visual:visual) else { return nil }
+        // Quantize growth only for bounded thumbnail reuse.
+        let bucket = (value.growth*20).rounded()/20
+        value = .init(revision:value.revision,shape:value.shape,color:value.color,scale:value.scale,growth:bucket,appearance:value.appearance)
+        let a = value.appearance
+        let key = "\(value.shape)|\(value.color)|\(bucket)|\(a?.pattern ?? "")|\(a?.accent ?? "")|\(a?.finColor ?? "")" as NSString
+        if let cached = thumbnails.object(forKey:key) { return cached }
+        guard let rendered = image(value,size:CGSize(width:84,height:64),frame:0,thumbnail:true) else { return nil }
+        thumbnails.setObject(rendered,forKey:key,cost:84*64*4*4)
+        return rendered
+    }
+    static func detail(species: String,visual: NOCreatureVisual?) -> UIImageView? {
+        guard let value = resolve(species:species,visual:visual),
+              let first = image(value,size:CGSize(width:300,height:170),frame:0,thumbnail:false) else { return nil }
+        let view = NOAnimatedCreatureImageView(image:first)
+        view.contentMode = .scaleAspectFit
+        view.heightAnchor.constraint(equalToConstant:170).isActive = true
+        view.isAccessibilityElement = false
+        if !UIAccessibility.isReduceMotionEnabled {
+            view.animationImages = [first] + (1..<12).compactMap { image(value,size:CGSize(width:300,height:170),frame:$0,thumbnail:false) }
+            var rate = 7.0
+            if ["whale","orca","turtle","humpback","sperm"].contains(value.shape) { rate = 2.4 }
+            if ["shrimp","krill","pilot"].contains(value.shape) { rate = 12 }
+            if ["squid","jelly","anemone"].contains(value.shape) { rate = 2 }
+            if value.shape=="octopus" { rate = 3 }
+            if value.shape=="seaweed" { rate = 1.2 }
+            if ["crab","hermit"].contains(value.shape) { rate = 8 }
+            view.animationDuration = 2*Double.pi/rate
+        }
+        return view
+    }
+}
+@MainActor
+final class NOAnimatedCreatureImageView: UIImageView {
+    private var observing = false
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if !observing {
+            observing = true
+            let center = NotificationCenter.default
+            center.addObserver(self,selector:#selector(updateAnimation),name:UIApplication.didBecomeActiveNotification,object:nil)
+            center.addObserver(self,selector:#selector(stopPreview),name:UIApplication.willResignActiveNotification,object:nil)
+            center.addObserver(self,selector:#selector(updateAnimation),name:UIAccessibility.reduceMotionStatusDidChangeNotification,object:nil)
+        }
+        updateAnimation()
+    }
+    @objc func stopPreview() { stopAnimating() }
+    @objc func updateAnimation() {
+        if window != nil,UIApplication.shared.applicationState == .active,
+           !UIAccessibility.isReduceMotionEnabled,(animationImages?.count ?? 0)>1 {
+            if !isAnimating { startAnimating() }
+        } else { stopAnimating() }
+    }
+}

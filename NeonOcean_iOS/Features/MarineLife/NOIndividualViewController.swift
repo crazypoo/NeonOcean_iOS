@@ -14,6 +14,7 @@ final class NOIndividualViewController: NODeviceAwareViewController {
     private var attempted = false
     private var built = false
     private let body = UIStackView()
+    private weak var creaturePreview: NOAnimatedCreatureImageView?
     private lazy var refresh = NOComponents.button(NOL10n.text("life.refresh")) { [weak self] in self?.load() }
     private lazy var lineage = NOComponents.button(NOL10n.text("life.lineage"), symbol: "point.3.connected.trianglepath.dotted") { [weak self] in
         guard let self, self.deviceSession.snapshot.connectionGeneration == self.generation else { return }
@@ -34,6 +35,14 @@ final class NOIndividualViewController: NODeviceAwareViewController {
         body.axis = .vertical; body.spacing = 12; add(body)
         built = true
         renderDevice(deviceSession.snapshot)
+    }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        creaturePreview?.updateAnimation()
+    }
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        creaturePreview?.stopPreview()
     }
     override func renderDevice(_ snapshot: NODeviceSnapshot) {
         super.renderDevice(snapshot)
@@ -68,6 +77,7 @@ final class NOIndividualViewController: NODeviceAwareViewController {
         }
     }
     private func draw(valid: Bool) {
+        creaturePreview?.stopPreview()
         NOLifePresentation.clear(body)
         func message(_ key: String) { body.addArrangedSubview(NOComponents.label(NOL10n.text(key), secondary: true)) }
         guard valid else { message("life.connectionChanged"); return }
@@ -76,6 +86,10 @@ final class NOIndividualViewController: NODeviceAwareViewController {
         if let stamp { body.addArrangedSubview(NOComponents.label(NOLifePresentation.stamp(stamp), secondary: true)) }
         guard let v = value else { message(available == false ? "device.noSnapshot" : available == true ? "life.individualMissing" : "life.loadHint"); return }
         let f = NOLifePresentation.self
+        if let preview = NONeonPreview.detail(species:v.spec.id,visual:v.visual) {
+            creaturePreview = preview as? NOAnimatedCreatureImageView
+            body.addArrangedSubview(preview)
+        }
         body.addArrangedSubview(NOComponents.card([
             NOComponents.label(v.spec.displayName ?? f.species(v.spec.id), style: .title2),
             f.field("life.sex", f.term("sex", v.sex)), f.field("life.stage", f.term("stage", v.stage)),

@@ -53,12 +53,12 @@ enum NOComponents {
         return card
     }
 
-    static func row(title: String, detail: String, symbol: String, action: @escaping @MainActor () -> Void) -> UIView {
+    static func row(title: String, detail: String, symbol: String, image: UIImage? = nil, action: @escaping @MainActor () -> Void) -> UIView {
         let button = UIButton(type: .system)
         var config = UIButton.Configuration.plain()
         config.title = title
         config.subtitle = detail
-        config.image = UIImage(systemName: symbol)
+        config.image = image ?? UIImage(systemName: symbol)
         config.imagePadding = 12
         config.titleAlignment = .leading
         config.baseForegroundColor = NOTheme.color(.textPrimary)

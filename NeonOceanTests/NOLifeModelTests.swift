@@ -10,6 +10,26 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         let rows = ids.map { #"{"uuid":"\#($0)","species":"neon_fish","sex":"male","age":12.5,"stage":"juvenile","health":99,"generation":0,"protected":false}"# }.joined(separator: ",")
         return try JSONDecoder().decode(NOCreaturePage.self, from: Data(#"{"available":true,"snapshotId":\#(snapshot),"savedAt":1000.0,"recovered":false,"offset":\#(offset),"total":\#(total),"items":[\#(rows)]}"#.utf8))
     }
+    func testVisualProtocolAndBundledCoverage() throws {
+        let raw = #"{"revision":2,"shape":"penguin","color":"#12abEF","scale":0.8,"growth":0.45,"appearance":{"pattern":"spots","accent":"#123456","finColor":"#ffffff"}}"#
+        let v = try JSONDecoder().decode(NOCreatureVisual.self,from:Data(raw.utf8))
+        try v.validate()
+        XCTAssertEqual(v.shape,"penguin")
+        for (old,new) in [("penguin","missing"),("0.45","100"),("spots","script"),("2,","3,")] {
+            let invalid = try JSONDecoder().decode(NOCreatureVisual.self,from:Data(raw.replacingOccurrences(of:old,with:new).utf8))
+            XCTAssertThrowsError(try invalid.validate())
+        }
+        guard let root = ProcessInfo.processInfo.environment["NEON_VISUAL_RESOURCE_ROOT"] else { return }
+        let folder = URL(fileURLWithPath:root)
+        let poses = try JSONDecoder().decode(NOSharedPoseCatalog.self,from:Data(contentsOf:folder.appendingPathComponent("creature_poses_v2.json")))
+        try poses.validate()
+        XCTAssertEqual(poses.shapes.count,45)
+        let catalog = try JSONDecoder().decode(NOSpeciesVisualCatalog.self,from:Data(contentsOf:folder.appendingPathComponent("species_visual_v2.json")))
+        try catalog.validate()
+        XCTAssertEqual(catalog.species.count,120)
+        XCTAssertEqual(catalog.species["emperor_penguin"]?.shape,"penguin")
+        XCTAssertEqual(catalog.species["blue_whale"]?.shape,"whale")
+    }
     func testConsistentPages() throws {
         var list = NOCreatureList()
         try list.append(page(1, offset: 0,total: 2,ids:[first]), requestedOffset: 0, limit: 1)

@@ -693,53 +693,6 @@ private enum NOParentApproval {
     }
 }
 
-/// Port of the seven child-creator shapes from godot/render/creature_geometry.gd.
-/// The generated poses are local preview only; no executable geometry enters a pack.
-@MainActor
-private enum NONeonPreview {
-    static func tint(_ hex: String) -> UIColor {
-        let rgb = UInt32(hex.dropFirst(),radix:16) ?? 0
-        return UIColor(red:CGFloat((rgb >> 16)&255)/255,green:CGFloat((rgb >> 8)&255)/255,blue:CGFloat(rgb&255)/255,alpha:1)
-    }
-    private struct Stroke: Decodable {
-        let layer: String
-        let width: CGFloat
-        let points: [[Double]]
-    }
-    private struct Poses: Decodable {
-        let version: Int
-        let frames: Int
-        let shapes: [String:[[Stroke]]]
-    }
-    private static let poses: Poses? = {
-        guard let url = Bundle.main.url(forResource:"creature_poses_v1",withExtension:"json"),
-              let data = try? Data(contentsOf:url), let value = try? JSONDecoder().decode(Poses.self,from:data),
-              value.version == 1,value.frames == 12 else { return nil }
-        return value
-    }()
-    static func draw(_ shape: String, phase: Double, body: UIColor, accent: UIColor, fin: UIColor, pattern: Int) {
-        guard let frames = poses?.shapes[shape],frames.count==12 else { return }
-        let index = Int((phase/(2*Double.pi)*12).rounded()) % 12
-        for stroke in frames[(index+12)%12] {
-            let color: UIColor
-            switch stroke.layer {
-            case "body": color = body
-            case "stripe": color = tint("#F4EDFF")
-            case "fin": color = fin
-            case "stripes": guard pattern==1 else { continue }; color = accent
-            case "spots": guard pattern==2 else { continue }; color = accent
-            default: continue
-            }
-            guard let first = stroke.points.first,first.count==2 else { continue }
-            let p = UIBezierPath(); p.move(to:CGPoint(x:first[0],y:first[1]))
-            for point in stroke.points.dropFirst() where point.count==2 { p.addLine(to:CGPoint(x:point[0],y:point[1])) }
-            p.lineCapStyle = .round; p.lineJoinStyle = .round
-            color.withAlphaComponent(0.17).setStroke(); p.lineWidth = stroke.width*3; p.stroke()
-            color.setStroke(); p.lineWidth = stroke.width; p.stroke()
-        }
-    }
-}
-
 @MainActor
 private final class NOResourceCreatorViewController: UIViewController {
     private let launch: @MainActor () -> Void

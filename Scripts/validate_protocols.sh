@@ -22,5 +22,5 @@ let package = Package(name:"NeonOceanProtocolChecks",platforms:[.macOS(.v13)],ta
 ])
 EOF
 swift --version
-swift test --package-path "$work"
+NEON_VISUAL_RESOURCE_ROOT="$root/NeonOcean_iOS/Resources" swift test --package-path "$work"
 echo "Foundation-only gate passed. Apple SDK, PTools, UIKit and real BLE remain separate gates."
