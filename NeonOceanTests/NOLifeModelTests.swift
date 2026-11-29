@@ -11,7 +11,7 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         return try JSONDecoder().decode(NOCreaturePage.self, from: Data(#"{"available":true,"snapshotId":\#(snapshot),"savedAt":1000.0,"recovered":false,"offset":\#(offset),"total":\#(total),"items":[\#(rows)]}"#.utf8))
     }
     func testVisualProtocolAndBundledCoverage() throws {
-        let raw = #"{"revision":2,"shape":"penguin","color":"#12abEF","scale":0.8,"growth":0.45,"appearance":{"pattern":"spots","accent":"#123456","finColor":"#ffffff"}}"#
+        let raw = ##"{"revision":2,"shape":"penguin","color":"#12abEF","scale":0.8,"growth":0.45,"appearance":{"pattern":"spots","accent":"#123456","finColor":"#ffffff"}}"##
         let v = try JSONDecoder().decode(NOCreatureVisual.self,from:Data(raw.utf8))
         try v.validate()
         XCTAssertEqual(v.shape,"penguin")
