@@ -303,6 +303,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
     private var generation: UUID?
     private var token: UUID?
     private var uncertainCommand: NOPopulationCommand?
+    private var pendingDevice: UUID?
     private var built = false
     private var busy: Bool { token != nil }
     private lazy var refreshButton = NOComponents.button(NOL10n.text("life.refresh"),symbol:"arrow.clockwise") { [weak self] in
@@ -325,6 +326,9 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
     override func renderDevice(_ snapshot: NODeviceSnapshot) {
         super.renderDevice(snapshot)
         guard built else { return }
+        if pendingDevice != snapshot.details?.stableID && snapshot.details?.stableID != nil {
+            uncertainCommand = nil; pendingDevice = snapshot.details?.stableID
+        }
         if generation != snapshot.connectionGeneration {
             if busy { status.text = NOL10n.text("scene.uncertain") }
             generation = snapshot.connectionGeneration
@@ -338,6 +342,11 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
     }
     private func run(_ command: NOPopulationCommand) {
         guard canRun,let generation else { return }
+        if command.isMutation {
+            guard uncertainCommand == nil else { status.text = NOL10n.text("scene.uncertain"); return }
+            uncertainCommand=command.world == nil ? nil : command
+            pendingDevice=deviceSession.snapshot.details?.stableID
+        }
         let id = UUID(),session = deviceSession
         token = id; status.text = NOL10n.text("state.loading"); draw()
         Task { [weak self] in
@@ -348,7 +357,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                 guard let self,self.token == id,self.generation == generation else { return }
                 self.token = nil
                 if !result.ok {
-                    if command.isMutation && ["save_uncertain","engine_uncertain"].contains(result.error ?? "") { self.uncertainCommand = command }
+                    if command.isMutation && !["save_uncertain","engine_uncertain"].contains(result.error ?? "") { self.uncertainCommand = nil }
                     let key = "population.error." + (result.error ?? "invalid")
                     let localized = NOL10n.text(key)
                     self.status.text = localized == key ? NOL10n.text("scene.uncertain") : localized
@@ -410,6 +419,14 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
         if let pending = uncertainCommand,let world = pending.world,let request = pending.requestID {
             let lookup = NOComponents.button(NOL10n.text("population.checkReceipt")) { [weak self] in self?.run(.receipt(request,world:world)) }
             lookup.isEnabled = canRun; body.addArrangedSubview(lookup)
+            let clear = NOComponents.button(NOL10n.text("population.dismissReceipt")) { [weak self] in
+                guard let self else { return }
+                let alert=UIAlertController(title:NOL10n.text("population.dismissReceipt"),message:NOL10n.text("population.dismissReceiptHint"),preferredStyle:.alert)
+                alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+                alert.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.destructive) { [weak self] _ in self?.uncertainCommand=nil; self?.run(.catalog) })
+                self.present(alert,animated:true)
+            }
+            clear.isEnabled=canRun; body.addArrangedSubview(clear)
         }
         if let sid = selected,let detail,let revision = detail.revision {
             body.addArrangedSubview(NOComponents.label(speciesNames[sid] ?? NOLifePresentation.species(sid),style:.headline))
@@ -434,7 +451,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                 let mode = NOComponents.button(NOL10n.text("habitat.policy") + ": " + NOL10n.text("habitat.policy."+policy),symbol:"globe") { [weak self] in
                     self?.chooseHabitatPolicy(revision:revision,current:policy,world:catalog.world)
                 }
-                mode.isEnabled = canRun
+                mode.isEnabled = canRun && uncertainCommand == nil
                 body.addArrangedSubview(mode)
                 body.addArrangedSubview(NOComponents.label(NOL10n.text("habitat.policyHint"),secondary:true))
             }
@@ -448,7 +465,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                 let add = NOComponents.button(NOL10n.text("population.add"),symbol:"plus.circle") { [weak self] in
                     self?.askCount(item.id,capacity:capacity,revision:revision,world:catalog.world)
                 }
-                add.isEnabled = canRun && item.available && capacity > 0
+                add.isEnabled = canRun && uncertainCommand == nil && item.available && capacity > 0
                 var rows: [UIView] = [open]
                 if !item.available {
                     let reason = item.habitatReason ?? "unknown"
