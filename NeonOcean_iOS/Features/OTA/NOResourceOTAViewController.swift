@@ -90,7 +90,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         } else { transferLabel.text = NOL10n.text("ota.noArchive"); progress.progress = 0 }
         createButton.isEnabled = true // Local creation/export needs no device or authorization.
         importButton.isEnabled = active && record == nil
-        guidedButton.isEnabled = active && own && record?.terminal == false && record?.installAttempted == false && snapshot.details?.authorization?.role == .owner && record.map { NOChildLibrary.entry(filename:$0.name) != nil } == true
+        guidedButton.isEnabled = active && own && record?.terminal == false && record?.installAttempted == false && snapshot.details?.authorization?.role == .owner && record.map { NOChildLibrary.entry(filename:$0.name)?.archive == $0.archive } == true
         upload.isEnabled = active && own && record?.terminal == false && record?.installAttempted == false &&
             (receipt == nil || receipt?.phase == .receiving)
         query.isEnabled = active && own
@@ -134,7 +134,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
     private func requestGuidedInstall() {
         guard canRun,let record,matches(deviceSession.snapshot),!record.terminal,!record.installAttempted,
               deviceSession.snapshot.details?.authorization?.role == .owner,
-              let entry = NOChildLibrary.entry(filename:record.name) else { return }
+              let entry = NOChildLibrary.entry(filename:record.name),entry.archive == record.archive else { return }
         NOOTAPresentation.confirm(self,key:entry.scene ? "creator.confirmScene" : "creator.confirmCreature") { [weak self] in
             Task { @MainActor [weak self] in
                 let context = LAContext()
@@ -143,13 +143,14 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
                       (try? await context.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:NOL10n.text("creator.parent"))) == true else {
                     self?.message.text = NOL10n.text("creator.parentRequired"); return
                 }
-                guard let self,self.record?.id == record.id else { return }
+                guard let self,self.record?.id == record.id,self.record?.digest == record.digest else { return }
                 self.guidedInstall(record,entry:entry)
             }
         }
     }
     private func guidedInstall(_ record: NOResourceRecord,entry: NOChildLibrary.Entry) {
-        guard canRun,let generation,matches(deviceSession.snapshot),deviceSession.snapshot.details?.authorization?.role == .owner else { return }
+        guard canRun,let generation,matches(deviceSession.snapshot),self.record?.id == record.id,self.record?.digest == record.digest,
+              !record.installAttempted,!record.terminal,entry.archive == record.archive,deviceSession.snapshot.details?.authorization?.role == .owner else { return }
         let id = UUID(),session = deviceSession
         token = id; message.text = NOL10n.text("state.loading")
         task = Task { [weak self] in
@@ -477,15 +478,19 @@ enum NOChildLibrary {
         try dir.setResourceValues(values)
         return dir
     }
+    private static var cachedEntries: [Entry]?
     static func entries() -> [Entry] {
+        if let cachedEntries { return cachedEntries }
         guard let dir = try? folder(),let files = try? FileManager.default.contentsOfDirectory(at:dir,includingPropertiesForKeys:[.fileSizeKey]) else { return [] }
-        return files.filter { $0.pathExtension == "json" }.prefix(64).compactMap { url in
+        let loaded: [Entry] = files.filter { $0.pathExtension == "json" }.prefix(64).compactMap { url in
             guard let size = try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize,size<=400_000,
                   let data = try? Data(contentsOf:url),let entry = try? JSONDecoder().decode(Entry.self,from:data),
                   NOSceneSchema.id(entry.resourceID),entry.filename == entry.resourceID + "-1.0.0.neonpack",
                   entry.archive.count<=NOResourceV1.maxArchive,entry.archive.starts(with:[0x50,0x4b,0x03,0x04]) else { return nil }
             return entry
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        cachedEntries = loaded
+        return loaded
     }
     static func entry(filename: String) -> Entry? { entries().first { $0.filename == filename } }
     static func alias(_ id: String) -> String? { entries().first { $0.resourceID == id && !$0.scene }?.name }
@@ -495,10 +500,12 @@ enum NOChildLibrary {
         let url = try folder().appendingPathComponent(entry.resourceID + ".json")
         guard !FileManager.default.fileExists(atPath:url.path),entries().count<64 else { throw NOOTAError.storage }
         try JSONEncoder().encode(entry).write(to:url,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+        cachedEntries = nil
     }
     static func remove(_ entry: Entry) throws {
         guard NOSceneSchema.id(entry.resourceID) else { throw NOOTAError.invalid }
         try FileManager.default.removeItem(at:folder().appendingPathComponent(entry.resourceID + ".json"))
+        cachedEntries = nil
     }
 }
 
@@ -731,13 +738,14 @@ private final class NOResourceCreatorViewController: UIViewController {
         guard mode.selectedSegmentIndex == 0 else { return }
         let scene = kind.selectedSegmentIndex == 1
         let raw = (scene ? sceneName.text : creatureName.text) ?? ""
-        let name = String(raw.unicodeScalars.prefix(60))
+        let trimmed = String(raw.unicodeScalars.prefix(60)).trimmingCharacters(in:.whitespacesAndNewlines)
+        let name = trimmed.isEmpty ? NOL10n.text(scene ? "creator.myOcean" : "creator.friend") : trimmed
         let id = scene ? sceneID : creatureID
         if let old = NOChildLibrary.entry(filename:result.0) {
             guard old.archive == result.1,old.name == name else { throw NOOTAError.storage }
             return
         }
-        try NOChildLibrary.save(.init(resourceID:id,name:name.isEmpty ? NOL10n.text(scene ? "creator.myOcean" : "creator.friend") : name,filename:result.0,archive:result.1,scene:scene))
+        try NOChildLibrary.save(.init(resourceID:id,name:name,filename:result.0,archive:result.1,scene:scene))
     }
     private func nextIdentity() {
         creatureID = "fish_" + UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased()
@@ -749,7 +757,7 @@ private final class NOResourceCreatorViewController: UIViewController {
             let result = try buildPack(); try remember(result); nextIdentity()
             message.text = NOL10n.text("creator.saved")
             preview.transform = CGAffineTransform(scaleX:0.8,y:0.8)
-            UIView.animate(withDuration:0.65,delay:0,usingSpringWithDamping:0.55,initialSpringVelocity:0.5) { self.preview.transform = .identity }
+            UIView.animate(withDuration:0.65,delay:0,usingSpringWithDamping:0.55,initialSpringVelocity:0.5,options:[],animations:{ self.preview.transform = .identity },completion:nil)
         } catch { message.text = NOL10n.text(NOOTAPresentation.error(error)) }
     }
     @objc private func refreshPreview() {
