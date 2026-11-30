@@ -1452,3 +1452,5 @@
 "companion.reproduction.aplacental_live_birth" = "无胎盘胎生（卵胎生）";
 "companion.reproduction.aplacental_histotrophy" = "无胎盘胎生（子宫营养）";
 "companion.reproduction.egg_ice_seasonal" = "季节性冰上繁殖";
+
+"eco.event.creature.life.egg_handoff" = "雄鸟接手孵卵";

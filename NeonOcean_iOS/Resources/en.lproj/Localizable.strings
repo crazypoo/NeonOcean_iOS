@@ -1452,3 +1452,5 @@
 "companion.reproduction.aplacental_live_birth" = "Aplacental live birth";
 "companion.reproduction.aplacental_histotrophy" = "Aplacental live birth (maternal uterine nutrition)";
 "companion.reproduction.egg_ice_seasonal" = "Seasonal ice breeding";
+
+"eco.event.creature.life.egg_handoff" = "Egg transferred for incubation";
