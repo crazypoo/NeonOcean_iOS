@@ -18,5 +18,6 @@ final class NOAppCoordinator {
 
     func resumeHardware() { root?.resumeHardware() }
     func stopMotion() { root?.stopMotion() }
+    func pauseForBackground() { root?.pauseForBackground() }
     func stopHardware() { root?.stopHardware() }
 }
