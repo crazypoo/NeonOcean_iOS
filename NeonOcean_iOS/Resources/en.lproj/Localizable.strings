@@ -1512,3 +1512,9 @@
 "scene.description.custom" = "A personalized ocean scene created by you or installed from a resource pack.";
 
 "ota.authoredProfilesSupported" = "Supports 2.0 authored lifecycle, reproduction, territorial temperament and dive intervals (game model)";
+
+"creator.growth.title" = "Growth rhythm";
+"creator.growth.default" = "Default";
+"creator.growth.short" = "1 year";
+"creator.growth.long" = "10 years";
+"creator.growth.hint" = "Fictional lifespan presets, not real species data. A custom lifespan requires resource engine 2.0.";
