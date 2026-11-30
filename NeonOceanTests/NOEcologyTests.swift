@@ -109,6 +109,17 @@ nonisolated final class NOEcologyTests: XCTestCase {
         XCTAssertThrowsError(try birth.validate())
     }
 
+    func testBroodWaitRecoveryAndLossEvents() throws {
+        for type in ["brood_wait", "brood_recovered", "brood_loss"] {
+            let count = type == "brood_recovered" ? "" : ",\"count\":2"
+            let json = #"{"type":"creature.life.\#(type)","id":0,"uuid":"\#(a)","position":{"$vec2":[350,642]},"text":"Brood","life_time":40,"cause":"nursery_unavailable"\#(count)}"#
+            let event = try JSONDecoder().decode(NOLifeEvent.self, from: Data(json.utf8))
+            try event.validate()
+            XCTAssertEqual(event.category, "life")
+            XCTAssertEqual(event.count, type == "brood_recovered" ? nil : 2)
+        }
+    }
+
     func testFoodWebPageAndCommand() throws {
         let cmd=NODeviceCommand.foodWeb(biome:"southern_ice",offset:0,limit:20)
         let json=try XCTUnwrap(JSONSerialization.jsonObject(with:cmd.encoded()) as? [String:Any])
