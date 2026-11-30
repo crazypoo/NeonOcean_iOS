@@ -1607,3 +1607,12 @@
 "creator.profile.option.reef" = "Reef";
 "creator.profile.option.grass" = "Grass";
 "creator.profile.option.algae" = "Algae";
+
+"creator.profile.section.respiration" = "Dynamic diving and recovery";
+"creator.profile.field.recoverySeconds" = "Surface recovery (1–30 s)";
+"creator.profile.field.activityMultiplier" = "Exertion oxygen factor (1–3)";
+"creator.profile.field.juvenileCapacity" = "Juvenile dive capacity factor (0.5–1)";
+"creator.profile.field.elderCapacity" = "Elder dive capacity factor (0.5–1)";
+"creator.profile.field.oxygenDemandFactor" = "Water oxygen demand factor (0.5–2)";
+"creator.profile.field.minimumOxygen" = "Minimum suitable oxygen index (20–80)";
+"ota.dynamicRespirationSupported" = "Supports dynamic diving, surface recovery and aquatic oxygen demand (game model)";
