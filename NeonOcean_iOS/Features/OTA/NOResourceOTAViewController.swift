@@ -1282,7 +1282,7 @@ private final class NOResourceProfileFormController: UIViewController {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
     private func definitions() -> [Section] {
         if source["shape"] == nil {
-            return [Section("ecology",[Field("lightFactor",.decimal,1.0),Field("currentFactor",.decimal,1.0),Field("reefGrowthFactor",.decimal,1.0),Field("sedimentTrapFactor",.decimal,1.0),Field("vegetationGrowthFactor",.decimal,1.0),Field("erosionFactor",.decimal,1.0)])]
+            return [Section("ecology",[Field("lightFactor",.decimal,1.0),Field("currentFactor",.decimal,1.0),Field("reefGrowthFactor",.decimal,1.0),Field("sedimentTrapFactor",.decimal,1.0),Field("vegetationGrowthFactor",.decimal,1.0),Field("erosionFactor",.decimal,1.0),Field("primaryProductionFactor",.decimal,1.0),Field("recyclingFactor",.decimal,1.0),Field("foodWebFactor",.decimal,1.0)])]
         }
         let shape = source["shape"] as? String ?? "fish"
         let producer = ["phyto","seaweed"].contains(shape)
