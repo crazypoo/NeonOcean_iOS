@@ -573,6 +573,7 @@ nonisolated struct NOSixPoolGate: Decodable, Equatable, Sendable {
     let unclassifiedShrinkage:Double
     var unclassifiedDeath:Double? = nil
     var explicitDeathExport:Double? = nil
+    var bodyTolerance:Double? = nil
     var poolChecks:[String:PoolCheck]? = nil
     struct PoolCheck:Decodable,Equatable,Sendable {
         let residual:Double
@@ -604,6 +605,12 @@ nonisolated struct NOSixPoolGate: Decodable, Equatable, Sendable {
         if let body {
             try NOEcologicalBalance.validateBodyShadow(body)
             try match(bodyResidual,body["residual",default:.nan])
+            if let bodyTolerance {
+                let incoming=["founders","births","growth","immigration"].reduce(0.0){$0+body[$1,default:0]}
+                let outgoing=["shrinkage","deaths","removals","emigration"].reduce(0.0){$0+body[$1,default:0]}
+                let expected=max(0.002,max(incoming,outgoing)*1e-8)
+                guard abs(bodyTolerance-expected)<=max(1e-9,expected*1e-8) else { throw NOLifeFailure.invalid }
+            }
             if let material {
                 try match(opening,body["opening",default:.nan]+material["totalOpening",default:.nan])
                 try match(current,body["current",default:.nan]+material["totalCurrent",default:.nan])
@@ -625,8 +632,13 @@ nonisolated struct NOSixPoolGate: Decodable, Equatable, Sendable {
                   abs((checks["five"]?.residual ?? .infinity)-fiveResidual)<=max(1e-8,tolerance*1e-4),
                   abs((["digest","gut","mineral"].compactMap({checks[$0].map{abs($0.residual)}}).max() ?? 0) - poolMaxResidual)<=max(1e-8,poolTolerance*1e-4) else { throw NOLifeFailure.invalid }
         }
+        if let bodyTolerance {
+            guard bodyTolerance.isFinite,bodyTolerance>=0.002 else { throw NOLifeFailure.invalid }
+        }
+        let structuralErrors=[bodyResidual,transferMismatch,unclassifiedGrowth,unclassifiedShrinkage,unclassifiedDeath ?? 0]
+        let bodyPass=bodyTolerance.map { limit in structuralErrors.allSatisfy { abs($0)<=limit } } ?? true
         let poolsPass=poolChecks?.values.allSatisfy({abs($0.residual)<=$0.tolerance}) ?? true
-        let expected=poolsPass && poolMaxResidual<=poolTolerance && input >= -tolerance && output >= -tolerance && errors.allSatisfy({abs($0)<=tolerance})
+        let expected=bodyPass && poolsPass && poolMaxResidual<=poolTolerance && input >= -tolerance && output >= -tolerance && errors.allSatisfy({abs($0)<=tolerance})
         guard expected==passed else { throw NOLifeFailure.invalid }
     }
 }
