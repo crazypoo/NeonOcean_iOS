@@ -1518,3 +1518,9 @@
 "creator.growth.short" = "一年";
 "creator.growth.long" = "十年";
 "creator.growth.hint" = "自定义游戏寿命，非真实物种数据。选择一年或十年需要资源引擎 2.0。";
+
+"ota.extendedProfilesSupported" = "支持自定义遗传、共生与合作捕猎、区域内季节迁徙、海床及代谢配置（游戏模型）";
+"creator.temperament.title" = "性格";
+"creator.temperament.calm" = "温和";
+"creator.temperament.bold" = "勇敢";
+"creator.v2Template" = "插入 2.0 扩展配置示例";
