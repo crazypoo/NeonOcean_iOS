@@ -406,6 +406,12 @@ nonisolated struct NOResourceCatalog: Decodable, Sendable {
               let capabilities,capabilities.packSchemas.contains(2) else { return false }
         return Set(["authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval"]).isSubset(of:Set(capabilities.features))
     }
+    var supportsAuthoredNurseries: Bool {
+        supportsAuthoredProfiles && capabilities?.features.contains("authoredNurseries") == true
+    }
+    var supportsSceneEcology: Bool {
+        supportsAuthoredProfiles && capabilities?.features.contains("authoredSceneEcology") == true
+    }
     var supportsDynamicRespiration: Bool {
         supportsAuthoredProfiles && capabilities?.features.contains("authoredRespiration") == true
     }
@@ -426,6 +432,8 @@ nonisolated struct NOResourceCatalog: Decodable, Sendable {
             if capabilities.features.contains(where: { ["authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval"].contains($0) }) && !supportsAuthoredProfiles { throw NOOTAError.invalid }
             if !NOResourceProfilesV2.extensionFeatures.isDisjoint(with:Set(capabilities.features)) && !supportsAuthoredProfiles { throw NOOTAError.invalid }
             if capabilities.features.contains("authoredRespiration") && !supportsDynamicRespiration { throw NOOTAError.invalid }
+            if capabilities.features.contains("authoredNurseries") && !supportsAuthoredNurseries { throw NOOTAError.invalid }
+            if capabilities.features.contains("authoredSceneEcology") && !supportsSceneEcology { throw NOOTAError.invalid }
             if capabilities.features.contains("authoredGroupOrganization") && (!supportsGroupOrganization || !capabilities.features.contains("authoredSocial")) { throw NOOTAError.invalid }
         }
         let groups = [species,scenes ?? []]
@@ -543,6 +551,8 @@ nonisolated struct NOResourcePackageRequirements: Sendable {
                      "migration":"authoredLocalMigration","substrate":"authoredSubstrate","metabolism":"authoredMetabolism"]
         var features=Set(mapping.compactMap { key,value in spec[key] != nil ? value : nil })
         if (spec["social"] as? [String:Any])?["organization"] != nil { features.insert("authoredGroupOrganization") }
+        if let nursery=(spec["reproduction"] as? [String:Any])?["habitat"] as? String,nursery != "water" { features.insert("authoredNurseries") }
+        if type=="scene" && spec["ecology"] != nil { features.insert("authoredSceneEcology") }
         if let physiology=spec["physiology"] as? [String:Any],Set(physiology.keys) != ["diveSeconds"] { features.insert("authoredRespiration") }
         return Self(schema:schema,minimum:minimum,features:features)
     }
