@@ -53,6 +53,8 @@ nonisolated struct NODeviceStatus: Decodable, Equatable, Sendable {
     var balance: NOEcologicalBalance? = nil
     var regionalEnvironment: NORegionalEnvironment? = nil
     var rendererRecovery: NORendererRecovery? = nil
+    var reservedPopulation:Int? = nil
+    var availableSlots:Int? = nil
 
     func validate() throws {
         guard available else { return }
@@ -65,6 +67,8 @@ nonisolated struct NODeviceStatus: Decodable, Equatable, Sendable {
               let timeScale, timeScale.isFinite, timeScale >= 0,
               let oxygen, (0...100).contains(oxygen), let quality, (0...100).contains(quality),
               let nutrients, (0...100).contains(nutrients) else { throw NOTransactionV1.Failure.invalidModel }
+        guard (reservedPopulation==nil)==(availableSlots==nil),reservedPopulation.map({(0...100).contains($0) && $0+population<=100}) ?? true,
+              availableSlots.map({(0...100).contains($0) && $0+population+(reservedPopulation ?? 0)<=100}) ?? true else { throw NOTransactionV1.Failure.invalidModel }
         try rendererRecovery?.validate(snapshot:snapshotId)
         try balance?.validate()
         try regionalEnvironment?.validate()

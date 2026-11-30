@@ -1478,3 +1478,6 @@
 "population.showAll" = "Show all loaded species";
 "population.noLoadedMatch" = "No matching loaded species. Load more to continue searching.";
 "life.staleSnapshot" = "Saved snapshot may be stale.";
+
+"population.reserved" = "Reserved offspring slots";
+"population.parentRemovalHint" = "Confirm with the device owner before permanently removing this animal.";

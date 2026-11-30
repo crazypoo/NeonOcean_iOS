@@ -1478,3 +1478,6 @@
 "population.showAll" = "显示全部已加载物种";
 "population.noLoadedMatch" = "已加载物种中没有匹配项，可继续加载。";
 "life.staleSnapshot" = "当前显示的存档可能已过期。";
+
+"population.reserved" = "已预约后代容量";
+"population.parentRemovalHint" = "永久移除这只生物前需要设备所有者确认。";

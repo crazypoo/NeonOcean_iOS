@@ -1,4 +1,5 @@
 import UIKit
+import LocalAuthentication
 import PToolsTheme
 
 /// Independent status query; does not implicitly request diagnostics or poll the radio.
@@ -15,6 +16,7 @@ final class NOEcologyViewController: NODeviceAwareViewController {
     private var attempted = false
     private var built = false
     private var visible = false
+    private var observedWorld:NOPopulationWorld?
     private var freshnessTask: Task<Void,Never>?
     private lazy var refresh = NOComponents.button(NOL10n.text("life.refresh"), symbol: "arrow.clockwise") { [weak self] in self?.load() }
     private var links: [UIView] = []
@@ -58,6 +60,7 @@ final class NOEcologyViewController: NODeviceAwareViewController {
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
                 guard let self else { return }
                 self.updateStamp()
+                if self.value?.freshness() != .recent { self.load() }
             }
         }
     }
@@ -69,7 +72,8 @@ final class NOEcologyViewController: NODeviceAwareViewController {
     override func renderDevice(_ snapshot: NODeviceSnapshot) {
         super.renderDevice(snapshot)
         guard built else { return }
-        if generation != snapshot.connectionGeneration {
+        if generation != snapshot.connectionGeneration || observedWorld != snapshot.dashboard.status?.world {
+            observedWorld=snapshot.dashboard.status?.world
             generation = snapshot.connectionGeneration
             requestID = nil; loading = false; attempted = false; value = nil; errorKey = nil
         }
@@ -88,7 +92,10 @@ final class NOEcologyViewController: NODeviceAwareViewController {
                 let raw = try await session.queryLife(.status, generation: generation)
                 let data = try NODeviceDecoder.decode(NODeviceStatus.self, from: raw)
                 try data.validate()
-                if data.available { _ = try NOLifeStamp(id:data.snapshotId,savedAt:data.savedAt,recovered:data.recovered) }
+                if data.available {
+                    _ = try NOLifeStamp(id:data.snapshotId,savedAt:data.savedAt,recovered:data.recovered,worldId:data.worldId,worldEpoch:data.worldEpoch)
+                    if let world=session.snapshot.dashboard.status?.world,data.world != world { throw NOLifeFailure.snapshotChanged }
+                }
                 guard let self, self.current(token,generation) else { return }
                 self.value = data
             } catch {
@@ -108,7 +115,7 @@ final class NOEcologyViewController: NODeviceAwareViewController {
     }
     private func updateStamp() {
         if let v = value, v.available,
-           let stamp = try? NOLifeStamp(id:v.snapshotId,savedAt:v.savedAt,recovered:v.recovered) {
+           let stamp = try? NOLifeStamp(id:v.snapshotId,savedAt:v.savedAt,recovered:v.recovered,worldId:v.worldId,worldEpoch:v.worldEpoch) {
             summary.text = NOLifePresentation.stamp(stamp)
         } else {
             summary.text = NOL10n.text(value?.available == false ? "device.noSnapshot" : generation == nil ? "dashboard.unavailable" : "life.loadHint")
@@ -146,6 +153,13 @@ final class NOEcologyViewController: NODeviceAwareViewController {
             f.field("device.timeScale",v.timeScale.map(f.number) ?? "—"),
             f.field("device.scene",v.scene.map { NOScenePresentation.name($0) } ?? "—")
         ]
+        if let region=v.regionalEnvironment {
+            modeViews.append(f.field("foodweb.region",NOL10n.text("worlds.biome."+region.biomeId)))
+            modeViews.append(f.field("habitat.temperature",f.number(region.temperature)+" °C"))
+        }
+        if let slots=v.availableSlots { modeViews.append(count("population.capacity",slots)) }
+        if let reserved=v.reservedPopulation { modeViews.append(count("population.reserved",reserved)) }
+        if let oxygen=v.oxygen { modeViews.append(f.field("device.oxygen",f.number(oxygen)+"/100")) }
         if hint != descKey { modeViews.append(NOComponents.label(hint,secondary:true)) }
         body.addArrangedSubview(NOComponents.card(modeViews))
         body.addArrangedSubview(NOComponents.card([
@@ -688,11 +702,18 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
         present(alert,animated:true)
     }
     private func confirmRemoval(_ species: String,individual: NOPopulationIndividual,revision: Int,world: NOPopulationWorld?) {
-        guard canRun else { return }
-        let dialog = UIAlertController(title:NOL10n.text("population.remove"),message:individual.uuid.uuidString,preferredStyle:.alert)
+        guard canRun,let generation else { return }
+        let dialog = UIAlertController(title:NOL10n.text("population.remove"),message:NOL10n.text("population.parentRemovalHint"),preferredStyle:.alert)
         dialog.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
         dialog.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.destructive) { [weak self] _ in
-            self?.run(.remove(species:species,uuid:individual.uuid,revision:revision,request:UUID(),world:world))
+            Task { @MainActor [weak self] in
+                let auth=LAContext();var error:NSError?
+                guard auth.canEvaluatePolicy(.deviceOwnerAuthentication,error:&error),
+                      (try? await auth.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:NOL10n.text("population.parentRemovalHint")))==true,
+                      let self,self.canRun,self.generation==generation,self.detail?.world==world,self.detail?.revision==revision,
+                      self.detail?.individuals?.contains(where:{$0.uuid==individual.uuid && $0.protected != true})==true else { return }
+                self.run(.remove(species:species,uuid:individual.uuid,revision:revision,request:UUID(),world:world))
+            }
         })
         present(dialog,animated:true)
     }

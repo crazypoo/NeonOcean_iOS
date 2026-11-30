@@ -127,6 +127,12 @@ final class NODashboardViewController: NODeviceAwareViewController {
         } else { message(data.infoErrorKey ?? (data.loading ? "state.loading" : "dashboard.unavailable"), into: deviceStack) }
 
         if let value = data.status, value.available {
+            if let habitat=value.regionalEnvironment {
+                row("foodweb.region",NOL10n.text("worlds.biome."+habitat.biomeId),in:ecologyStack)
+                row("habitat.temperature",decimal(habitat.temperature)+" °C",in:ecologyStack)
+            }
+            if let slots=value.availableSlots { row("population.capacity",String(slots),in:ecologyStack) }
+            if let reserved=value.reservedPopulation { row("population.reserved",String(reserved),in:ecologyStack) }
             row("device.population", number(value.population), in: ecologyStack)
             row("device.births", number(value.births), in: ecologyStack)
             row("device.deaths", number(value.deaths), in: ecologyStack)

@@ -27,8 +27,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: crazypoo/NeonOcean_Raspberry
-          ref: main
+          ref: 5d14ba79613f20e08ece00c882d97ca724b9317c
           path: raspberry
+      - name: Record pinned input commits
+        run: |
+          git -C ios rev-parse HEAD
+          git -C raspberry rev-parse HEAD
+          sha256sum raspberry/godot/data/food_web_v1.json raspberry/godot/data/species_education_v1.json raspberry/godot/data/life_model_audit_v1.json
       - name: Compare canonical offline data
         run: |
           set -euo pipefail

@@ -1478,3 +1478,6 @@
 "population.showAll" = "顯示全部已載入物種";
 "population.noLoadedMatch" = "已載入物種中沒有符合項目，可繼續載入。";
 "life.staleSnapshot" = "目前顯示的存檔可能已過期。";
+
+"population.reserved" = "已預約後代容量";
+"population.parentRemovalHint" = "永久移除這隻生物前需要裝置所有者確認。";

@@ -658,8 +658,16 @@ final class NODeviceSession {
         defer {
             if lifeID == token { lifeID = nil; snapshot.lifeBusy = false; publish() }
         }
+        let worldBefore=snapshot.dashboard.status?.world
+        let roleBefore=snapshot.details?.authorization?.role
         let raw = try await lane.query(command)
-        guard snapshot.active, snapshot.phase == .ready, linkID == generation, lifeID == token else { throw NOLifeFailure.disconnected }
+        guard snapshot.active, snapshot.phase == .ready, linkID == generation, lifeID == token,
+              snapshot.details?.authorization?.role==roleBefore else { throw NOLifeFailure.disconnected }
+        switch command {
+        case .status,.worldList,.bootstrapStatus,.oceanCatalog,.oceanBiomes,.foodWeb,.foodWebExtended: break
+        default:
+            if let worldBefore,snapshot.dashboard.status?.world != worldBefore { throw NOLifeFailure.snapshotChanged }
+        }
         return raw
     }
 
@@ -750,8 +758,11 @@ final class NODeviceSession {
         if case .population(let operation)=command {
             intent=try reservePopulationIntent(operation)
         }
+        let worldBefore=snapshot.dashboard.status?.world
+        let roleBefore=snapshot.details?.authorization?.role
         let result = try await lane.scene(command,world:world)
-        guard snapshot.active, snapshot.phase == .ready, linkID == generation, lifeID == token else {
+        guard snapshot.active, snapshot.phase == .ready, linkID == generation, lifeID == token,snapshot.sceneAuthorized,
+              snapshot.details?.authorization?.role==roleBefore else {
             if command.isMutation { throw NOSceneFailure.uncertain }
             throw NOLifeFailure.disconnected
         }
@@ -760,6 +771,11 @@ final class NODeviceSession {
             // malformed or transport failures leave it available after relaunch.
             let reply=try NODeviceDecoder.decode(NOPopulationReply.self,from:result.bytes)
             try reply.validate(for:operation)
+            if case .receipt=operation { /* receipt intentionally crosses world context */ }
+            else if let worldBefore, (snapshot.dashboard.status?.world != worldBefore || (reply.ok && reply.world != worldBefore)) {
+                if operation.isMutation { throw NOSceneFailure.uncertain }
+                throw NOLifeFailure.snapshotChanged
+            }
             if let intent {
                 let definitive:Set<String>=["world_context_required","world_context_changed","initialize_world_first","persistence_disabled","candidate_invalid","invalid","conflict","capacity_full","capacity_or_species","not_found","reproduction_busy","protected_individual","favorite_capacity","species_unavailable","region_mismatch","surface_required","light_required","custom_habitat","temperature_low","temperature_high","salinity_low","salinity_high","depth_mismatch","regional_world_required","catalog_unavailable"]
                 if reply.ok || definitive.contains(reply.error ?? "") { clearPopulationIntent(intent) }

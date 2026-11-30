@@ -67,6 +67,10 @@ final class NOIndividualViewController: NODeviceAwareViewController {
         super.renderDevice(snapshot)
         guard built else { return }
         let valid = generation == snapshot.connectionGeneration
+        if let expectedWorld, snapshot.dashboard.status?.world != expectedWorld {
+            value=nil;stamp=nil;available=nil;attempted=false
+            creaturePreview?.stopPreview();creaturePreview=nil;previewVisual=nil;previewSpecies=nil
+        }
         if !valid {
             value = nil; stamp = nil; available = nil
             creaturePreview?.stopPreview()
@@ -90,7 +94,7 @@ final class NOIndividualViewController: NODeviceAwareViewController {
                 let stamp = try envelope.stamp()
                 if envelope.available { try envelope.record?.validate(id: uuid) }
                 guard let self, session.snapshot.connectionGeneration == generation else { return }
-                if let world,stamp?.world != world || session.snapshot.dashboard.status?.world != world { throw NOLifeFailure.invalid }
+                if let world,session.snapshot.dashboard.status?.world != world || (envelope.available && stamp?.world != world) { throw NOLifeFailure.snapshotChanged }
                 self.value = envelope.available ? envelope.record : nil
                 self.stamp = stamp; self.available = envelope.available
             } catch {
