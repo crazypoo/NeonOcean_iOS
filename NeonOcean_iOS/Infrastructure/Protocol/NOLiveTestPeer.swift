@@ -8,6 +8,22 @@ import Network
 @MainActor
 final class NOLiveTestPeer {
     enum Failure: Error { case unavailable, busy, negotiation, invalidReply, candidateLimit }
+    enum Source: String {
+        case test, aquarium
+    }
+    enum Encoder: String {
+        case auto, software, v4l2
+    }
+    enum CaptureProfile: String {
+        case low, standard
+    }
+    private var mediaText = ""
+    private var currentCaptureFps: Int?
+    private var currentBitrate: Int?
+    private var currentWidth: Int?
+    private var currentEncoder: String?
+    private var reducePending = false
+    func reduceCaptureLoad() { if running { reducePending = true } }
     private static let factory: RTCPeerConnectionFactory = {
         RTCInitializeSSL()
         return RTCPeerConnectionFactory(encoderFactory: RTCDefaultVideoEncoderFactory(),
@@ -25,7 +41,7 @@ final class NOLiveTestPeer {
     private var serverText = "Pi: —"
     private var remoteCandidates = 0
     var diagnosticText: String {
-        "\(stage) · \(detail)\n\(bridge.summary) · Remote ICE: \(remoteCandidates)\n\(serverText)\n\(statisticsText)\nDecoded frames: \(decodedFrames)"
+        "\(stage) · \(detail)\n\(bridge.summary) · Remote ICE: \(remoteCandidates)\n\(serverText)\n\(mediaText)\n\(statisticsText)\nDecoded frames: \(decodedFrames)"
     }
     func errorText(_ error: Error) -> String {
         if let http = error as? NOLiveHTTPError { return http.description }
@@ -56,16 +72,29 @@ final class NOLiveTestPeer {
         let dtls: String?
         let localCandidates: Int?
         let remoteCandidates: Int?
+        let source: String?
+        let encoder: String?
+        let width: Int?
+        let height: Int?
+        let fps: Int?
+        let bitrateKbps: Int?
+        let captureFrames: Int?
+        let captureDropped: Int?
+        let captureFps: Int?
+        let encoderOutputFrames: Int?
     }
 
     /// Blocks until cancellation/error. Do not call from a detached or background task.
-    func run(device: NODeviceSession, generation: UUID) async throws {
+    func run(device: NODeviceSession, generation: UUID, source: Source = .test,
+             encoder: Encoder = .auto, profile: CaptureProfile = .low) async throws {
         guard !running else { throw Failure.busy }
         running = true
         bridge = NOLivePeerCallbacks()
         counter.reset()
         statisticsText = "RTP packets: — · DTLS: —"
         serverText = "Pi: —"; remoteCandidates = 0
+        mediaText = ""; currentCaptureFps = nil; currentBitrate = nil
+        currentWidth = nil; currentEncoder = nil; reducePending = false
         mark("capabilities")
         defer {
             if let track { track.remove(view); track.remove(counter) }
@@ -74,8 +103,13 @@ final class NOLiveTestPeer {
             running = false
         }
         let cap = try await device.liveCapabilities(generation: generation)
-        guard cap.supported, cap.testSource == true else { mark("capabilities", "backend unavailable"); throw Failure.unavailable }
-        mark("peer setup", "H.264 test backend supported")
+        guard cap.supported, source == .test ? cap.testSource == true : cap.aquariumSource == true else {
+            mark("capabilities", "requested source unavailable"); throw Failure.unavailable
+        }
+        if source == .aquarium, encoder == .v4l2, cap.v4l2Available != true {
+            mark("capabilities", "V4L2 factory unavailable"); throw Failure.unavailable
+        }
+        mark("peer setup", source.rawValue)
         let config = RTCConfiguration()
         config.sdpSemantics = .unifiedPlan
         config.iceServers = []
@@ -109,6 +143,13 @@ final class NOLiveTestPeer {
                   ["negotiating", "answer", "closed"].contains(reply.state) else { throw Failure.invalidReply }
             if let d = reply.diagnostics {
                 serverText = "Pi ICE: \(d.iceConnection ?? "—") · Gathering: \(d.iceGathering ?? "—") · DTLS: \(d.dtls ?? "—")"
+                currentCaptureFps = d.captureFps
+                currentBitrate = d.bitrateKbps
+                currentWidth = d.width
+                currentEncoder = d.encoder
+                if let source = d.source, let encoder = d.encoder {
+                    mediaText = "\(source) / \(encoder) · \(d.width ?? 0)×\(d.height ?? 0) · \(d.captureFps ?? d.fps ?? 0) fps · \(d.bitrateKbps ?? 0) kbps\nCapture: \(d.captureFrames ?? 0) · Dropped: \(d.captureDropped ?? 0) · Encoder buffers: \(d.encoderOutputFrames ?? 0)"
+                }
             }
             return reply
         }
@@ -135,7 +176,13 @@ final class NOLiveTestPeer {
                     if let error { c.resume(throwing: error) } else { c.resume() }
                 }
             }
-            var reply = try await request("offer", extra: ["sdp": sdp])
+            var extra: [String: Any] = ["sdp": sdp]
+            if source == .aquarium {
+                extra["source"] = source.rawValue
+                extra["encoder"] = encoder.rawValue
+                extra["profile"] = profile.rawValue
+            }
+            var reply = try await request("offer", extra: extra)
             mark("offer accepted", "waiting for answer")
             var applied = false
             var seen = Set<String>()
@@ -210,6 +257,14 @@ final class NOLiveTestPeer {
                 else if now - start > .seconds(20) {
                     mark("first frame timeout", bridge.summary)
                     throw Failure.negotiation
+                }
+                if reducePending, source == .aquarium, let width = currentWidth,
+                   let bitrate = currentBitrate, let activeEncoder = currentEncoder, currentCaptureFps != nil {
+                    reducePending = false
+                    reply = try await request("quality", extra: [
+                        "fps": width == 320 ? 3 : 5,
+                        "bitrateKbps": activeEncoder == "software" ? min(bitrate, 200) : bitrate
+                    ])
                 }
                 try await Task.sleep(for: .milliseconds(500))
                 reply = try await request("poll")
