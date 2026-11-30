@@ -1239,7 +1239,7 @@
 "companion.reference.species_model" = "Species model (approximation)";
 "companion.dietStage" = "Modeled feeding stage";
 "companion.dietStage.standard" = "Standard";
-"companion.dietStage.juvenile_mixed" = "Juvenile mixed diet";
+"companion.dietStage.juvenile_mixed" = "Stage-specific feeding rule";
 "companion.estimateHint" = "A simulated age range, not a prediction or guarantee of survival. Environment and protection also affect outcomes.";
 "companion.time" = "Active time together";
 "companion.timeHint" = "Unscaled simulated running time, not an affection score.";

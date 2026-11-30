@@ -1239,7 +1239,7 @@
 "companion.reference.species_model" = "物种模型（近似）";
 "companion.dietStage" = "模拟食性阶段";
 "companion.dietStage.standard" = "常规";
-"companion.dietStage.juvenile_mixed" = "幼体混合食性";
+"companion.dietStage.juvenile_mixed" = "阶段专属食性规则";
 "companion.estimateHint" = "这是模拟年龄范围，不是存活保证。环境及保护设置也会影响结果。";
 "companion.time" = "累计陪伴运行时间";
 "companion.timeHint" = "未加速的模拟运行时间，不是亲密度评分。";
