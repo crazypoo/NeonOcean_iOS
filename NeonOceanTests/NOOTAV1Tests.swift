@@ -141,6 +141,32 @@ nonisolated final class NOOTAV1Tests: XCTestCase {
         XCTAssertThrowsError(try NOResourceProfilesV2.validate(["physiology":["diveSeconds":45]],shape:"fish"))
         try NOResourceProfilesV2.validate(["physiology":["diveSeconds":45]],shape:"dolphin")
     }
+    func testV2ExtendedProfiles() throws {
+        let valid: [String:Any] = [
+            "id":"custom_fish","school":true,
+            "genetics":["mutationRate":0.04,"mutationStrength":0.5,"protogyny":false],
+            "social":["mutualists":["sea_anemone"],"cooperativeHunt":false],
+            "migration":["localSeasonal":false],
+            "metabolism":["rateFactor":1.25,"assimilation":0.6,"excretionSeconds":90]
+        ]
+        try NOResourceProfilesV2.validate(valid,shape:"fish")
+        var bad=valid
+        bad["genetics"]=["mutationRate":0.5,"mutationStrength":0.5,"protogyny":false]
+        XCTAssertThrowsError(try NOResourceProfilesV2.validate(bad,shape:"fish"))
+        bad=valid
+        bad["social"]=["mutualists":["custom_fish"],"cooperativeHunt":false]
+        XCTAssertThrowsError(try NOResourceProfilesV2.validate(bad,shape:"fish"))
+        bad=valid
+        bad["migration"]=["localSeasonal":true]
+        XCTAssertThrowsError(try NOResourceProfilesV2.validate(bad,shape:"fish"))
+        bad=valid
+        bad["metabolism"]=["rateFactor":1.25,"assimilation":1.2,"excretionSeconds":90]
+        XCTAssertThrowsError(try NOResourceProfilesV2.validate(bad,shape:"fish"))
+        let raw = Data(#"{"revision":8,"engineVersion":"2.0.0","species":[],"capabilities":{"revision":1,"packSchemas":[1,2],"maxArchive":262144,"maxVersions":4,"features":["authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval","authoredGenetics","authoredSocial","authoredLocalMigration","authoredSubstrate","authoredMetabolism"]}}"#.utf8)
+        let value = try JSONDecoder().decode(NOResourceCatalog.self,from:raw)
+        try value.validate()
+        XCTAssertTrue(value.supportsExtendedProfiles)
+    }
     func testSoftwareGoldenStatusAndCommands() throws {
         XCTAssertEqual(NOSoftwareV1.check,Data([1,1])); XCTAssertEqual(NOSoftwareV1.install,Data([1,2]))
         let bytes = Data([1,2,0,0,0,0,0,0,5,0,0,0,3,0,0,0])
