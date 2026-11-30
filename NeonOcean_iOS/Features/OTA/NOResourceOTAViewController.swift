@@ -406,6 +406,9 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         if let authorization = catalog.creatorAuthorization {
             body.addArrangedSubview(NOComponents.label(NOL10n.text(authorization.fingerprint == nil ? "ota.creatorNotAuthorized" : "ota.creatorAuthorized"),secondary:true))
         }
+        if catalog.supportsDynamicRespiration {
+            body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.dynamicRespirationSupported"),secondary:true))
+        }
         if catalog.supportsGroupOrganization {
             body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.groupOrganizationSupported"),secondary:true))
         }
@@ -990,7 +993,9 @@ private final class NOResourceCreatorViewController: UIViewController {
             guard mode.selectedSegmentIndex == 1,kind.selectedSegmentIndex == 0,
                   let object = try JSONSerialization.jsonObject(with:Data((payload.text ?? "").utf8)) as? [String:Any],
                   object["shape"] is String else { throw NOOTAError.invalid }
-            let editor = NOResourceProfileFormController(object:object) { [weak self] result in
+            let deps = try JSONSerialization.jsonObject(with:Data((dependencies.text ?? "{}").utf8)) as? [String:String]
+            guard let deps else { throw NOOTAError.invalid }
+            let editor = NOResourceProfileFormController(object:object,dependencies:deps) { [weak self] result in
                 self?.payload.text = result
             }
             navigationController?.pushViewController(editor,animated:true)
@@ -1260,18 +1265,21 @@ private final class NOResourceProfileFormController: UIViewController {
         let readers: [(String,() throws -> Any)]
     }
     private let source: [String:Any]
+    private let dependencies: [String:String]
     private let apply: (String) -> Void
     private let stack = UIStackView()
     private let errorLabel = NOComponents.label("",secondary:true)
     private var inputs: [InputSection] = []
-    init(object: [String:Any],apply: @escaping (String) -> Void) {
-        source=object; self.apply=apply
+    init(object: [String:Any],dependencies:[String:String],apply: @escaping (String) -> Void) {
+        source=object; self.dependencies=dependencies; self.apply=apply
         super.init(nibName:nil,bundle:nil)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
     private func definitions() -> [Section] {
         let shape = source["shape"] as? String ?? "fish"
         let producer = ["phyto","seaweed"].contains(shape)
+        let air = NOResourceProfilesV2.Physiology.airShapes.contains(shape)
+        let breathing: [Section] = air ? [Section("physiology",[Field("diveSeconds",.decimal,75.0)]),Section("respiration",[Field("recoverySeconds",.decimal,5.0),Field("activityMultiplier",.decimal,1.5),Field("juvenileCapacity",.decimal,0.75),Field("elderCapacity",.decimal,0.8)])] : ["phyto","seaweed","zoo","krill"].contains(shape) ? [] : [Section("physiology",[Field("oxygenDemandFactor",.decimal,1.0),Field("minimumOxygen",.decimal,40.0)])]
         let birth = ["phyto","seaweed","coral","anemone"].contains(shape) ? "bud" : shape == "seahorse" ? "male_brood" : ["orca","whale","dolphin","seal","humpback","pilot","sperm"].contains(shape) ? "live" : "egg"
         return [
             Section("habitat",[Field("biomes",.ids,["pacific_reef"]),Field("temperatureC",.decimalPair,[20.0,30.0]),Field("salinityPSU",.decimalPair,[30.0,40.0]),Field("depthMeters",.decimalPair,[0.0,200.0])]),
@@ -1279,7 +1287,7 @@ private final class NOResourceProfileFormController: UIViewController {
             Section("lifecycle",[Field("maturityDays",.decimal,30.0),Field("lifespanDays",.decimal,365.0),Field("gestationDays",.decimal,3.0),Field("interBirthDays",.decimal,30.0)]),
             Section("reproduction",[Field("kind",.choice(["egg","live","bud","male_brood"]),birth),Field("habitat",.choice(["water","shore","ice","freshwater","deep"]),"water"),Field("offspring",.integerPair,[1,3]),Field("parentalCare",.decimal,0.4),Field("singleEpisode",.flag,false),Field("protandry",.flag,false)]),
             Section("behavior",[Field("aggression",.decimal,0.2),Field("territoriality",.decimal,0.3)]),
-            Section("physiology",[Field("diveSeconds",.decimal,75.0)]),
+        ] + breathing + [
             Section("genetics",[Field("mutationRate",.decimal,0.04),Field("mutationStrength",.decimal,0.5),Field("protogyny",.flag,false)]),
             Section("social",[Field("mutualists",.ids,[] as [String]),Field("cooperativeHunt",.flag,false)]),
             Section("organization",[Field("groupStyle",.choice(["loose","leader","family"]),"loose"),Field("groupRadius",.decimal,180.0),Field("careMode",.choice(["none","follow","guard","both"]),"both"),Field("careRadius",.decimal,150.0),Field("careStressRelief",.decimal,0.4)]),
@@ -1312,7 +1320,10 @@ private final class NOResourceProfileFormController: UIViewController {
         for section in definitions() {
             let existing: [String:Any]?
             if section.key=="organization" { existing=(source["social"] as? [String:Any])?["organization"] as? [String:Any] }
-            else { existing=source[section.key] as? [String:Any] }
+            else if section.key=="respiration" {
+                let profile=source["physiology"] as? [String:Any]
+                existing=profile?["recoverySeconds"] != nil ? profile : nil
+            } else { existing=source[section.key] as? [String:Any] }
             let toggle=UISwitch(); toggle.isOn=existing != nil
             let title=NOComponents.label(NOL10n.text("creator.profile.section."+section.key),style:.headline)
             toggle.accessibilityLabel=title.text
@@ -1390,7 +1401,12 @@ private final class NOResourceProfileFormController: UIViewController {
         do {
             var result=source
             var organization:[String:Any]?
+            var dynamicRespiration:[String:Any]?
             for section in inputs {
+                if section.key=="respiration" {
+                    if section.enabled.isOn { dynamicRespiration=try Dictionary(uniqueKeysWithValues:section.readers.map{($0.0,try $0.1())}) }
+                    continue
+                }
                 if section.key=="organization" {
                     if section.enabled.isOn { organization=try Dictionary(uniqueKeysWithValues:section.readers.map{($0.0,try $0.1())}) }
                     continue
@@ -1398,6 +1414,10 @@ private final class NOResourceProfileFormController: UIViewController {
                 if section.enabled.isOn {
                     result[section.key]=try Dictionary(uniqueKeysWithValues:section.readers.map{($0.0,try $0.1())})
                 } else { result.removeValue(forKey:section.key) }
+            }
+            if let dynamicRespiration {
+                guard var physiology=result["physiology"] as? [String:Any],physiology["diveSeconds"] != nil else { throw NOOTAError.invalid }
+                physiology.merge(dynamicRespiration){ _,new in new }; result["physiology"]=physiology
             }
             if var social=result["social"] as? [String:Any] {
                 if let organization { social["organization"]=organization } else { social.removeValue(forKey:"organization") }
@@ -1409,7 +1429,7 @@ private final class NOResourceProfileFormController: UIViewController {
             }
             if let trophic=result["trophic"] {
                 guard result["habitat"] != nil else { throw NOOTAError.invalid }
-                try JSONDecoder().decode(NORegionalResourceTrophic.self,from:JSONSerialization.data(withJSONObject:trophic)).validate(id:id,shape:shape,food:food,dependencies:[:])
+                try JSONDecoder().decode(NORegionalResourceTrophic.self,from:JSONSerialization.data(withJSONObject:trophic)).validate(id:id,shape:shape,food:food,dependencies:dependencies)
             }
             try NOResourceProfilesV2.validate(result,shape:shape)
             let data=try JSONSerialization.data(withJSONObject:result,options:[.prettyPrinted,.sortedKeys])
@@ -1482,6 +1502,7 @@ nonisolated struct NOResourcePackageRequirements: Sendable {
                      "migration":"authoredLocalMigration","substrate":"authoredSubstrate","metabolism":"authoredMetabolism"]
         var features=Set(mapping.compactMap { key,value in spec[key] != nil ? value : nil })
         if (spec["social"] as? [String:Any])?["organization"] != nil { features.insert("authoredGroupOrganization") }
+        if let physiology=spec["physiology"] as? [String:Any],Set(physiology.keys) != ["diveSeconds"] { features.insert("authoredRespiration") }
         return Self(schema:schema,minimum:minimum,features:features)
     }
     func blockKey(catalog: NOResourceCatalog?) -> String? {
