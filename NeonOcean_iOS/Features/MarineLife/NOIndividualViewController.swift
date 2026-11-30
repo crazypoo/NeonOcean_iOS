@@ -107,8 +107,8 @@ final class NOIndividualViewController: NODeviceAwareViewController {
             preview.updateAnimation()
         }
         body.addArrangedSubview(NOComponents.card([
-            NOComponents.label(v.spec.displayName ?? f.species(v.spec.id), style: .title2),
-            f.field("life.sex", f.term("sex", v.sex)), f.field("life.stage", f.term("stage", v.stage)),
+            NOComponents.label(v.companionName.flatMap { $0.isEmpty ? nil : $0 } ?? v.spec.displayName ?? f.species(v.spec.id), style: .title2),
+            f.field("life.sex", f.term("sex", v.sex)), f.field("life.stage", f.term("stage", v.lifeSummary?.stage ?? v.stage)),
             f.field("life.age", f.biologicalAge(v.ageSeconds)), f.field("life.generation", String(v.generation)),
             f.field("life.protected", f.yes(v.protected)), f.field("life.brooding", f.yes(v.brooding)),
             f.field("life.resting", f.yes(v.resting)), f.field("life.action", f.behavior(v.action)),
@@ -116,6 +116,20 @@ final class NOIndividualViewController: NODeviceAwareViewController {
             f.field("life.school", f.yes(v.spec.school)),
             f.field("life.partner", v.partnerUUID.isEmpty ? NOL10n.text("life.none") : v.partnerUUID)
         ]))
+        if let summary=v.lifeSummary {
+            body.addArrangedSubview(NOComponents.card([
+                NOComponents.label(NOL10n.text("companion.growth"),style:.headline),
+                f.field("companion.ageScale","\(summary.ageScale)×"),
+                f.field("companion.reproductionScale",f.number(summary.reproductionScale)+"×"),
+                f.field("companion.remaining",f.biologicalAge(summary.remainingLow)+" – "+f.biologicalAge(summary.remainingHigh)),
+                f.field("companion.reference",NOL10n.text("companion.reference."+summary.referenceKind)),
+                f.field("companion.dietStage",NOL10n.text("companion.dietStage."+summary.dietStage)),
+                NOComponents.label(NOL10n.text("companion.estimateHint"),secondary:true)
+            ]))
+        }
+        if let seconds=v.companionSeconds {
+            body.addArrangedSubview(NOComponents.card([f.field("companion.time",f.biologicalAge(seconds)),f.field("companion.favorite",f.yes(v.favorite == true)),NOComponents.label(NOL10n.text("companion.timeHint"),secondary:true)]))
+        }
         body.addArrangedSubview(NOComponents.button(NOL10n.text("education.title"),symbol:"book") { [weak self] in
             self?.navigationController?.pushViewController(NOEducationLibrary.page(species:v.spec.id,displayName:v.spec.displayName),animated:true)
         })
@@ -136,7 +150,27 @@ final class NOIndividualViewController: NODeviceAwareViewController {
             views.append(f.field("habitat.acclimation", f.number(offset) + " °C"))
             views.append(NOComponents.label(NOL10n.text("habitat.acclimationHint"),secondary:true))
         }
+        if let history=v.healthHistory {
+            views.append(f.field("companion.recoveredHealth",f.number(history.recovery)))
+            for reason in history.damage.keys.sorted() {
+                if let amount=history.damage[reason],amount>0 {
+                    views.append(f.field("companion.cause."+reason,f.number(amount)))
+                }
+            }
+        }
         body.addArrangedSubview(NOComponents.card(views))
+        let showCare = !UserDefaults.standard.bool(forKey:"neonocean.hideCareSuggestions")
+        var care:[UIView]=[NOComponents.label(NOL10n.text("companion.care"),style:.headline)]
+        if showCare {
+            let risk=v.healthHistory?.primaryRisk
+            let reason= risk ?? (v.environmentRisk == true ? "environment" : v.satiety<20 ? "starvation" : v.health<70 ? "health" : "stable")
+            care.append(NOComponents.label(NOL10n.text("companion.care."+reason),secondary:true))
+            care.append(NOComponents.label(NOL10n.text("companion.careHint"),secondary:true))
+        }
+        care.append(NOComponents.button(NOL10n.text(showCare ? "companion.hideCare" : "companion.showCare")) { [weak self] in
+            UserDefaults.standard.set(showCare,forKey:"neonocean.hideCareSuggestions");self?.draw(valid:true)
+        })
+        body.addArrangedSubview(NOComponents.card(care))
         body.addArrangedSubview(f.genome(v.genome))
         body.addArrangedSubview(NOComponents.card([
             NOComponents.label(NOL10n.text("life.personality"), style: .headline),
