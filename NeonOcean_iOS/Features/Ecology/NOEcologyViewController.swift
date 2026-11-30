@@ -364,6 +364,8 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                 case .list(let sid),.listPage(let sid,_): self.selected = sid; self.detail = result
                 case .receipt:
                     self.status.text = NOL10n.text("population.saved"); self.run(.catalog); return
+                case .companion(let sid,_,_,_,_,_,_,_):
+                    self.status.text = NOL10n.text("population.saved"); self.run(.list(sid)); return
                 case .add,.remove,.habitatPolicy:
                     // No automatic mutation retry. Refresh authoritative state after success.
                     self.catalog = nil; self.detail = nil; self.selected = nil
@@ -429,8 +431,17 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                 let button = NOComponents.button(NOL10n.text("population.remove"),symbol:"minus.circle") { [weak self] in
                     self?.confirmRemoval(sid,individual:individual,revision:revision,world:detail.world)
                 }
-                button.isEnabled = canRun && uncertainCommand == nil && !pendingFault
-                body.addArrangedSubview(NOComponents.card([NOComponents.label(text,secondary:true),button]))
+                button.isEnabled = canRun && uncertainCommand == nil && !pendingFault && individual.protected != true
+                var rows:[UIView]=[NOComponents.label(individual.companionName.flatMap { $0.isEmpty ? nil : $0 } ?? (speciesNames[sid] ?? f.species(sid)),style:.headline),NOComponents.label(text,secondary:true)]
+                if let world=detail.world, deviceSession.snapshot.dashboard.info?.capabilities.contains("population_companion_v1")==true {
+                    let edit=NOComponents.button(NOL10n.text("companion.edit"),symbol:"heart") { [weak self] in self?.editCompanion(sid,individual:individual,revision:revision,world:world) }
+                    edit.isEnabled=canRun && uncertainCommand == nil && !pendingFault
+                    rows.append(f.field("companion.favorite",f.yes(individual.favorite == true)))
+                    rows.append(f.field("life.protected",f.yes(individual.protected == true)))
+                    rows.append(edit)
+                }
+                rows.append(button)
+                body.addArrangedSubview(NOComponents.card(rows))
             }
             if let next = detail.next.flatMap(UUID.init(uuidString:)) {
                 let button = NOComponents.button(NOL10n.text("eco.nextLocal")) { [weak self] in self?.run(.listPage(sid,next)) }
@@ -489,6 +500,22 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
             self.run(.add(species:species,count:count,revision:revision,request:UUID(),world:world))
         })
         present(dialog,animated:true)
+    }
+    private func editCompanion(_ species:String,individual:NOPopulationIndividual,revision:Int,world:NOPopulationWorld) {
+        guard canRun,let generation else { return }
+        let alert=UIAlertController(title:NOL10n.text("companion.edit"),message:NOL10n.text("companion.protectionHint"),preferredStyle:.alert)
+        alert.addTextField { field in field.text=individual.companionName;field.placeholder=NOL10n.text("companion.name") }
+        func submit(_ favorite:Bool,_ protected:Bool) {
+            guard self.canRun,self.generation==generation,self.detail?.world==world,self.detail?.revision==revision else { return }
+            let name=(alert.textFields?.first?.text ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
+            guard NOPopulationCommand.validCompanionName(name) else { self.status.text=NOL10n.text("companion.invalidName");return }
+            self.run(.companion(species:species,uuid:individual.uuid,name:name,favorite:favorite,protected:protected,revision:revision,request:UUID(),world:world))
+        }
+        alert.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.default) { _ in submit(individual.favorite == true,individual.protected == true) })
+        alert.addAction(UIAlertAction(title:NOL10n.text(individual.favorite == true ? "companion.unfavorite" : "companion.favorite"),style:.default) { _ in submit(individual.favorite != true,individual.protected == true) })
+        alert.addAction(UIAlertAction(title:NOL10n.text(individual.protected == true ? "companion.unprotect" : "companion.protect"),style:individual.protected == true ? .destructive : .default) { _ in submit(individual.favorite == true,individual.protected != true) })
+        alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+        present(alert,animated:true)
     }
     private func confirmRemoval(_ species: String,individual: NOPopulationIndividual,revision: Int,world: NOPopulationWorld?) {
         guard canRun else { return }
