@@ -1,6 +1,8 @@
 import Foundation
 import UIKit
 import Network
+import CoreVideo
+import CoreImage
 @preconcurrency import WebRTC
 
 /// Reusable foreground receive-only WebRTC session. Keep the old source file
@@ -30,6 +32,14 @@ final class NOWebRTCSession {
     private(set) var nativeStats = NOWebRTCStats()
     var videoSize: CGSize { counter.size }
     var frameIsStale: Bool { decodedFrames == 0 || counter.ageSeconds > 3 }
+    var isSharedPlayback: Bool { sharedActive }
+    var activeEncoder: String? { currentEncoder }
+    var activeFPS: Int? { currentCaptureFps }
+    private(set) var mediaBudget: NOWebRTCMediaBudget?
+    func latestPhotoFrame() -> NOWebRTCPhotoFrame? {
+        guard running, !frameIsStale else { return nil }
+        return counter.latest()
+    }
     private struct ProbeReply: Decodable {
         let state: String
         let reason: String?
@@ -135,6 +145,7 @@ final class NOWebRTCSession {
         let peerWaitingForIDR: Bool?
         let congestionHint: Bool?
         let rtcp: RTCPStats?
+        let mediaBudget: NOWebRTCMediaBudget?
     }
     private struct RTCPStats: Decodable {
         let packetsSent: Int?
@@ -207,6 +218,7 @@ final class NOWebRTCSession {
         sharedActive = false
         congestionReduced = false
         nativeStats = NOWebRTCStats()
+        mediaBudget = nil
         statisticsText = "RTP packets: — · DTLS: —"
         serverText = "Pi: —"; remoteCandidates = 0
         mediaText = ""; currentCaptureFps = nil; currentBitrate = nil
@@ -215,6 +227,7 @@ final class NOWebRTCSession {
         defer {
             if let track { track.remove(view); track.remove(counter) }
             track = nil
+            counter.clearPhoto()
             connection?.close(); connection = nil
         }
         let signaling = NOWebRTCSignalingAdapter(device: device, generation: generation)
@@ -304,6 +317,7 @@ final class NOWebRTCSession {
                   ["negotiating", "answer", "closed"].contains(reply.state) else { throw Failure.invalidReply }
             if let d = reply.diagnostics {
                 serverText = "Pi ICE: \(d.iceConnection ?? "—") · Gathering: \(d.iceGathering ?? "—") · DTLS: \(d.dtls ?? "—")"
+                mediaBudget = d.mediaBudget
                 currentCaptureFps = d.captureFps
                 currentBitrate = d.bitrateKbps
                 currentWidth = d.width
@@ -480,6 +494,9 @@ nonisolated private final class NOLiveFrameCounter: NSObject, RTCVideoRenderer, 
     private var frames = 0
     private var lastArrival: TimeInterval?
     private var dimensions = CGSize.zero
+    private var photo: NOWebRTCPhotoFrame?
+    func latest() -> NOWebRTCPhotoFrame? { lock.withLock { photo } }
+    func clearPhoto() { lock.withLock { photo = nil } }
     var size: CGSize { lock.withLock { dimensions } }
     var count: Int { lock.withLock { frames } }
     var ageSeconds: TimeInterval {
@@ -494,8 +511,19 @@ nonisolated private final class NOLiveFrameCounter: NSObject, RTCVideoRenderer, 
         lock.withLock { dimensions = size }
     }
     func renderFrame(_ frame: RTCVideoFrame?) {
-        if frame != nil {
-            lock.withLock { frames += 1; lastArrival = ProcessInfo.processInfo.systemUptime }
+        guard let frame else { return }
+        // Retain at most one native decoder surface; no GPU-view screenshots.
+        // Non-CVPixelBuffer decoders still display normally; export is unavailable.
+        let native = frame.buffer as? RTCCVPixelBuffer
+        let stamp = ProcessInfo.processInfo.systemUptime
+        lock.withLock {
+            frames += 1
+            lastArrival = stamp
+            if let native {
+                photo = NOWebRTCPhotoFrame(buffer: native.pixelBuffer,
+                                          rotation: Int(frame.rotation.rawValue),
+                                          sequence: frames, arrival: stamp)
+            } else { photo = nil }
         }
     }
 }
@@ -721,3 +749,34 @@ final class NOWebRTCManager {
 
 // Source compatibility for existing diagnostic callers.
 typealias NOLiveTestPeer = NOWebRTCSession
+
+
+/// The reference is immutable and retained by CoreVideo until the consumer
+/// releases it. Never mutate the decoder-owned buffer. Only one latest slot.
+nonisolated struct NOWebRTCPhotoFrame: @unchecked Sendable {
+    let buffer: CVPixelBuffer
+    let rotation: Int
+    let sequence: Int
+    let arrival: TimeInterval
+    func image() -> CIImage {
+        let source = CIImage(cvPixelBuffer: buffer)
+        switch rotation {
+        case 90: return source.oriented(forExifOrientation: 6)
+        case 180: return source.oriented(forExifOrientation: 3)
+        case 270: return source.oriented(forExifOrientation: 8)
+        default: return source
+        }
+    }
+}
+
+nonisolated struct NOWebRTCMediaBudget: Decodable, Sendable {
+    let tier: Int?
+    let reason: String?
+    let hostCpuPercent: Double?
+    let fps: Double?
+    let baselineFps: Double?
+    let drawCpuMs: Double?
+    let memoryAvailableKiB: Double?
+    let temperatureTenths: Double?
+    let healthStale: Bool?
+}
