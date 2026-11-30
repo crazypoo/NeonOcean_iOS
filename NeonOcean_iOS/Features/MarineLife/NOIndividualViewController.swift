@@ -123,6 +123,9 @@ final class NOIndividualViewController: NODeviceAwareViewController {
                 f.field("companion.reproductionScale",f.number(summary.reproductionScale)+"×"),
                 f.field("companion.remaining",f.biologicalAge(summary.remainingLow)+" – "+f.biologicalAge(summary.remainingHigh)),
                 f.field("companion.reference",NOL10n.text("companion.reference."+summary.referenceKind)),
+                f.field("companion.ageEvidence",NOL10n.text("companion.evidence."+(summary.ageEvidence ?? "unknown"))),
+                f.field("companion.temperatureEvidence",NOL10n.text("companion.evidence."+(summary.temperatureEvidence ?? "unknown"))),
+                f.field("companion.dietEvidence",NOL10n.text("companion.evidence."+(summary.dietEvidence ?? "unknown"))),
                 f.field("companion.dietStage",NOL10n.text("companion.dietStage."+summary.dietStage)),
                 NOComponents.label(NOL10n.text("companion.estimateHint"),secondary:true)
             ]))
