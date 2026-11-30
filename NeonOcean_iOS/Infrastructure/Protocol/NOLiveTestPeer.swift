@@ -16,7 +16,7 @@ final class NOLiveTestPeer {
     let view = RTCMTLVideoView(frame: .zero)
     private var running = false
     private var track: RTCVideoTrack?
-    private let bridge = NOLivePeerCallbacks()
+    private var bridge = NOLivePeerCallbacks()
     private let counter = NOLiveFrameCounter()
     var decodedFrames: Int { counter.count }
     private(set) var stage = "idle"
@@ -62,7 +62,7 @@ final class NOLiveTestPeer {
     func run(device: NODeviceSession, generation: UUID) async throws {
         guard !running else { throw Failure.busy }
         running = true
-        bridge.reset()
+        bridge = NOLivePeerCallbacks()
         counter.reset()
         statisticsText = "RTP packets: — · DTLS: —"
         serverText = "Pi: —"; remoteCandidates = 0
@@ -198,12 +198,13 @@ final class NOLiveTestPeer {
                     let delta = decodedFrames - lastFrames
                     lastFrames = decodedFrames
                     lastStats = now
-                    let info = await withCheckedContinuation { (c: CheckedContinuation<String, Never>) in
+                    let callbacks = bridge
+                    if callbacks.beginStats() {
                         peer.statistics { report in
-                            c.resume(returning: NOLivePeerCallbacks.statisticsSummary(report))
+                            callbacks.endStats(NOLivePeerCallbacks.statisticsSummary(report))
                         }
                     }
-                    statisticsText = info + " · Frames/sample: \(delta)"
+                    statisticsText = callbacks.statsText + " · Frames/sample: \(delta)"
                 }
                 if decodedFrames > 0 { stage = "receiving video"; detail = "first frame received" }
                 else if now - start > .seconds(20) {
@@ -253,6 +254,17 @@ nonisolated private final class NOLivePeerCallbacks: NSObject, RTCPeerConnection
     private var ice = 0
     private var accepted = 0
     private var skipped = 0
+    private var statsPending = false
+    private var statsValue = "RTP packets: — · DTLS: —"
+    var statsText: String { lock.withLock { statsValue } }
+    func beginStats() -> Bool {
+        lock.withLock {
+            guard !statsPending else { return false }
+            statsPending = true
+            return true
+        }
+    }
+    func endStats(_ value: String) { lock.withLock { statsValue = value; statsPending = false } }
     var summary: String { lock.withLock { "ICE gathering: \(gathering) · state: \(ice) · Local: \(accepted) / skipped: \(skipped)" } }
     var failed: Bool { lock.withLock { fault } }
     func reset() { lock.withLock { queue.removeAll(); complete = false; fault = false; gathering = 0; ice = 0; accepted = 0; skipped = 0 } }
