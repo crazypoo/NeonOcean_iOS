@@ -1286,3 +1286,12 @@
 "companion.care.acclimation" = "觀察到模擬風險：適應代價。檢查環境並觀察恢復。";
 "companion.care.acidification" = "觀察到模擬風險：酸化壓力。檢查環境並觀察恢復。";
 "companion.care.age" = "觀察到模擬風險：自然衰老。檢查環境並觀察恢復。";
+
+"companion.album" = "陪伴紀念冊";
+"companion.albumHint" = "目前世界的收藏個體和生命紀念，最多100條。";
+"companion.state.living" = "正在生活";
+"companion.state.deceased" = "生命紀念";
+"companion.state.migrated" = "遷往其他世界";
+"companion.state.removed" = "已人工移除";
+"companion.state.unknown" = "暫無狀態記錄";
+"population.error.favorite_capacity" = "目前世界的100條收藏記錄已滿。";
