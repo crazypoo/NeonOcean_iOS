@@ -662,17 +662,23 @@ final class NOWebRTCManager {
     private var task: Task<Void, Never>?
     private var observer: Task<Void, Never>?
     var isRunning: Bool { task != nil }
+    deinit {
+        task?.cancel()
+        observer?.cancel()
+    }
     func start(device: NODeviceSession, generation: UUID,
                source: NOWebRTCSession.Source = .aquarium,
                encoder: NOWebRTCSession.Encoder = .auto,
                profile: NOWebRTCSession.CaptureProfile = .low,
                onUpdate: @escaping @MainActor (State, String) -> Void) {
         guard task == nil else { return }
-        let session = session
+        let session = self.session
         state = .connecting
         session.view.alpha = 0.3
         onUpdate(state, "Connecting")
         observer = Task { @MainActor [weak self, session] in
+            // Avoid presenting the preceding session's last frame before run resets counters.
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
             while !Task.isCancelled {
                 if let self {
                     if self.state != .stopping {
