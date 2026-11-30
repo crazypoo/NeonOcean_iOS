@@ -387,6 +387,9 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         if let authorization = catalog.creatorAuthorization {
             body.addArrangedSubview(NOComponents.label(NOL10n.text(authorization.fingerprint == nil ? "ota.creatorNotAuthorized" : "ota.creatorAuthorized"),secondary:true))
         }
+        if catalog.supportsExtendedProfiles {
+            body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.extendedProfilesSupported"),secondary:true))
+        }
         if catalog.supportsAuthoredProfiles {
             body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.authoredProfilesSupported"),secondary:true))
         }
@@ -825,6 +828,7 @@ private final class NOResourceCreatorViewController: UIViewController {
     private let sizeChoice = UISegmentedControl(items:["●","●●","●●●"])
     private let speedChoice = UISegmentedControl(items:["🐌","🐟","⚡"])
     private let bubbles = UISegmentedControl(items:["🫧","🫧🫧","🫧🫧🫧"])
+    private let temperamentChoice = UISegmentedControl(items:[NOL10n.text("creator.growth.default"),NOL10n.text("creator.temperament.calm"),NOL10n.text("creator.temperament.bold")])
     private let growthChoice = UISegmentedControl(items:[NOL10n.text("creator.growth.default"),NOL10n.text("creator.growth.short"),NOL10n.text("creator.growth.long")])
     private let school = UISwitch()
     private let dayNight = UISwitch()
@@ -887,6 +891,8 @@ private final class NOResourceCreatorViewController: UIViewController {
             control.addTarget(self,action:#selector(refreshPreview),for:.valueChanged)
             control.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive = true
         }
+        temperamentChoice.selectedSegmentIndex = 0
+        temperamentChoice.accessibilityLabel = NOL10n.text("creator.temperament.title")
         growthChoice.selectedSegmentIndex = 0
         growthChoice.accessibilityLabel = NOL10n.text("creator.growth.title")
         accentPalette.selectedSegmentIndex = 2; finPalette.selectedSegmentIndex = 4
@@ -925,8 +931,9 @@ private final class NOResourceCreatorViewController: UIViewController {
                   stageButton,message] as [UIView] {
             stack.addArrangedSubview(v)
         }
+        let v2Template = NOComponents.button(NOL10n.text("creator.v2Template")) { [weak self] in self?.insertV2Template() }
         for v in [NOComponents.label(NOL10n.text("creator.version")),version,
-                  NOComponents.label(NOL10n.text("creator.dependencies")),dependencies,payload] as [UIView] {
+                  NOComponents.label(NOL10n.text("creator.dependencies")),dependencies,v2Template,payload] as [UIView] {
             expert.addArrangedSubview(v)
         }
         rebuildEasy()
@@ -953,6 +960,25 @@ private final class NOResourceCreatorViewController: UIViewController {
         preview.isHidden = advanced; previewCaption.isHidden = advanced
         if advanced { preview.stopAnimating() } else { refreshPreview() }
     }
+    private func insertV2Template() {
+        do {
+            guard mode.selectedSegmentIndex == 1,kind.selectedSegmentIndex == 0,
+                  var object = try JSONSerialization.jsonObject(with:Data((payload.text ?? "").utf8)) as? [String:Any],
+                  let shape = object["shape"] as? String else { throw NOOTAError.invalid }
+            // Add missing example sections only; do not overwrite the author's work.
+            if object["genetics"] == nil { object["genetics"] = ["mutationRate":0.04,"mutationStrength":0.5,"protogyny":false] }
+            if object["social"] == nil { object["social"] = ["mutualists":[String](),"cooperativeHunt":false] }
+            if object["migration"] == nil { object["migration"] = ["localSeasonal":false] }
+            if object["metabolism"] == nil && !["phyto","seaweed","zoo","krill"].contains(shape) {
+                object["metabolism"] = ["rateFactor":1.0,"assimilation":0.75,"excretionSeconds":60.0]
+            }
+            if object["substrate"] == nil && object["habitat"] != nil && ["coral","seaweed"].contains(shape) {
+                object["substrate"] = ["kind":shape == "coral" ? "reef" : "algae","growthFactor":1.0,"lightRequired":true]
+            }
+            try NOResourceProfilesV2.validate(object,shape:shape)
+            payload.text = String(decoding:try JSONSerialization.data(withJSONObject:object,options:[.prettyPrinted,.sortedKeys]),as:UTF8.self)
+        } catch { message.text = NOL10n.text("ota.invalid") }
+    }
     private func syncDraft() {
         do { payload.text = try easyDraft(); version.text = "1.0.0"; dependencies.text = "{}" }
         catch { message.text = NOL10n.text("ota.invalid") }
@@ -968,12 +994,18 @@ private final class NOResourceCreatorViewController: UIViewController {
         let draft = try NOPlayfulResourceDraft.creature(id:creatureID,shape:shape.selectedSegmentIndex,color:palette.selectedSegmentIndex,
             size:sizeChoice.selectedSegmentIndex,speed:speedChoice.selectedSegmentIndex,school:school.isOn,
             name:name,pattern:patternChoice.selectedSegmentIndex,accent:accentPalette.selectedSegmentIndex,fin:finPalette.selectedSegmentIndex)
-        guard growthChoice.selectedSegmentIndex > 0 else { return draft }
+        guard growthChoice.selectedSegmentIndex > 0 || temperamentChoice.selectedSegmentIndex > 0 else { return draft }
         guard var object = try JSONSerialization.jsonObject(with:Data(draft.utf8)) as? [String:Any],
               let shape = object["shape"] as? String else { throw NOOTAError.invalid }
         // Optional fictional life presets. No claim of measured species ages.
-        let days: Double = growthChoice.selectedSegmentIndex == 1 ? 365 : 3650
-        object["lifecycle"] = ["maturityDays":days*0.2,"lifespanDays":days,"gestationDays":days*0.01,"interBirthDays":days*0.1]
+        if growthChoice.selectedSegmentIndex > 0 {
+            let days: Double = growthChoice.selectedSegmentIndex == 1 ? 365 : 3650
+            object["lifecycle"] = ["maturityDays":days*0.2,"lifespanDays":days,"gestationDays":days*0.01,"interBirthDays":days*0.1]
+        }
+        if temperamentChoice.selectedSegmentIndex > 0 {
+            let calm = temperamentChoice.selectedSegmentIndex == 1
+            object["behavior"] = ["aggression":calm ? 0.1 : 0.65,"territoriality":calm ? 0.1 : 0.75]
+        }
         try NOResourceProfilesV2.validate(object,shape:shape)
         return String(decoding:try JSONSerialization.data(withJSONObject:object,options:[.prettyPrinted,.sortedKeys]),as:UTF8.self)
     }
@@ -997,6 +1029,7 @@ private final class NOResourceCreatorViewController: UIViewController {
             add("creator.pattern",patternChoice); add("creator.accent",accentPalette); add("creator.finColor",finPalette)
             add("creator.speed",speedChoice); add("creator.school",school)
             add("creator.growth.title",growthChoice)
+            add("creator.temperament.title",temperamentChoice)
             easy.addArrangedSubview(NOComponents.label(NOL10n.text("creator.growth.hint"),secondary:true))
             easy.addArrangedSubview(NOComponents.label(NOL10n.text("creator.adoptHint"),secondary:true))
         }
