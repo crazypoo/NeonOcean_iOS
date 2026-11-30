@@ -321,7 +321,10 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
     }
     func validate() throws {
         if let sixPoolShadow { try Self.validateSixPool(sixPoolShadow) }
-        if let sixPoolGate { try sixPoolGate.validate() }
+        if let sixPoolGate {
+            try sixPoolGate.validate()
+            try sixPoolGate.validateCompanionLedgers(shadow:sixPoolShadow,body:bodyShadow,material:materialLedger)
+        }
         if let oxygenFlow { try Self.validateOxygenFlow(oxygenFlow) }
         if let bodyShadow { try Self.validateBodyShadow(bodyShadow) }
         guard boundaryMode.map({["open","semi_open","closed"].contains($0)}) ?? true,
@@ -577,6 +580,36 @@ nonisolated struct NOSixPoolGate: Decodable, Equatable, Sendable {
     }
     let passed:Bool
     let mode:String
+    // These independently emitted ledgers describe the same snapshot. A coherent
+    // failure stays visible, but a contradictory diagnostic must not be accepted.
+    func validateCompanionLedgers(shadow:[String:Double]?,body:[String:Double]?,material:[String:Double]?) throws {
+        func match(_ lhs:Double,_ rhs:Double) throws {
+            guard lhs.isFinite,rhs.isFinite,
+                  abs(lhs-rhs)<=max(1e-8,max(abs(lhs),abs(rhs))*1e-12) else { throw NOLifeFailure.invalid }
+        }
+        if let shadow {
+            try NOEcologicalBalance.validateSixPool(shadow)
+            func v(_ key:String)->Double { shadow[key,default:.nan] }
+            try match(opening,v("opening"))
+            try match(current,v("current"))
+            try match(unclassifiedGrowth,v("unclassifiedGrowth"))
+            try match(unclassifiedShrinkage,v("unclassifiedShrinkage"))
+            try match(transferMismatch,v("transferMismatch"))
+            try match(input,v("input")-v("unclassifiedGrowth"))
+            if let unclassifiedDeath,let explicitDeathExport {
+                try match(v("deathExport"),unclassifiedDeath+explicitDeathExport)
+                try match(output,v("output")-v("unclassifiedShrinkage")-unclassifiedDeath)
+            }
+        }
+        if let body {
+            try NOEcologicalBalance.validateBodyShadow(body)
+            try match(bodyResidual,body["residual",default:.nan])
+            if let material {
+                try match(opening,body["opening",default:.nan]+material["totalOpening",default:.nan])
+                try match(current,body["current",default:.nan]+material["totalCurrent",default:.nan])
+            }
+        }
+    }
     func validate() throws {
         let errors=[residual,stockResidual,detritusResidual,fiveResidual,bodyResidual,transferMismatch,unclassifiedGrowth,unclassifiedShrinkage,unclassifiedDeath ?? 0]
         let values=errors+[opening,input,output,current,tolerance,poolTolerance,poolMaxResidual,explicitDeathExport ?? 0]
