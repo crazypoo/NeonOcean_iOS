@@ -1308,3 +1308,5 @@
 
 "companion.stageStocks" = "Current stage food pools";
 "companion.stageHunt" = "Visible hunting/grazing enabled by stage";
+
+"companion.milkDependent" = "Milk dependency (modeled)";

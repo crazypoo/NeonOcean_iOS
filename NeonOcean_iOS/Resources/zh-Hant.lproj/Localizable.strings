@@ -1308,3 +1308,5 @@
 
 "companion.stageStocks" = "目前階段食物池";
 "companion.stageHunt" = "階段允許可見捕食或啃食";
+
+"companion.milkDependent" = "母乳依賴（模擬）";

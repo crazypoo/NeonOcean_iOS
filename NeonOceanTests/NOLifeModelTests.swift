@@ -31,6 +31,20 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         try legacy.validate()
         XCTAssertNil(legacy.stageFoodStocks)
     }
+    func testMilkDependencySummary() throws {
+        let data=Data(#"{"stage":"juvenile","ageScale":1,"reproductionScale":1,"remainingLow":100,"remainingHigh":200,"referenceKind":"species_model","dietStage":"juvenile_mixed","stageFoodStocks":[],"stageHuntAllowed":false,"milkDependent":true}"#.utf8)
+        let value=try JSONDecoder().decode(NOLifeSummary.self,from:data)
+        try value.validate()
+        XCTAssertEqual(value.milkDependent,true)
+        var raw=try XCTUnwrap(JSONSerialization.jsonObject(with:data) as? [String:Any])
+        raw["stageHuntAllowed"]=true
+        let invalid=try JSONDecoder().decode(NOLifeSummary.self,from:JSONSerialization.data(withJSONObject:raw))
+        XCTAssertThrowsError(try invalid.validate())
+        raw.removeValue(forKey:"milkDependent")
+        let legacy=try JSONDecoder().decode(NOLifeSummary.self,from:JSONSerialization.data(withJSONObject:raw))
+        try legacy.validate()
+        XCTAssertNil(legacy.milkDependent)
+    }
     func testCompanionAlbumPage() throws {
         let data=Data(#"{"available":true,"snapshotId":9,"savedAt":1000,"recovered":false,"worldId":"legacy","worldEpoch":5,"total":1,"offset":0,"items":[{"uuid":"12345678-1234-4234-8234-123456789abc","species":"blue_whale","name":"Blue","state":"deceased"}]}"#.utf8)
         let page=try JSONDecoder().decode(NOCompanionPage.self,from:data)

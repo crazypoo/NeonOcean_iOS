@@ -129,6 +129,7 @@ final class NOIndividualViewController: NODeviceAwareViewController {
                 f.field("companion.dietStage",NOL10n.text("companion.dietStage."+summary.dietStage)),
                 f.field("companion.stageStocks",summary.stageFoodStocks.map { $0.isEmpty ? NOL10n.text("life.none") : $0.map { NOL10n.text("balance.stock."+$0) }.joined(separator:", ") } ?? NOL10n.text("life.unknown")),
                 f.field("companion.stageHunt",summary.stageHuntAllowed.map(f.yes) ?? NOL10n.text("life.unknown")),
+                f.field("companion.milkDependent",summary.milkDependent.map(f.yes) ?? NOL10n.text("life.unknown")),
                 NOComponents.label(NOL10n.text("companion.estimateHint"),secondary:true)
             ]))
         }
