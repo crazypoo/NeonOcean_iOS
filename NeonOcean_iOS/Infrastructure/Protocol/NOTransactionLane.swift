@@ -159,19 +159,23 @@ final class NOTransactionLane {
 
     // Media discovery is LAN-only; never fall back to BLE or retry a media mutation.
     func liveCapabilities() async throws -> NOLiveCapabilitiesV1 {
+        try NOLiveCapabilitiesV1.decode(await liveRequest(Data(#"{"op":"capabilities","version":1}"#.utf8)))
+    }
+
+    func liveRequest(_ payload: Data) async throws -> Data {
+        guard !payload.isEmpty, payload.count <= 16384 else { throw Failure.invalidFrame }
         guard valid, let client = lan, Date.now < lanExpiry else { throw Failure.unsupported }
         let token = UUID()
         try await acquire(token)
         defer { release(token) }
         try Task.checkCancellation()
         guard valid, lan === client, Date.now < lanExpiry else { throw Failure.disconnected }
-        let payload = Data(#"{"op":"capabilities","version":1}"#.utf8)
         let receipt = try await client.read(payload, endpoint: "live")
         try Task.checkCancellation()
         guard valid, lan === client, Date.now < lanExpiry, receipt.revision == 0, await sessionReady() else { throw Failure.disconnected }
         try Task.checkCancellation()
         guard valid, lan === client, Date.now < lanExpiry else { throw Failure.disconnected }
-        return try NOLiveCapabilitiesV1.decode(receipt.bytes)
+        return receipt.bytes
     }
 
     var canUseLANSettings: Bool {
