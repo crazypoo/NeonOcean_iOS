@@ -20,6 +20,13 @@
         "revision": "a8edb0b60f113c1a2890979ee0aeb9ca4ed96b1b",
       },
     },
+    {
+      "kind": "remote",
+      "repository": "https://github.com/stasel/WebRTC.git",
+      "version": {
+        "revision": "0c0ad84dac6c1941c16a414dfcfba94691866e4c",
+      },
+    },
   ],
   "files": [
     {
@@ -187,6 +194,7 @@
                 { "path": "NORecoveryPolicy.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NOSceneV1.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NOTransactionLane.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
+                { "path": "NOLiveTestPeer.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
                 { "path": "NOTransactionV1.swift", "target-membership": [ "NeonOcean_iOS/compile-sources" ] },
               ],
             },
@@ -298,6 +306,10 @@
       ],
       "package-product-members": [
         {
+          "package": "WebRTC",
+          "product-name": "WebRTC",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
           "package": "PTools",
           "product-name": "PToolsBluetooth",
           "build-phase": { "build-phase": "frameworks" },
