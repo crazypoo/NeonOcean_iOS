@@ -49,7 +49,7 @@ final class NOPreflightViewController: NODeviceAwareViewController {
 #if DEBUG
         // Keep the real capture controls above the expanding diagnostic label and
         // other hardware tests. The marker distinguishes this build from SMPTE-only builds.
-        add(NOComponents.label("LiveView 021–040 · DEBUG", style: .headline))
+        add(NOComponents.label("LiveView PERF-001–015 · DEBUG", style: .headline))
         add(NOComponents.button("Aquarium / Software (low)") { [weak self] in
             self?.toggleLiveTest(source: .aquarium, encoder: .software)
         })
@@ -158,6 +158,7 @@ final class NOPreflightViewController: NODeviceAwareViewController {
         liveDisplayTask = Task { [weak self] in
             while !Task.isCancelled {
                 self?.liveLabel?.text = peer.diagnosticText
+                peer.view.alpha = peer.frameIsStale ? 0.3 : 1
                 do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
             }
         }
@@ -166,6 +167,7 @@ final class NOPreflightViewController: NODeviceAwareViewController {
                 self?.liveDisplayTask?.cancel()
                 self?.liveDisplayTask = nil
                 self?.liveTask = nil
+                peer.view.alpha = 0.3
             }
             do {
                 try await peer.run(device: session, generation: generation, source: source, encoder: encoder, profile: profile)
