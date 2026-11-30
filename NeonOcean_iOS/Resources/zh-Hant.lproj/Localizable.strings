@@ -1510,3 +1510,5 @@
 "scene.description.polar_ocean" = "冷色調海景與岩石裝飾，呈現寒冷海域的氛圍。";
 "scene.description.seabed" = "以洞穴、貝殼和沉底寶箱裝飾海床，適合觀察底棲生物。";
 "scene.description.custom" = "由你建立或透過資源包安裝的個人化海洋場景。";
+
+"ota.authoredProfilesSupported" = "支援 2.0 自訂生命、繁殖、領地性格及潛水間隔（遊戲模型）";
