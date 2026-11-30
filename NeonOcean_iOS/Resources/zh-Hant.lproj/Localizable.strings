@@ -1305,3 +1305,6 @@
 "companion.evidence.adult_proxy" = "沿用成年食物池，幼年食性尚未獨立建模";
 "companion.evidence.standard" = "常規模擬食物網";
 "companion.evidence.unknown" = "該版本未提供";
+
+"companion.stageStocks" = "目前階段食物池";
+"companion.stageHunt" = "階段允許可見捕食或啃食";
