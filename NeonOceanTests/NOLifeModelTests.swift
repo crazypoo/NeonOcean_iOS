@@ -3,6 +3,24 @@ import XCTest
 @testable import NeonOcean_iOS
 
 nonisolated final class NOLifeModelTests: XCTestCase {
+    func testLifeSummaryAndHealthHistory() throws {
+        let data=Data(#"{"stage":"subadult","ageScale":365,"reproductionScale":30,"remainingLow":100,"remainingHigh":200,"referenceKind":"representative","dietStage":"standard"}"#.utf8)
+        let summary=try JSONDecoder().decode(NOLifeSummary.self,from:data)
+        try summary.validate()
+        XCTAssertEqual(summary.reproductionScale,30)
+        let invalid=try JSONDecoder().decode(NOLifeSummary.self,from:Data(#"{"stage":"adult","ageScale":365,"reproductionScale":365,"remainingLow":100,"remainingHigh":200,"referenceKind":"representative","dietStage":"standard"}"#.utf8))
+        XCTAssertThrowsError(try invalid.validate())
+        let health=try JSONDecoder().decode(NOHealthHistory.self,from:Data(#"{"damage":{"heat":12,"hypoxia":8},"burden":{"heat":10,"hypoxia":5},"recovery":2,"last":"hypoxia"}"#.utf8))
+        try health.validate()
+        XCTAssertEqual(health.primaryRisk,"heat")
+    }
+    func testCompanionAlbumPage() throws {
+        let data=Data(#"{"available":true,"snapshotId":9,"savedAt":1000,"recovered":false,"worldId":"legacy","worldEpoch":5,"total":1,"offset":0,"items":[{"uuid":"12345678-1234-4234-8234-123456789abc","species":"blue_whale","name":"Blue","state":"deceased"}]}"#.utf8)
+        let page=try JSONDecoder().decode(NOCompanionPage.self,from:data)
+        XCTAssertEqual(try page.validate(offset:0)?.world?.epoch,5)
+        XCTAssertEqual(page.items?.first?.state,"deceased")
+        XCTAssertThrowsError(try page.validate(offset:1))
+    }
     func testSnapshotIdentityIncludesWorldEpoch() throws {
         let a=try NOLifeStamp(id:1,savedAt:100,recovered:false,worldId:"legacy",worldEpoch:3)
         let b=try NOLifeStamp(id:1,savedAt:100,recovered:false,worldId:"legacy",worldEpoch:4)
