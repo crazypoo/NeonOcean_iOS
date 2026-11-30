@@ -270,6 +270,12 @@ final class NOLiveViewerController: UIViewController {
     private var finishing = false
     private var exportingPhoto = false
     private var generation: UUID?
+    private var intendedDevice: UUID?
+    private var wantsPlayback = false
+    private var suspended = false
+    private var visible = false
+    private var recoveryAttempts = 0
+    private var recoveryTask: Task<Void, Never>?
     private var landscape = false
     private var chrome: [UIStackView] = []
     private var normalVideoConstraints: [NSLayoutConstraint] = []
@@ -357,20 +363,35 @@ final class NOLiveViewerController: UIViewController {
         ] + normalVideoConstraints)
         NotificationCenter.default.addObserver(self, selector: #selector(suspendViewing),
             name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(resumeViewing),
+            name: UIApplication.didBecomeActiveNotification, object: nil)
     }
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        visible = true
         if !hasAppeared { hasAppeared = true; start() }
     }
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        visible = false
         stop()
         if landscape {
             landscape = false
             setNeedsUpdateOfSupportedInterfaceOrientations()
         }
     }
-    @objc private func suspendViewing() { stop() }
+    @objc private func suspendViewing() {
+        suspended = true
+        recoveryTask?.cancel(); recoveryTask = nil
+        stopMedia()
+    }
+    @objc private func resumeViewing() {
+        suspended = false
+        if wantsPlayback && visible {
+            recoveryAttempts = 0
+            scheduleRecovery()
+        }
+    }
     @objc private func toggleChrome() {
         guard landscape, !UIAccessibility.isVoiceOverRunning else { return }
         let hidden = chrome.first?.isHidden == true
@@ -416,13 +437,25 @@ final class NOLiveViewerController: UIViewController {
         return b
     }
     private func togglePlayback() {
-        if manager.isRunning { stop() } else { start() }
+        if wantsPlayback || manager.isRunning { stop() } else { start() }
     }
     private func start() {
-        guard !manager.isRunning, !finishing, device.snapshot.lanReadActive,
-              let current = device.snapshot.connectionGeneration else {
+        guard !manager.isRunning, !finishing, !suspended, visible,
+              device.snapshot.active, device.snapshot.lanReadActive,
+              let identity = device.snapshot.details?.stableID,
+              device.snapshot.connectionGeneration != nil else {
             status.text = NOL10n.text("live.lanRequired"); return
         }
+        intendedDevice = identity
+        wantsPlayback = true
+        recoveryAttempts = 0
+        startVerifiedSession()
+    }
+    private func startVerifiedSession() {
+        guard wantsPlayback, visible, !suspended, !finishing, !manager.isRunning,
+              device.snapshot.active, device.snapshot.lanReadActive,
+              let identity = intendedDevice, device.snapshot.details?.stableID == identity,
+              let current = device.snapshot.connectionGeneration else { return }
         generation = current
         let index = quality.selectedSegmentIndex
         let encoder: NOWebRTCSession.Encoder = index == 1 ? .software : index == 2 ? .v4l2 : .auto
@@ -433,17 +466,97 @@ final class NOLiveViewerController: UIViewController {
         }
     }
     private func stop() {
+        wantsPlayback = false
+        intendedDevice = nil
+        recoveryTask?.cancel(); recoveryTask = nil
+        stopMedia()
+    }
+    private func stopMedia() {
         stopRecording()
         manager.stop()
         photo.isEnabled = false
         record.isEnabled = false
-        status.text = NOL10n.text("live.stopping")
+        status.text = NOL10n.text(suspended ? "live.suspended" : "live.stopping")
+        if !manager.isRunning && !wantsPlayback {
+            quality.isEnabled = !finishing
+            play.configuration?.title = NOL10n.text("live.start")
+            play.accessibilityLabel = NOL10n.text("live.start")
+        }
+    }
+    private func scheduleRecovery() {
+        guard wantsPlayback, visible, !suspended, recoveryTask == nil,
+              recoveryAttempts < NOWebRTCRecoveryPolicy.maxAttempts,
+              let identity = intendedDevice else { return }
+        let delay = NOWebRTCRecoveryPolicy.delays[recoveryAttempts]
+        recoveryAttempts += 1
+        quality.isEnabled = false
+        status.text = NOL10n.text("live.recovering")
+        play.configuration?.title = NOL10n.text("live.stop")
+        recoveryTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(delay))
+                // Wait for the existing device coordinator to restore authenticated LAN.
+                // A new generation is allowed only for the exact same stable device ID.
+                let deadline = ContinuousClock.now + .seconds(25)
+                while ContinuousClock.now < deadline {
+                    try Task.checkCancellation()
+                    guard let self, self.wantsPlayback, self.visible, !self.suspended else { return }
+                    let snapshot = self.device.snapshot
+                    if let actual = snapshot.details?.stableID, actual != identity {
+                        self.stop()
+                        self.status.text = NOL10n.text("live.deviceChanged")
+                        return
+                    }
+                    if snapshot.active, snapshot.lanReadActive, snapshot.details?.stableID == identity,
+                       let generation = snapshot.connectionGeneration, !self.manager.isRunning, !self.finishing {
+                        do {
+                            let cap = try await self.device.liveCapabilities(generation: generation)
+                            try Task.checkCancellation()
+                            if !cap.supported || cap.aquariumSource != true {
+                                self.stop()
+                                self.status.text = NOL10n.text("live.unsupported")
+                                return
+                            }
+                            if cap.mediaBusy != true && cap.sharedStarting != true {
+                                self.recoveryTask = nil
+                                self.startVerifiedSession()
+                                return
+                            }
+                        } catch {
+                            try Task.checkCancellation()
+                            guard NOWebRTCRecoveryPolicy.isTransient(error) else {
+                                self.stop()
+                                self.status.text = NOL10n.text("live.failed")
+                                return
+                            }
+                        }
+                    }
+                    try await Task.sleep(for: .seconds(1))
+                }
+                guard let self else { return }
+                self.recoveryTask = nil
+                if self.recoveryAttempts < NOWebRTCRecoveryPolicy.maxAttempts {
+                    self.scheduleRecovery()
+                } else {
+                    self.stop()
+                    self.quality.isEnabled = true
+                    self.play.configuration?.title = NOL10n.text("live.start")
+                    self.status.text = NOL10n.text("live.recoveryExhausted")
+                }
+            } catch { return }
+        }
     }
     private func update(_ state: NOWebRTCManager.State, _ diagnostic: String) {
         let session = manager.session
         let snapshot = device.snapshot
-        if manager.isRunning && (snapshot.connectionGeneration != generation || !snapshot.lanReadActive) {
+        if let actual = snapshot.details?.stableID, let expected = intendedDevice, actual != expected {
             stop()
+            status.text = NOL10n.text("live.deviceChanged")
+            return
+        }
+        if manager.isRunning && (snapshot.connectionGeneration != generation || !snapshot.lanReadActive || !snapshot.active) {
+            stopMedia()
+            scheduleRecovery()
             return
         }
         let playing = state == .playing && !session.frameIsStale
@@ -451,16 +564,27 @@ final class NOLiveViewerController: UIViewController {
         case .playing: status.text = NOL10n.text("live.playing")
         case .connecting: status.text = NOL10n.text(session.decodedFrames > 0 ? "live.stalled" : "live.connecting")
         case .stopping: status.text = NOL10n.text("live.stopping")
-        case .idle: status.text = NOL10n.text("live.idle")
+        case .idle:
+            status.text = NOL10n.text(suspended ? "live.suspended" : "live.idle")
+            if wantsPlayback && !suspended { scheduleRecovery() }
         case .failed(let error):
             status.text = NOL10n.text("live.failed") + ": " + error
             status.accessibilityHint = diagnostic
+            if wantsPlayback && manager.lastFailureRecoverable && recoveryAttempts < NOWebRTCRecoveryPolicy.maxAttempts {
+                scheduleRecovery()
+            } else {
+                wantsPlayback = false
+                intendedDevice = nil
+            }
         }
-        if state == .idle || !manager.isRunning {
-            quality.isEnabled = !finishing
+        if !manager.isRunning {
+            quality.isEnabled = !finishing && !wantsPlayback
         }
-        play.configuration?.title = NOL10n.text(manager.isRunning ? "live.stop" : "live.start")
-        play.accessibilityLabel = NOL10n.text(manager.isRunning ? "live.stop" : "live.start")
+        if playing && recoveryAttempts > 0 && session.decodedFrames >= 20 {
+            recoveryAttempts = 0
+        }
+        play.configuration?.title = NOL10n.text(wantsPlayback || manager.isRunning ? "live.stop" : "live.start")
+        play.accessibilityLabel = NOL10n.text(wantsPlayback || manager.isRunning ? "live.stop" : "live.start")
         photo.isEnabled = playing && !exportingPhoto && session.latestPhotoFrame() != nil
         record.isEnabled = !finishing && (recordTask != nil || (playing && session.latestPhotoFrame() != nil))
         if !playing && recordTask != nil { stopRecording() }
