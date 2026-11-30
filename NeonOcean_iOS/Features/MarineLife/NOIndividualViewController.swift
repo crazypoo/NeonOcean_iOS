@@ -38,7 +38,7 @@ final class NOIndividualViewController: NODeviceAwareViewController {
         heading(NOL10n.text("life.individual"), detail: uuid)
         add(refresh); add(lineage)
         body.axis = .vertical; body.spacing = 12; add(body)
-        NotificationCenter.default.addObserver(self, selector: #selector(reduceMotionChanged), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(reduceMotionChanged(_:)), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
         built = true
         renderDevice(deviceSession.snapshot)
     }
@@ -54,9 +54,12 @@ final class NOIndividualViewController: NODeviceAwareViewController {
                 self.load()
             }
         }
-        reduceMotionChanged()
+        updatePreviewMotion()
     }
-    @objc private func reduceMotionChanged() {
+    @objc private func reduceMotionChanged(_ notification: Notification) {
+        updatePreviewMotion()
+    }
+    private func updatePreviewMotion() {
         guard let preview = creaturePreview else { return }
         preview.previewEnabled = previewVisible && !UIAccessibility.isReduceMotionEnabled
         if preview.previewEnabled { preview.updateAnimation() } else { preview.stopPreview() }
