@@ -71,6 +71,12 @@ final class NOTabBarController: PTBaseTabBarViewController {
         feeding?.stopForLifecycle()
         deviceSession.stopFeeding()
     }
+    func pauseForBackground() {
+        diagnostics?.stopMotion()
+        feeding?.stopForLifecycle()
+        deviceSession.pauseForBackground()
+    }
+    // Permanent scene teardown, not ordinary screen lock or app switching.
     func stopHardware() {
         diagnostics?.stopHardware()
         feeding?.stopForLifecycle()
