@@ -1634,3 +1634,33 @@
 "creator.profile.option.father" = "雄性亲代孵化";
 "ota.sceneEcologySupported" = "支持场景生态与物质循环倍率（海床需要区域生境；不重置资源池）";
 "ota.authoredNurseriesSupported" = "支持自定义岸边、冰面及深水育幼、季节繁殖；淡水需要真实淡水生境";
+
+
+/* LiveView 061–080 */
+"live.title" = "实时海洋馆";
+"live.auto" = "自动";
+"live.low" = "流畅";
+"live.standard" = "标准";
+"live.close" = "关闭";
+"live.fullscreen" = "横竖屏";
+"live.overlay" = "生态";
+"live.start" = "播放";
+"live.stop" = "停止";
+"live.photo" = "截图";
+"live.record" = "录像";
+"live.endRecord" = "结束录像";
+"live.quality" = "画质";
+"live.idle" = "等待播放";
+"live.rotationUnavailable" = "当前无法旋转屏幕";
+"live.lanRequired" = "请先连接海洋馆的局域网";
+"live.stopping" = "正在停止播放";
+"live.playing" = "实时画面";
+"live.stalled" = "画面暂时停滞";
+"live.connecting" = "连接中…";
+"live.failed" = "播放失败";
+"live.shared" = "共享编码";
+"live.protection" = "负载保护";
+"live.snapshot" = "生态快照";
+"live.noSnapshot" = "暂无生态快照";
+"live.exportFailed" = "未能保存图片或录像";
+"live.saved" = "已保存到相册";
