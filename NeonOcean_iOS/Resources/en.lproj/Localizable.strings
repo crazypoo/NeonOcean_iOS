@@ -1286,3 +1286,12 @@
 "companion.care.acclimation" = "Observed model risk: Acclimation cost. Check the environment and allow recovery.";
 "companion.care.acidification" = "Observed model risk: Acidification. Check the environment and allow recovery.";
 "companion.care.age" = "Observed model risk: Natural aging. Check the environment and allow recovery.";
+
+"companion.album" = "Companions & memories";
+"companion.albumHint" = "Favorite individuals in this world, including remembered lives. Up to 100 entries.";
+"companion.state.living" = "Living";
+"companion.state.deceased" = "Remembered";
+"companion.state.migrated" = "Moved to another world";
+"companion.state.removed" = "Removed by owner";
+"companion.state.unknown" = "Status not recorded";
+"population.error.favorite_capacity" = "This world's 100 favorite records are full.";
