@@ -13,6 +13,11 @@ nonisolated enum NORecoveryPolicy {
         guard let expected,let actual else { return false }
         return expected == actual
     }
+    /// Resuming a live session is distinct from optional cold-launch reconnect.
+    /// Never reconnect in background or to a different remembered identity.
+    static func mayReconnectForeground(active: Bool,automatic: Bool,resuming: UUID?,remembered: UUID?) -> Bool {
+        active && remembered != nil && (automatic || sameDevice(expected:resuming,actual:remembered))
+    }
     static func mayRecover(expected: UUID?, remembered: UUID?, now: Date, deadline: Date, enabled: Bool) -> Bool {
         enabled && sameDevice(expected:expected,actual:remembered) && now < deadline
     }
