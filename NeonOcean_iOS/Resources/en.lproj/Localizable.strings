@@ -1438,3 +1438,5 @@
 
 "foodweb.sixPoolGate.unclassifiedDeath" = "Unclassified death mass";
 "foodweb.sixPoolGate.explicitDeathExport" = "Explicit death export";
+
+"foodweb.poolResidual.five" = "Five-pool residual / tolerance";

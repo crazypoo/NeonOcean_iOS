@@ -197,6 +197,18 @@ nonisolated final class NOEcologyTests: XCTestCase {
         resource["stockAdded"]=2
         XCTAssertThrowsError(try NOEcologicalBalance.validateLedger(resource,stockCurrent:100,detritusCurrent:0,diagnosticGate:gate))
     }
+    func testIndividualPoolFailureBelowGlobalTolerance() throws {
+        let raw = #"{"opening":100,"input":0,"output":0,"current":100.002,"residual":0.002,"tolerance":0.005,"poolTolerance":0.002,"poolMaxResidual":0,"stockResidual":0.002,"detritusResidual":0,"fiveResidual":0.002,"bodyResidual":0,"transferMismatch":0,"unclassifiedGrowth":0,"unclassifiedShrinkage":0,"passed":false,"mode":"parallel_calibration","poolChecks":{"stock":{"residual":0.002,"tolerance":0.001},"detritus":{"residual":0,"tolerance":0.001},"digest":{"residual":0,"tolerance":0.002},"gut":{"residual":0,"tolerance":0.002},"mineral":{"residual":0,"tolerance":0.002},"five":{"residual":0.002,"tolerance":0.005}}}"#
+        let gate=try JSONDecoder().decode(NOSixPoolGate.self,from:Data(raw.utf8))
+        try gate.validate()
+        var resource=Dictionary(uniqueKeysWithValues:NOEcologicalBalance.ledgerKeys.map{($0,0.0)})
+        resource["stockOpening"]=100
+        try NOEcologicalBalance.validateLedger(resource,stockCurrent:100.002,detritusCurrent:0,diagnosticGate:gate)
+        let invalid=try JSONDecoder().decode(NOSixPoolGate.self,from:Data(raw.replacingOccurrences(of:"false",with:"true").utf8))
+        XCTAssertThrowsError(try invalid.validate())
+        let widened=try JSONDecoder().decode(NOSixPoolGate.self,from:Data(raw.replacingOccurrences(of:#""stock":{"residual":0.002,"tolerance":0.001}"#,with:#""stock":{"residual":0.002,"tolerance":0.003}"#).replacingOccurrences(of:"false",with:"true").utf8))
+        XCTAssertThrowsError(try NOEcologicalBalance.validateLedger(resource,stockCurrent:100.002,detritusCurrent:0,diagnosticGate:widened))
+    }
     func testFivePoolMaterialLedger() throws {
         var v=Dictionary(uniqueKeysWithValues:NOEcologicalBalance.materialKeys.map{($0,0.0)})
         v["digestOpening"]=2; v["digestCurrent"]=2

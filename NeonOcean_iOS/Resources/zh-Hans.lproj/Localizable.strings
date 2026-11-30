@@ -1438,3 +1438,5 @@
 
 "foodweb.sixPoolGate.unclassifiedDeath" = "未分类死亡质量";
 "foodweb.sixPoolGate.explicitDeathExport" = "明确死亡流出";
+
+"foodweb.poolResidual.five" = "五池总残差 / 容差";

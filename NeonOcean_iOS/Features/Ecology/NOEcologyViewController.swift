@@ -292,6 +292,13 @@ final class NOEcologyViewController: NODeviceAwareViewController {
             for (key,n) in [("residual",gate.residual),("tolerance",gate.tolerance),("poolMaxResidual",gate.poolMaxResidual),("poolTolerance",gate.poolTolerance),("stockResidual",gate.stockResidual),("detritusResidual",gate.detritusResidual),("fiveResidual",gate.fiveResidual),("bodyResidual",gate.bodyResidual),("transferMismatch",gate.transferMismatch),("unclassifiedGrowth",gate.unclassifiedGrowth),("unclassifiedShrinkage",gate.unclassifiedShrinkage),("unclassifiedDeath",gate.unclassifiedDeath ?? 0),("explicitDeathExport",gate.explicitDeathExport ?? 0)] {
                 rows.append(f.field("foodweb.sixPoolGate."+key,String(format:"%.8f",n)))
             }
+            if let checks=gate.poolChecks {
+                for key in ["stock","detritus","digest","gut","mineral","five"] {
+                    if let check=checks[key] {
+                        rows.append(f.field("foodweb.poolResidual."+key,String(format:"%.8f / %.8f",check.residual,check.tolerance)))
+                    }
+                }
+            }
             body.addArrangedSubview(NOComponents.card(rows))
         }
         if let six=value.sixPoolShadow {

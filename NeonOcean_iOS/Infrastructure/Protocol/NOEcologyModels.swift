@@ -251,6 +251,11 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
             try gate.validate()
             guard abs(stockResidual-gate.stockResidual)<=max(1e-8,gate.tolerance*1e-4),
                   abs(detritusResidual-gate.detritusResidual)<=max(1e-8,gate.tolerance*1e-4) else { throw NOTransactionV1.Failure.invalidModel }
+            if let checks=gate.poolChecks {
+                for (key,residual,tolerance) in [("stock",stockResidual,max(0.001,added*1e-8)),("detritus",detritusResidual,max(0.001,wasteAdded*1e-8))] {
+                    guard let row=checks[key],abs(row.residual-residual)<=max(1e-8,tolerance*1e-4),abs(row.tolerance-tolerance)<=max(1e-9,tolerance*1e-8) else { throw NOTransactionV1.Failure.invalidModel }
+                }
+            }
             if !gate.passed { return } // coherent failing snapshot is inspectable
         }
         guard abs(stockResidual)<=max(0.001,added*0.00000001),abs(detritusResidual)<=max(0.001,wasteAdded*0.00000001) else { throw NOTransactionV1.Failure.invalidModel }
@@ -278,6 +283,13 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
             try gate.validate()
             guard abs(gate.fiveResidual-residual)<=max(1e-8,gate.tolerance*1e-4),
                   abs(gate.poolMaxResidual-poolMax)<=max(1e-8,gate.poolTolerance*1e-4) else { throw NOTransactionV1.Failure.invalidModel }
+            if let checks=gate.poolChecks {
+                for key in ["digest","gut","mineral","five"] {
+                    let delta=key=="five" ? residual : v(key+"Current")-(v(key+"Opening")+v(key+"In")-v(key+"Out"))
+                    let limit=key=="five" ? tolerance : max(0.002,v(key+"In")*1e-8)
+                    guard let row=checks[key],abs(row.residual-delta)<=max(1e-8,limit*1e-4),abs(row.tolerance-limit)<=max(1e-9,limit*1e-8) else { throw NOTransactionV1.Failure.invalidModel }
+                }
+            }
             if !gate.passed { return }
         }
         guard poolsPass,abs(residual)<=tolerance else { throw NOTransactionV1.Failure.invalidModel }
@@ -558,6 +570,11 @@ nonisolated struct NOSixPoolGate: Decodable, Equatable, Sendable {
     let unclassifiedShrinkage:Double
     var unclassifiedDeath:Double? = nil
     var explicitDeathExport:Double? = nil
+    var poolChecks:[String:PoolCheck]? = nil
+    struct PoolCheck:Decodable,Equatable,Sendable {
+        let residual:Double
+        let tolerance:Double
+    }
     let passed:Bool
     let mode:String
     func validate() throws {
@@ -567,7 +584,16 @@ nonisolated struct NOSixPoolGate: Decodable, Equatable, Sendable {
               abs(tolerance-max(0.005,max(abs(input),abs(output))*1e-8))<=max(1e-9,tolerance*1e-8),
               poolTolerance>=0.002,
               abs(residual-(current-(opening+input-output)))<=max(1e-8,tolerance*1e-4) else { throw NOLifeFailure.invalid }
-        let expected=poolMaxResidual<=poolTolerance && input >= -tolerance && output >= -tolerance && errors.allSatisfy({abs($0)<=tolerance})
+        if let checks=poolChecks {
+            guard Set(checks.keys)==Set(["stock","detritus","digest","gut","mineral","five"]),
+                  checks.values.allSatisfy({$0.residual.isFinite && $0.tolerance.isFinite && $0.tolerance>0}),
+                  abs((checks["stock"]?.residual ?? .infinity)-stockResidual)<=max(1e-8,tolerance*1e-4),
+                  abs((checks["detritus"]?.residual ?? .infinity)-detritusResidual)<=max(1e-8,tolerance*1e-4),
+                  abs((checks["five"]?.residual ?? .infinity)-fiveResidual)<=max(1e-8,tolerance*1e-4),
+                  abs((["digest","gut","mineral"].compactMap({checks[$0].map{abs($0.residual)}}).max() ?? 0) - poolMaxResidual)<=max(1e-8,poolTolerance*1e-4) else { throw NOLifeFailure.invalid }
+        }
+        let poolsPass=poolChecks?.values.allSatisfy({abs($0.residual)<=$0.tolerance}) ?? true
+        let expected=poolsPass && poolMaxResidual<=poolTolerance && input >= -tolerance && output >= -tolerance && errors.allSatisfy({abs($0)<=tolerance})
         guard expected==passed else { throw NOLifeFailure.invalid }
     }
 }
