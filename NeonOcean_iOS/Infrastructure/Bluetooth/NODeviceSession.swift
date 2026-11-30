@@ -238,8 +238,9 @@ final class NODeviceSession {
         // Keep BLE state observation and the verified lane; do not start
         // discovery, pairing or new business requests in the background.
         bonjour?.stop()
+        transactionLane?.updateBonjour(host:nil,port:nil)
         snapshot.bonjourDiscovered=false
-        if snapshot.phase != .ready,operation != nil { disconnectLink() }
+        if snapshot.phase != .ready,snapshot.phase != .stopping,operation != nil { disconnectLink() }
         publish()
     }
 
@@ -2031,7 +2032,10 @@ private final class NOBonjourDiscovery: NSObject, @preconcurrency NetServiceBrow
         super.init()
         browser.delegate = self
     }
-    func start() { browser.searchForServices(ofType:"_neonocean._tcp.",inDomain:"local.") }
+    func start() {
+        browser.delegate=self
+        browser.searchForServices(ofType:"_neonocean._tcp.",inDomain:"local.")
+    }
     func stop() { service?.stop(); service?.delegate = nil; service = nil; browser.stop(); browser.delegate = nil }
     func netServiceBrowser(_ browser: NetServiceBrowser,didFind service: NetService,moreComing: Bool) {
         guard service.name.lowercased() == name.lowercased() else { return }
