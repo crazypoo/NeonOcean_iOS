@@ -150,6 +150,8 @@ nonisolated final class NOOTAV1Tests: XCTestCase {
             "metabolism":["rateFactor":1.25,"assimilation":0.6,"excretionSeconds":90]
         ]
         try NOResourceProfilesV2.validate(valid,shape:"fish")
+        try NOResourceProfilesV2.validate(["combat":["powerFactor":1.2,"defendGroup":true]],shape:"fish")
+        XCTAssertThrowsError(try NOResourceProfilesV2.validate(["combat":["powerFactor":2.0,"defendGroup":true]],shape:"fish"))
         var bad=valid
         bad["genetics"]=["mutationRate":0.5,"mutationStrength":0.5,"protogyny":false]
         XCTAssertThrowsError(try NOResourceProfilesV2.validate(bad,shape:"fish"))
@@ -162,7 +164,7 @@ nonisolated final class NOOTAV1Tests: XCTestCase {
         bad=valid
         bad["metabolism"]=["rateFactor":1.25,"assimilation":1.2,"excretionSeconds":90]
         XCTAssertThrowsError(try NOResourceProfilesV2.validate(bad,shape:"fish"))
-        let raw = Data(#"{"revision":8,"engineVersion":"2.0.0","species":[],"capabilities":{"revision":1,"packSchemas":[1,2],"maxArchive":262144,"maxVersions":4,"features":["authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval","authoredGenetics","authoredSocial","authoredLocalMigration","authoredSubstrate","authoredMetabolism"]}}"#.utf8)
+        let raw = Data(#"{"revision":8,"engineVersion":"2.0.0","species":[],"capabilities":{"revision":1,"packSchemas":[1,2],"maxArchive":262144,"maxVersions":4,"features":["authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval","authoredGenetics","authoredSocial","authoredLocalMigration","authoredSubstrate","authoredMetabolism","authoredCombat"]}}"#.utf8)
         let value = try JSONDecoder().decode(NOResourceCatalog.self,from:raw)
         try value.validate()
         XCTAssertTrue(value.supportsExtendedProfiles)
