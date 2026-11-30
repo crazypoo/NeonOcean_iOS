@@ -346,6 +346,9 @@
 "eco.event.creature.life.death" = "死亡";
 "eco.event.creature.life.mutation" = "變異";
 "eco.event.creature.life.brood" = "開始繁殖孕育";
+"eco.event.creature.life.brood_wait" = "繁殖等待";
+"eco.event.creature.life.brood_recovered" = "繁殖條件恢復";
+"eco.event.creature.life.brood_loss" = "未出生後代損失";
 "eco.event.creature.life.courtship" = "求偶";
 "eco.event.creature.life.sex_change" = "性別轉換";
 "eco.event.creature.life.rest" = "休息";
