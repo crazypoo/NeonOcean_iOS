@@ -99,6 +99,66 @@ nonisolated struct NODeviceDiagnostics: Decodable, Equatable, Sendable {
     let world: World?
     let worldError: String?
     let engine: Engine?
+    let performance: Performance?
+    struct Performance: Decodable, Equatable, Sendable {
+        let stale: Bool?
+        let sampleAgeSeconds: Double?
+        let fps: Double?
+        let population: Int?
+        let thermalLevel: Int?
+        let memoryLevel: Int?
+        let memoryBytes: UInt64?
+        let completedSimSteps: UInt64?
+        let droppedSimSeconds: Double?
+        let droppedFrameSeconds: Double?
+        let droppedWorkerSeconds: Double?
+        let uninitializedSeconds: Double?
+        let simDebtSeconds: Double?
+        let saveErrors: Int?
+        let saveDurationMs: Double?
+        let tickMs: Double?
+        let internalScale: Double?
+        let atlasPages: Int?
+        let spriteCache: Int?
+    }
+    /// Strict numeric allowlist: never serializes arbitrary device text or identifiers.
+    func redactedReport() throws -> String {
+        var report: [String: Any] = ["schemaVersion": 1]
+        func add(_ key: String, _ value: Double?) {
+            if let value, value.isFinite, value >= 0 { report[key] = value }
+        }
+        add("diskFreeBytes", diskFreeBytes.map(Double.init))
+        if let value = cpuTemperatureC, value.isFinite { report["cpuTemperatureC"] = value }
+        add("memoryTotalKiB", memoryKiB?.total.map(Double.init))
+        add("memoryAvailableKiB", memoryKiB?.available.map(Double.init))
+        if let performance {
+            report["sampleStale"] = performance.stale != false
+            if performance.stale == false {
+                add("sampleAgeSeconds", performance.sampleAgeSeconds)
+                add("fps", performance.fps)
+                add("population", performance.population.map(Double.init))
+                add("thermalLevel", performance.thermalLevel.map(Double.init))
+                add("memoryLevel", performance.memoryLevel.map(Double.init))
+                add("memoryBytes", performance.memoryBytes.map(Double.init))
+                add("completedSimSteps", performance.completedSimSteps.map(Double.init))
+                add("droppedSimSeconds", performance.droppedSimSeconds)
+                add("droppedFrameSeconds", performance.droppedFrameSeconds)
+                add("droppedWorkerSeconds", performance.droppedWorkerSeconds)
+                add("uninitializedSeconds", performance.uninitializedSeconds)
+                add("simDebtSeconds", performance.simDebtSeconds)
+                add("saveErrors", performance.saveErrors.map(Double.init))
+                add("saveDurationMs", performance.saveDurationMs)
+                add("tickMs", performance.tickMs)
+                add("internalScale", performance.internalScale)
+                add("atlasPages", performance.atlasPages.map(Double.init))
+                add("spriteCache", performance.spriteCache.map(Double.init))
+            }
+        } else {
+            report["sampleStale"] = true // legacy telemetry is not freshness-validated
+        }
+        let bytes = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
+        return String(decoding: bytes, as: UTF8.self)
+    }
     struct Engine: Decodable, Equatable, Sendable {
         let fps: Double?
         let quality: String?
