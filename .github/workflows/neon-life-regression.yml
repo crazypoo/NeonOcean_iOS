@@ -3,18 +3,6 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - 'NeonOcean_iOS/Infrastructure/Protocol/NOLifeModels.swift'
-      - 'NeonOcean_iOS/Infrastructure/Protocol/NOSceneV1.swift'
-      - 'NeonOcean_iOS/Features/Ecology/**'
-      - 'NeonOceanTests/NOSceneV1Tests.swift'
-      - 'NeonOcean_iOS/Features/MarineLife/**'
-      - 'NeonOcean_iOS/Resources/species_education_v1.json'
-      - 'NeonOcean_iOS/Resources/life_model_audit_v1.json'
-      - 'NeonOceanTests/NOLifeModelTests.swift'
-      - 'Scripts/sync_food_web.py'
-      - 'Scripts/validate_protocols.sh'
-      - '.github/workflows/neon-life-regression.yml'
 permissions:
   contents: read
 jobs:
@@ -27,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: crazypoo/NeonOcean_Raspberry
-          ref: d3e394311a3214e86d0a0283c7995d7408426bdf
+          ref: 98c6428a36b6daf5e69a241443eb19fccb5e735b
           path: raspberry
       - name: Record pinned input commits
         run: |
@@ -42,20 +30,11 @@ jobs:
           python3 ios/Scripts/sync_food_web.py raspberry/godot/data/food_web_v1.json --check
           cmp ios/NeonOcean_iOS/Resources/species_education_v1.json raspberry/godot/data/species_education_v1.json
           cmp ios/NeonOcean_iOS/Resources/life_model_audit_v1.json raspberry/godot/data/life_model_audit_v1.json
-      - name: Raspberry food web and education
+      - name: Raspberry full Python regression
         working-directory: raspberry
         run: |
-          python3 -m unittest discover -s tests -p 'test_food_web.py'
-          python3 -m unittest discover -s tests -p 'test_diet_edge_audit.py'
-          python3 -m unittest discover -s tests -p 'test_species_education.py'
-          python3 -m unittest discover -s tests -p 'test_life*.py'
-          command -v openssl
-          python3 -m unittest discover -s tests -p 'test_ota.py'
-          python3 -m unittest discover -s tests -p 'test_scenes.py'
-          python3 -m unittest discover -s tests -p 'test_lan.py'
-          python3 -m unittest discover -s tests -p 'test_world_store.py'
-          python3 -m unittest discover -s tests -p 'test_worlds.py'
-          python3 -m unittest discover -s tests -p 'test_software_release.py'
+          set -o pipefail
+          python3 -m unittest discover -s tests -v 2>&1 | tee ../provenance/python.log
       - name: Upload cross-platform provenance
         if: always()
         uses: actions/upload-artifact@v4
@@ -79,3 +58,22 @@ jobs:
           swift --version
       - name: Protocol and renderer tests
         run: bash Scripts/validate_protocols.sh
+      - name: Full Xcode Debug, Release and hosted XCTest
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/master-ios"
+          git rev-parse HEAD > "$RUNNER_TEMP/master-ios/source-sha.txt"
+          xcodebuild -version > "$RUNNER_TEMP/master-ios/xcode.txt"
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/master-ios/simulators.json"
+          uuid=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))["devices"]; print(next(x["udid"] for k in sorted(d,reverse=True) if "iOS" in k for x in d[k] if x["isAvailable"] and x["name"].startswith("iPhone")))' "$RUNNER_TEMP/master-ios/simulators.json")
+          NEONOCEAN_TEST_DESTINATION="platform=iOS Simulator,id=$uuid" NEONOCEAN_QA_RUN_DIR="$RUNNER_TEMP/master-ios" bash Scripts/validate_preflight.sh 2>&1 | tee "$RUNNER_TEMP/master-ios/preflight.log"
+      - name: Upload Xcode evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: master-ios-evidence
+          path: |
+            ${{ runner.temp }}/master-ios/*.txt
+            ${{ runner.temp }}/master-ios/*.log
+            ${{ runner.temp }}/master-ios/*.xcresult
+          if-no-files-found: error
