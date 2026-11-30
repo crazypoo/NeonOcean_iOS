@@ -38,6 +38,7 @@ final class NOIndividualViewController: NODeviceAwareViewController {
         heading(NOL10n.text("life.individual"), detail: uuid)
         add(refresh); add(lineage)
         body.axis = .vertical; body.spacing = 12; add(body)
+        NotificationCenter.default.addObserver(self, selector: #selector(reduceMotionChanged), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
         built = true
         renderDevice(deviceSession.snapshot)
     }
@@ -53,8 +54,12 @@ final class NOIndividualViewController: NODeviceAwareViewController {
                 self.load()
             }
         }
-        creaturePreview?.previewEnabled = !UIAccessibility.isReduceMotionEnabled
-        creaturePreview?.updateAnimation()
+        reduceMotionChanged()
+    }
+    @objc private func reduceMotionChanged() {
+        guard let preview = creaturePreview else { return }
+        preview.previewEnabled = previewVisible && !UIAccessibility.isReduceMotionEnabled
+        if preview.previewEnabled { preview.updateAnimation() } else { preview.stopPreview() }
     }
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
@@ -174,6 +179,7 @@ final class NOIndividualViewController: NODeviceAwareViewController {
         for (key, score) in meters {
             views.append(f.field(key, f.number(score) + "/100"))
             let bar = UIProgressView(progressViewStyle: .default); bar.progress = Float(score / 100)
+            bar.isAccessibilityElement = false // The adjacent text already exposes the exact value.
             views.append(bar)
         }
         if let offset = v.thermalAcclimation {
