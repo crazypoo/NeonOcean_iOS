@@ -7,6 +7,7 @@ nonisolated enum NODeviceCommand: Sendable {
     case foodWeb(biome: String, offset: Int, limit: Int)
     case foodWebExtended(biome: String, offset: Int, limit: Int)
     case creatures(offset: Int, limit: Int)
+    case companions(offset:Int,limit:Int)
     case events(offset: Int, limit: Int)
     case territories(offset: Int, limit: Int)
     case relations(offset: Int, limit: Int)
@@ -24,6 +25,7 @@ nonisolated enum NODeviceCommand: Sendable {
         case .status: "status"
         case .diagnostics: "diagnostics"
         case .creatures: "creatures"
+        case .companions: "companions"
         case .events: "events"
         case .territories: "territories"
         case .relations: "relations"
@@ -42,11 +44,11 @@ nonisolated enum NODeviceCommand: Sendable {
         }
         var request = Request(op: rawValue)
         switch self {
-        case .creatures(let offset, let limit), .events(let offset, let limit),
+        case .creatures(let offset, let limit),.companions(let offset,let limit), .events(let offset, let limit),
              .territories(let offset, let limit), .relations(let offset, let limit):
             let maximum: Int
             switch self {
-            case .creatures: maximum = 100
+            case .creatures,.companions: maximum = 100
             case .events: maximum = 512
             case .territories: maximum = 64
             case .relations: maximum = 768
