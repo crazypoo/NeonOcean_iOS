@@ -31,7 +31,8 @@ final class NOWebRTCSession {
     private var congestionReduced = false
     private(set) var nativeStats = NOWebRTCStats()
     var videoSize: CGSize { counter.size }
-    var frameIsStale: Bool { decodedFrames == 0 || counter.ageSeconds > 3 }
+    var frameAgeSeconds: TimeInterval { counter.ageSeconds }
+    var frameIsStale: Bool { decodedFrames == 0 || frameAgeSeconds > 3 }
     var isSharedPlayback: Bool { sharedActive }
     var activeEncoder: String? { currentEncoder }
     var activeFPS: Int? { currentCaptureFps }
@@ -689,6 +690,11 @@ final class NOWebRTCManager {
     private(set) var state: State = .idle
     private(set) var lastFailureRecoverable = false
     private(set) var lastFailureUnsupported = false
+    private var evidence: NOWebRTCPlaybackEvidence?
+    func evidenceReport() -> String? {
+        guard let evidence, let bytes = try? JSONEncoder().encode(evidence) else { return nil }
+        return String(data: bytes, encoding: .utf8)
+    }
     private var task: Task<Void, Never>?
     private var observer: Task<Void, Never>?
     var isRunning: Bool { task != nil }
@@ -706,6 +712,10 @@ final class NOWebRTCManager {
         state = .connecting
         lastFailureRecoverable = false
         lastFailureUnsupported = false
+        evidence = NOWebRTCPlaybackEvidence(source: source.rawValue, requestedEncoder: encoder.rawValue,
+                                          profile: profile.rawValue,
+                                          appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown",
+                                          appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown")
         session.view.alpha = 0.3
         onUpdate(state, "Connecting")
         observer = Task { @MainActor [weak self, session] in
@@ -717,6 +727,8 @@ final class NOWebRTCManager {
                         self.state = session.frameIsStale ? .connecting : .playing
                     }
                     session.view.alpha = session.frameIsStale ? 0.3 : 1
+                    self.evidence?.observe(frames: session.decodedFrames, age: session.frameAgeSeconds,
+                                           nativeFrames: session.nativeStats.framesDecoded, encoder: session.activeEncoder)
                     onUpdate(self.state, session.diagnosticText)
                 } else { return }
                 do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
@@ -739,6 +751,8 @@ final class NOWebRTCManager {
             self?.observer = nil
             self?.task = nil
             self?.state = final
+            self?.evidence?.finished = true
+            self?.evidence?.failed = final != .idle
             session.view.alpha = 0.3
             onUpdate(final, message + "\n" + session.diagnosticText)
         }
@@ -820,5 +834,51 @@ nonisolated enum NOWebRTCRecoveryPolicy {
         }
         if let failure = error as? NOTransactionV1.Failure { return failure == .disconnected || failure == .timedOut }
         return false
+    }
+}
+
+
+/// Local value-only evidence for one uninterrupted manager run. Does not prove
+/// photons on the display, hardware decode, or a scientific ecology result.
+nonisolated struct NOWebRTCPlaybackEvidence: Codable, Sendable {
+    let source: String
+    let requestedEncoder: String
+    let profile: String
+    let appVersion: String
+    let appBuild: String
+    var startedAt: Double = Date.now.timeIntervalSince1970
+    var startedUptime: Double = ProcessInfo.processInfo.systemUptime
+    var firstFrameSeconds: Double?
+    var elapsedSeconds: Double = 0
+    var observedPlayingSeconds: Double = 0
+    var observations = 0
+    var staleObservations = 0
+    var counterResets = 0
+    var rendererFrames = 0
+    var sdkDecodedFrames: Int?
+    var encoder: String?
+    var maxFrameAgeSeconds: Double = 0
+    var maxObservationGapSeconds: Double = 0
+    var finished = false
+    var failed = false
+    private var lastObservation: Double?
+    mutating func observe(frames: Int, age: Double, nativeFrames: Int?, encoder: String?,
+                          now: Double = ProcessInfo.processInfo.systemUptime) {
+        guard now.isFinite, now >= startedUptime, age.isFinite, age >= 0 else { return }
+        if let lastObservation, now-lastObservation < 0.9 { return }
+        elapsedSeconds = now-startedUptime
+        if frames < rendererFrames { counterResets += 1 }
+        if frames > 0 && firstFrameSeconds == nil { firstFrameSeconds = elapsedSeconds }
+        if let first = firstFrameSeconds {
+            observedPlayingSeconds = max(0, elapsedSeconds-first)
+            if frames == 0 || age > 3 { staleObservations += 1 }
+            maxFrameAgeSeconds = max(maxFrameAgeSeconds,age)
+            if let lastObservation { maxObservationGapSeconds = max(maxObservationGapSeconds,now-lastObservation) }
+        }
+        observations += 1
+        rendererFrames = frames
+        sdkDecodedFrames = nativeFrames
+        self.encoder = encoder
+        lastObservation = now
     }
 }
