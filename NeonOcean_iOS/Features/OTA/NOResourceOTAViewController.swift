@@ -825,6 +825,7 @@ private final class NOResourceCreatorViewController: UIViewController {
     private let sizeChoice = UISegmentedControl(items:["●","●●","●●●"])
     private let speedChoice = UISegmentedControl(items:["🐌","🐟","⚡"])
     private let bubbles = UISegmentedControl(items:["🫧","🫧🫧","🫧🫧🫧"])
+    private let growthChoice = UISegmentedControl(items:[NOL10n.text("creator.growth.default"),NOL10n.text("creator.growth.short"),NOL10n.text("creator.growth.long")])
     private let school = UISwitch()
     private let dayNight = UISwitch()
     private let sceneName = UITextField()
@@ -886,6 +887,8 @@ private final class NOResourceCreatorViewController: UIViewController {
             control.addTarget(self,action:#selector(refreshPreview),for:.valueChanged)
             control.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive = true
         }
+        growthChoice.selectedSegmentIndex = 0
+        growthChoice.accessibilityLabel = NOL10n.text("creator.growth.title")
         accentPalette.selectedSegmentIndex = 2; finPalette.selectedSegmentIndex = 4
         sizeChoice.selectedSegmentIndex = 1; speedChoice.selectedSegmentIndex = 1
         bubbles.selectedSegmentIndex = 1; school.isOn = true
@@ -962,9 +965,17 @@ private final class NOResourceCreatorViewController: UIViewController {
         }
         let rawName = (creatureName.text ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
         let name = rawName.isEmpty ? NOL10n.text("creator.friend") : rawName
-        return try NOPlayfulResourceDraft.creature(id:creatureID,shape:shape.selectedSegmentIndex,color:palette.selectedSegmentIndex,
+        let draft = try NOPlayfulResourceDraft.creature(id:creatureID,shape:shape.selectedSegmentIndex,color:palette.selectedSegmentIndex,
             size:sizeChoice.selectedSegmentIndex,speed:speedChoice.selectedSegmentIndex,school:school.isOn,
             name:name,pattern:patternChoice.selectedSegmentIndex,accent:accentPalette.selectedSegmentIndex,fin:finPalette.selectedSegmentIndex)
+        guard growthChoice.selectedSegmentIndex > 0 else { return draft }
+        guard var object = try JSONSerialization.jsonObject(with:Data(draft.utf8)) as? [String:Any],
+              let shape = object["shape"] as? String else { throw NOOTAError.invalid }
+        // Optional fictional life presets. No claim of measured species ages.
+        let days: Double = growthChoice.selectedSegmentIndex == 1 ? 365 : 3650
+        object["lifecycle"] = ["maturityDays":days*0.2,"lifespanDays":days,"gestationDays":days*0.01,"interBirthDays":days*0.1]
+        try NOResourceProfilesV2.validate(object,shape:shape)
+        return String(decoding:try JSONSerialization.data(withJSONObject:object,options:[.prettyPrinted,.sortedKeys]),as:UTF8.self)
     }
     private func rebuildEasy() {
         NOLifePresentation.clear(easy)
@@ -985,6 +996,8 @@ private final class NOResourceCreatorViewController: UIViewController {
             add("creator.name",creatureName); add("creator.shape",shape); add("creator.color",palette); add("creator.size",sizeChoice)
             add("creator.pattern",patternChoice); add("creator.accent",accentPalette); add("creator.finColor",finPalette)
             add("creator.speed",speedChoice); add("creator.school",school)
+            add("creator.growth.title",growthChoice)
+            easy.addArrangedSubview(NOComponents.label(NOL10n.text("creator.growth.hint"),secondary:true))
             easy.addArrangedSubview(NOComponents.label(NOL10n.text("creator.adoptHint"),secondary:true))
         }
         refreshPreview()
