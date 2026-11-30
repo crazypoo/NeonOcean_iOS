@@ -1512,3 +1512,9 @@
 "scene.description.custom" = "由你建立或透過資源包安裝的個人化海洋場景。";
 
 "ota.authoredProfilesSupported" = "支援 2.0 自訂生命、繁殖、領地性格及潛水間隔（遊戲模型）";
+
+"creator.growth.title" = "成長節奏";
+"creator.growth.default" = "預設";
+"creator.growth.short" = "一年";
+"creator.growth.long" = "十年";
+"creator.growth.hint" = "自訂遊戲壽命，非真實物種資料。選擇一年或十年需要資源引擎 2.0。";
