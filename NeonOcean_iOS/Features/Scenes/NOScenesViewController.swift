@@ -64,7 +64,7 @@ final class NOScenesViewController: NOScenePage {
         ]))
         body.addArrangedSubview(f.field("scene.catalogCount",String(catalog.scenes.count)))
         for item in catalog.scenes.dropFirst(offset).prefix(20) {
-            let detail = item.id + "\n" + NOL10n.text(NOSceneSchema.presets.contains(item.id) ? "scene.builtin" : "scene.sourceUnknown")
+            let detail = NOScenePresentation.description(item.id)
             let row = NOComponents.row(title:NOScenePresentation.name(item.id,fallback:item.name),detail:detail,symbol:"water.waves") { [weak self] in
                 guard let self,self.canRun else { return }
                 self.navigationController?.pushViewController(NOSceneEditorViewController(deviceSession:self.deviceSession,generation:generation,catalog:catalog,id:item.id),animated:true)
