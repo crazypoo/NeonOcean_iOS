@@ -1494,3 +1494,5 @@
 "population.favoritesOnly" = "只显示收藏物种";
 "population.filterBiome" = "筛选生境";
 "population.filterShape" = "筛选生物类型";
+
+"ota.addInstalled" = "添加已安装生物";

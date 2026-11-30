@@ -408,6 +408,11 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
                 let button = NOComponents.button(version + (version == item.active ? " ✓" : "")) { [weak self] in self?.select(item,version:version) }
                 button.isEnabled = canRun && item.canActivate && version != item.active; views.append(button)
             }
+            if kind=="ota.creature",item.active != nil {
+                let add=NOComponents.button(NOL10n.text("ota.addInstalled"),symbol:"plus.circle") { [weak self] in self?.reviewInstalled(item) }
+                add.isEnabled=canRun && item.canActivate && deviceSession.snapshot.canQueryScene && deviceSession.snapshot.dashboard.info?.capabilities.contains("population_exact_v1")==true
+                views.append(add)
+            }
             let off = NOComponents.button(NOL10n.text("ota.deactivate")) { [weak self] in self?.select(item,version:nil) }
             off.isEnabled = canRun && item.active != nil; views.append(off)
             body.addArrangedSubview(NOComponents.card(views))
@@ -421,6 +426,83 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
             body.addArrangedSubview(NOComponents.button(NOL10n.text("eco.nextLocal")) { [weak self] in
                 guard let self else { return }; self.offset += 12; self.drawCatalog()
             })
+        }
+    }
+    private func reviewInstalled(_ entry:NOResourceEntry) {
+        guard canRun,let generation,entry.active != nil,deviceSession.snapshot.canQueryScene,
+              deviceSession.snapshot.details?.authorization?.role == .owner,
+              deviceSession.snapshot.dashboard.info?.capabilities.contains("population_exact_v1")==true else { return }
+        let id=UUID(),session=deviceSession,world=session.snapshot.dashboard.status?.world
+        token=id;message.text=NOL10n.text("state.loading")
+        task=Task { @MainActor [weak self] in
+            do {
+                let command=NOPopulationCommand.catalogSpecies(entry.id)
+                let response=try await session.queryScene(.population(command),generation:generation)
+                let reply=try NODeviceDecoder.decode(NOPopulationReply.self,from:response.bytes)
+                try reply.validate(for:command)
+                guard let self,self.token==id,session.snapshot.connectionGeneration==generation else { return }
+                self.task=nil;self.token=nil;self.catalogRenderKey=nil;self.renderDevice(session.snapshot)
+                guard reply.ok,reply.world==world,let item=reply.species?.first,item.engineLoaded==true,
+                      let revision=reply.revision,let capacity=reply.capacity else {
+                    self.message.text=NOL10n.text("creator.engineNotLoaded");return
+                }
+                let reasons=item.habitatDiagnostic?.reasons ?? []
+                let text=reasons.map { key in
+                    let localized=NOL10n.text("population.error."+key)
+                    return localized=="population.error."+key ? key : localized
+                }.joined(separator:" · ")
+                let risk=item.habitatDiagnostic?.risk ?? "unknown"
+                let hint=NOL10n.text("population.capacity")+": "+String(capacity)+"\n"+NOL10n.text("habitat.risk")+": "+NOL10n.text("habitat.diagnostic."+risk)+(text.isEmpty ? "" : "\n"+text)
+                guard item.available,capacity>0 else {
+                    self.message.text=NOL10n.text("creator.installedSeparate")+" · "+(capacity==0 ? NOL10n.text("population.error.capacity_full") : hint)
+                    return
+                }
+                let alert=UIAlertController(title:entry.displayName ?? NOLifePresentation.species(entry.id),message:hint,preferredStyle:.alert)
+                alert.addTextField { $0.text="1";$0.keyboardType = .numberPad }
+                alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+                alert.addAction(UIAlertAction(title:NOL10n.text("population.add"),style:.default) { [weak self,weak alert] _ in
+                    guard let self,let count=Int(alert?.textFields?.first?.text ?? ""), (1...min(12,capacity)).contains(count) else { return }
+                    self.confirmInstalledAdd(entry.id,count:count,revision:revision,world:world,generation:generation)
+                })
+                self.present(alert,animated:true)
+            } catch {
+                guard let self,self.token==id else { return }
+                self.task=nil;self.token=nil;self.catalogRenderKey=nil
+                self.message.text=NOL10n.text(NOLifePresentation.error(error));self.renderDevice(session.snapshot)
+            }
+        }
+        renderDevice(session.snapshot)
+    }
+    private func confirmInstalledAdd(_ species:String,count:Int,revision:Int,world:NOPopulationWorld?,generation:UUID) {
+        Task { @MainActor [weak self] in
+            let auth=LAContext();var error:NSError?
+            guard auth.canEvaluatePolicy(.deviceOwnerAuthentication,error:&error),
+                  (try? await auth.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:NOL10n.text("creator.parent")))==true,
+                  let self,self.canRun,self.generation==generation,self.deviceSession.snapshot.dashboard.status?.world==world,
+                  self.deviceSession.snapshot.details?.authorization?.role == .owner else { return }
+            let id=UUID(),session=self.deviceSession
+            self.token=id;self.message.text=NOL10n.text("state.loading")
+            self.task=Task { @MainActor [weak self] in
+                do {
+                    let command=NOPopulationCommand.add(species:species,count:count,revision:revision,request:UUID(),world:world)
+                    let response=try await session.queryScene(.population(command),generation:generation)
+                    let result=try NODeviceDecoder.decode(NOPopulationReply.self,from:response.bytes)
+                    try result.validate(for:command)
+                    guard let self,self.token==id else { return }
+                    if result.ok { self.message.text=NOL10n.text("population.saved") }
+                    else {
+                        let key="population.error."+(result.error ?? "invalid")
+                        let text=NOL10n.text(key)
+                        self.message.text=text==key ? NOL10n.text("scene.uncertain") : text
+                    }
+                } catch {
+                    guard let self,self.token==id else { return }
+                    self.message.text=NOL10n.text("scene.uncertain")
+                }
+                guard let self,self.token==id else { return }
+                self.task=nil;self.token=nil;self.catalogRenderKey=nil;self.renderDevice(session.snapshot)
+            }
+            self.renderDevice(session.snapshot)
         }
     }
     private func select(_ entry: NOResourceEntry,version: String?) {

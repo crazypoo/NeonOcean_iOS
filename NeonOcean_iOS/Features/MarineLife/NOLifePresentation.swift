@@ -272,6 +272,11 @@ final class NOEducationDetailViewController: NOBaseViewController {
         for key in ["education.observeMotion","education.observeFood"] {
             let check=UISwitch()
             check.accessibilityLabel=NOL10n.text(key)
+            let storageKey="neonocean.observation.v1."+species+"."+key
+            check.isOn=UserDefaults.standard.bool(forKey:storageKey)
+            check.addAction(UIAction { [weak check] _ in
+                if let check { UserDefaults.standard.set(check.isOn,forKey:storageKey) }
+            },for:.valueChanged)
             let row=UIStackView(arrangedSubviews:[NOComponents.label(NOL10n.text(key)),check])
             row.axis = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal
             row.alignment = .center

@@ -1494,3 +1494,5 @@
 "population.favoritesOnly" = "Favorites only";
 "population.filterBiome" = "Filter habitat";
 "population.filterShape" = "Filter body type";
+
+"ota.addInstalled" = "Add installed creature";
