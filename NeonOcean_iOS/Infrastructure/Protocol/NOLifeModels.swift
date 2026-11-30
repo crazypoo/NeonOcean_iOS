@@ -185,6 +185,34 @@ nonisolated struct NOLifeRelationshipScope: Decodable, Sendable {
     }
 }
 
+nonisolated struct NOHealthHistory: Decodable, Sendable {
+    let damage:[String:Double]
+    let burden:[String:Double]
+    let recovery:Double
+    let last:String
+    static let causes:Set<String>=["heat","cold","salinity","hypoxia","water_quality","starvation","disease","predation","combat","air_deprivation","stress","acclimation","acidification","age"]
+    func validate() throws {
+        guard recovery.isFinite,(0...1e9).contains(recovery),last.isEmpty || Self.causes.contains(last),
+              damage.allSatisfy({Self.causes.contains($0.key) && $0.value.isFinite && (0...1e9).contains($0.value)}),
+              burden.allSatisfy({Self.causes.contains($0.key) && $0.value.isFinite && (0...100).contains($0.value)}) else { throw NOLifeFailure.invalid }
+    }
+    var primaryRisk:String? { burden.filter{$0.value>0.05}.sorted{ $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.first?.key }
+}
+nonisolated struct NOLifeSummary: Decodable, Sendable {
+    let stage:String
+    let ageScale:Int
+    let reproductionScale:Double
+    let remainingLow:Double
+    let remainingHigh:Double
+    let referenceKind:String
+    let dietStage:String
+    func validate() throws {
+        guard ["juvenile","subadult","adult","elder"].contains(stage),(1...365).contains(ageScale),
+              reproductionScale==Double(min(30,ageScale)),remainingLow.isFinite,remainingHigh.isFinite,
+              remainingLow>=0,remainingLow<=remainingHigh,remainingHigh<=1e15,
+              ["representative","species_model"].contains(referenceKind),["juvenile_mixed","standard"].contains(dietStage) else { throw NOLifeFailure.invalid }
+    }
+}
 nonisolated struct NOIndividual: Decodable, Sendable {
     struct Species: Decodable, Sendable {
         let id: String
@@ -229,12 +257,20 @@ nonisolated struct NOIndividual: Decodable, Sendable {
     var visual: NOCreatureVisual? = nil
     var relationshipScope: NOLifeRelationshipScope? = nil
     var thermalAcclimation: Double? = nil
+    var lifeSummary:NOLifeSummary? = nil
+    var healthHistory:NOHealthHistory? = nil
+    var companionName:String? = nil
+    var favorite:Bool? = nil
+    var companionSeconds:Double? = nil
+    var environmentRisk:Bool? = nil
     enum CodingKeys: String, CodingKey {
         case uuid, spec, sex, stage, health, generation, protected, energy, stress, satiety
         case parents, genome, personality, brooding, resting, action, pos, visual, relationshipScope
         case ageSeconds = "age_seconds"
         case partnerUUID = "partner_uuid"
         case thermalAcclimation = "thermal_acclimation"
+        case lifeSummary,favorite
+        case healthHistory = "health_history",companionName = "companion_name",companionSeconds = "companion_seconds",environmentRisk = "environment_risk"
     }
     func validate(id: String) throws {
         try NOCreatureSummary(uuid: uuid, species: spec.id, sex: sex, age: ageSeconds, stage: stage,
@@ -249,6 +285,8 @@ nonisolated struct NOIndividual: Decodable, Sendable {
         try genome.validate()
         guard thermalAcclimation.map({$0.isFinite && (-1.5...1.5).contains($0)}) ?? true else { throw NOLifeFailure.invalid }
         try relationshipScope?.validate(species:spec.id)
+        try lifeSummary?.validate();try healthHistory?.validate()
+        guard companionName.map(NOPopulationCommand.validCompanionName) ?? true,companionSeconds.map({$0.isFinite && (0...1e15).contains($0)}) ?? true else { throw NOLifeFailure.invalid }
     }
 }
 nonisolated struct NOLineageRecord: Decodable, Sendable {
@@ -260,11 +298,21 @@ nonisolated struct NOLineageRecord: Decodable, Sendable {
     let bornAt: Double?
     let deathAt: Double?
     let deathCause: String?
+    var removedAt:Double? = nil
+    var migrationTo:String? = nil
+    var migrationFrom:String? = nil
+    var ageAtDeath:Double? = nil
+    var ageAtRemoval:Double? = nil
+    var companionName:String? = nil
+    var favorite:Bool? = nil
+    var companionSeconds:Double? = nil
     let sex: String
     let genome: NOLifeGenome
     enum CodingKeys: String, CodingKey {
         case uuid, parents, children, generation, sex, genome
         case speciesID = "species_id", bornAt = "born_at", deathAt = "death_at", deathCause = "death_cause"
+        case removedAt = "removed_at",migrationTo = "migration_to",migrationFrom = "migration_from"
+        case ageAtDeath = "age_at_death",ageAtRemoval = "age_at_removal",companionName = "companion_name",favorite,companionSeconds = "companion_seconds"
     }
     func validate(id: String) throws {
         guard uuid == id, NOLifeValidation.validID(uuid), [speciesID,sex].allSatisfy(NOLifeValidation.validText),
@@ -272,7 +320,10 @@ nonisolated struct NOLineageRecord: Decodable, Sendable {
               NOLifeValidation.ids(children,max:4096,excluding:uuid),
               Set(parents.map { $0.lowercased() }).isDisjoint(with: children.map { $0.lowercased() }),
               bornAt.map(NOLifeValidation.time) ?? true, deathAt.map(NOLifeValidation.time) ?? true,
-              deathAt.map({ $0 >= (bornAt ?? 0) }) ?? true else { throw NOLifeFailure.invalid }
+              deathAt.map({ $0 >= (bornAt ?? 0) }) ?? true,
+              removedAt.map(NOLifeValidation.time) ?? true,
+              [ageAtDeath,ageAtRemoval,companionSeconds].compactMap({$0}).allSatisfy({$0.isFinite && (0...1e15).contains($0)}),
+              companionName.map(NOPopulationCommand.validCompanionName) ?? true else { throw NOLifeFailure.invalid }
         try genome.validate()
     }
 }
