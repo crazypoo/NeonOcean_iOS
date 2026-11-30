@@ -7,6 +7,7 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
     private let generation: UUID
     private var pages = NOEcologyPages<Row>()
     private var requestID: UUID?
+    private var observedWorld: NOPopulationWorld?
     private var loading = false
     private var attempted = false
     private var changed = false
@@ -16,6 +17,7 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
     private var displayOffset = 0
     private var filter = ""
     private var hideSensitive=UserDefaults.standard.bool(forKey:"neonocean.hideSensitiveEvents.v1")
+    private weak var sensitiveControl: UISwitch?
     private let search = UISearchBar()
     private let searchAdapter = NOEcologySearchAdapter()
     private let summary = NOComponents.label("",secondary:true)
@@ -46,6 +48,7 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
         if Row.collection == .events {
             add(NOComponents.label(NOL10n.text("eco.eventOrder"),secondary:true))
             let control=UISwitch()
+            sensitiveControl=control
             control.isOn=hideSensitive
             control.accessibilityLabel=NOL10n.text("eco.hideSensitive")
             control.addAction(UIAction { [weak self,weak control] _ in
@@ -67,6 +70,12 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
     }
     override func viewWillAppear(_ animated: Bool) {
         visible = true; super.viewWillAppear(animated)
+        if Row.collection == .events {
+            hideSensitive=UserDefaults.standard.bool(forKey:"neonocean.hideSensitiveEvents.v1")
+            sensitiveControl?.isOn=hideSensitive
+            displayOffset=0
+            draw(deviceSession.snapshot)
+        }
         freshnessTask?.cancel()
         freshnessTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -82,8 +91,10 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
     override func renderDevice(_ snapshot: NODeviceSnapshot) {
         super.renderDevice(snapshot)
         guard built else { return }
-        if snapshot.connectionGeneration != generation {
-            pages = .init(); requestID = nil; loading = false; displayOffset = 0; errorKey = nil; changed = false
+        let world=snapshot.dashboard.status?.world
+        if snapshot.connectionGeneration != generation || observedWorld != world {
+            observedWorld=world
+            pages = .init(); requestID = nil; loading = false; attempted=false; displayOffset = 0; errorKey = nil; changed = false
         }
         if visible && snapshot.connectionGeneration == generation && snapshot.canQueryLife && !attempted {
             load(reset:true); return
@@ -91,7 +102,7 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
         draw(snapshot)
     }
     private func current(_ token: UUID) -> Bool {
-        requestID == token && deviceSession.snapshot.connectionGeneration == generation
+        requestID == token && deviceSession.snapshot.connectionGeneration == generation && observedWorld == deviceSession.snapshot.dashboard.status?.world
     }
     private func load(reset: Bool) {
         guard visible, !loading, generation == deviceSession.snapshot.connectionGeneration,deviceSession.snapshot.canQueryLife else { return }
@@ -167,7 +178,10 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
         if pages.total == 0 { body.addArrangedSubview(NOComponents.label(NOL10n.text("eco.empty"),secondary:true)) }
         if let total = pages.total { body.addArrangedSubview(NOLifePresentation.field("eco.loaded","\(pages.rows.count)/\(total)")) }
         var filtered = pages.rows.filter { row in
-            if hideSensitive,let event=row as? NOLifeEvent, event.type.contains("death") || event.type.contains("brood_loss") || event.type.contains("capture") || event.type.contains("combat") { return false }
+            if hideSensitive,let event=row as? NOLifeEvent {
+                let type=event.type.lowercased()
+                if ["death","brood_loss","capture","combat","injury","strike","defense","clash","takeover","retreat","removed","removal"].contains(where:{type.contains($0)}) { return false }
+            }
             return filter.isEmpty || NOEcologyPresentation.searchText(row).localizedCaseInsensitiveContains(filter)
         }
         // Pi stores events oldest-first; tail pages show newest first, including equal timestamps.
