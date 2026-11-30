@@ -1417,3 +1417,21 @@
 "foodweb.sixPool.unclassifiedShrinkage" = "Unclassified shrinkage";
 "foodweb.sixPool.deathExport" = "Death boundary export";
 "foodweb.sixPool.transferMismatch" = "Transfer mismatch";
+
+"balance.policy.4" = "Semi-open (limited supplies, no immigration)";
+"foodweb.sixPoolGate" = "Strict six-pool calibration gate";
+"foodweb.sixPoolGateHint" = "Single snapshot check, not long-term verification or activation.";
+"foodweb.sixPoolGate.result" = "Current snapshot";
+"foodweb.sixPoolGate.pass" = "Passed";
+"foodweb.sixPoolGate.fail" = "Failed";
+"foodweb.sixPoolGate.residual" = "Strict residual";
+"foodweb.sixPoolGate.tolerance" = "Total tolerance";
+"foodweb.sixPoolGate.poolMaxResidual" = "Maximum reserve residual";
+"foodweb.sixPoolGate.poolTolerance" = "Reserve tolerance";
+"foodweb.sixPoolGate.stockResidual" = "Stock residual";
+"foodweb.sixPoolGate.detritusResidual" = "Detritus residual";
+"foodweb.sixPoolGate.fiveResidual" = "Five-pool residual";
+"foodweb.sixPoolGate.bodyResidual" = "Body residual";
+"foodweb.sixPoolGate.transferMismatch" = "Transfer mismatch";
+"foodweb.sixPoolGate.unclassifiedGrowth" = "Unclassified growth";
+"foodweb.sixPoolGate.unclassifiedShrinkage" = "Unclassified shrinkage";

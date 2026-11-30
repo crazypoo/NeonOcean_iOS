@@ -287,6 +287,13 @@ final class NOEcologyViewController: NODeviceAwareViewController {
             }
             body.addArrangedSubview(NOComponents.card(rows))
         }
+        if let gate=value.sixPoolGate {
+            var rows:[UIView]=[NOComponents.label(NOL10n.text("foodweb.sixPoolGate"),style:.headline),NOComponents.label(NOL10n.text("foodweb.sixPoolGateHint"),secondary:true),f.field("foodweb.sixPoolGate.result",NOL10n.text(gate.passed ? "foodweb.sixPoolGate.pass":"foodweb.sixPoolGate.fail"))]
+            for (key,n) in [("residual",gate.residual),("tolerance",gate.tolerance),("poolMaxResidual",gate.poolMaxResidual),("poolTolerance",gate.poolTolerance),("stockResidual",gate.stockResidual),("detritusResidual",gate.detritusResidual),("fiveResidual",gate.fiveResidual),("bodyResidual",gate.bodyResidual),("transferMismatch",gate.transferMismatch),("unclassifiedGrowth",gate.unclassifiedGrowth),("unclassifiedShrinkage",gate.unclassifiedShrinkage)] {
+                rows.append(f.field("foodweb.sixPoolGate."+key,String(format:"%.8f",n)))
+            }
+            body.addArrangedSubview(NOComponents.card(rows))
+        }
         if let six=value.sixPoolShadow {
             var rows:[UIView]=[NOComponents.label(NOL10n.text("foodweb.sixPool"),style:.headline),NOComponents.label(NOL10n.text("foodweb.sixPoolHint"),secondary:true)]
             for key in ["opening","input","output","current","residual","digestFunding","parentTransfer","unfundedBirth","unclassifiedGrowth","unclassifiedShrinkage","deathExport","transferMismatch"] {

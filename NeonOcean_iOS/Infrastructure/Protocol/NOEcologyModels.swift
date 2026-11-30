@@ -229,6 +229,7 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
     var materialLedger: [String:Double]? = nil
     var bodyShadow:[String:Double]? = nil
     var sixPoolShadow:[String:Double]? = nil
+    var sixPoolGate:NOSixPoolGate? = nil
     var oxygenFlow:[String:Double]? = nil
     var boundaryMode:String? = nil
     var hungerPressure:[String:Int]? = nil
@@ -285,6 +286,7 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
     }
     func validate() throws {
         if let sixPoolShadow { try Self.validateSixPool(sixPoolShadow) }
+        if let sixPoolGate { try sixPoolGate.validate() }
         if let oxygenFlow { try Self.validateOxygenFlow(oxygenFlow) }
         if let bodyShadow { try Self.validateBodyShadow(bodyShadow) }
         guard boundaryMode.map({["open","semi_open","closed"].contains($0)}) ?? true,
@@ -507,5 +509,36 @@ nonisolated struct NOCurrentFoodWebPage: Decodable, Sendable {
                   e.coResident==(speciesIds.contains(e.source) && speciesIds.contains(e.target)) &&
                   (!e.policyCandidate || e.coResident) && (e.coResident || e.observedContacts>0)
               }) else { throw NOLifeFailure.invalid }
+    }
+}
+
+
+nonisolated struct NOSixPoolGate: Decodable, Sendable {
+    let opening:Double
+    let input:Double
+    let output:Double
+    let current:Double
+    let residual:Double
+    let tolerance:Double
+    let poolTolerance:Double
+    let poolMaxResidual:Double
+    let stockResidual:Double
+    let detritusResidual:Double
+    let fiveResidual:Double
+    let bodyResidual:Double
+    let transferMismatch:Double
+    let unclassifiedGrowth:Double
+    let unclassifiedShrinkage:Double
+    let passed:Bool
+    let mode:String
+    func validate() throws {
+        let errors=[residual,stockResidual,detritusResidual,fiveResidual,bodyResidual,transferMismatch,unclassifiedGrowth,unclassifiedShrinkage]
+        let values=errors+[opening,input,output,current,tolerance,poolTolerance,poolMaxResidual]
+        guard values.allSatisfy({$0.isFinite}),opening>=0,current>=0,poolMaxResidual>=0,mode=="parallel_calibration",
+              abs(tolerance-max(0.005,max(abs(input),abs(output))*1e-8))<=max(1e-9,tolerance*1e-8),
+              poolTolerance>=0.002,
+              abs(residual-(current-(opening+input-output)))<=max(1e-8,tolerance*1e-4) else { throw NOLifeFailure.invalid }
+        let expected=poolMaxResidual<=poolTolerance && input >= -tolerance && output >= -tolerance && errors.allSatisfy({abs($0)<=tolerance})
+        guard expected==passed else { throw NOLifeFailure.invalid }
     }
 }

@@ -11,7 +11,8 @@ final class NOEcologySettingsViewController: NODeviceAwareViewController {
     private var lifetimeAttempted = false
     private lazy var lifetimeApply = NOComponents.button(NOL10n.text("graphics.apply"),symbol:"checkmark") { [weak self] in self?.confirmLifetime() }
     private lazy var lifetimeRefresh = NOComponents.button(NOL10n.text("ecology.settings.refresh")) { [weak self] in self?.runLifetime() }
-    private let policySwitches = (0..<4).map { _ in UISwitch() }
+    private let policySwitches = (0..<5).map { _ in UISwitch() }
+    private weak var semiOpenRow:UIStackView?
     private let policyStatus = NOComponents.label("",secondary:true)
     private var policyBaseline: NOBalancePolicyV1.Status?
     private var policyToken: UUID?
@@ -70,10 +71,14 @@ final class NOEcologySettingsViewController: NODeviceAwareViewController {
             let name = NOL10n.text("balance.policy.\(index)")
             control.accessibilityLabel = name
             control.addAction(UIAction { [weak self] _ in
-                guard let self else { return }; self.updatePolicyControls(self.deviceSession.snapshot)
+                guard let self else { return }
+                if index==0 && control.isOn { self.policySwitches[4].isOn=false }
+                if index==4 && control.isOn { self.policySwitches[0].isOn=false }
+                self.updatePolicyControls(self.deviceSession.snapshot)
             },for:.valueChanged)
             let row = UIStackView(arrangedSubviews:[NOComponents.label(name),control])
             row.axis = .horizontal; row.alignment = .center; row.spacing = 8
+            if index==4 { semiOpenRow=row; row.isHidden=true }
             policyRows.append(row)
         }
         policyRows.append(contentsOf:[policyStatus,policyApply,policyRefresh]); add(NOComponents.card(policyRows))
@@ -281,13 +286,17 @@ final class NOEcologySettingsViewController: NODeviceAwareViewController {
             policyBaseline = nil
             policyStatus.text = NOL10n.text("lifeMode.unsupported")
         }
-        for control in policySwitches { control.isEnabled = ready && policyBaseline != nil && policyBaseline?.revision != UInt32.max }
+        let boundaryV2=snapshot.dashboard.info?.capabilities.contains("balance_boundary_v2")==true
+        semiOpenRow?.isHidden = !boundaryV2
+        for (index,control) in policySwitches.enumerated() { control.isEnabled = ready && policyBaseline != nil && policyBaseline?.revision != UInt32.max && (index != 4 || boundaryV2) }
+        if !boundaryV2 { policySwitches[4].isOn=false }
         policyApply.isEnabled = ready && policyBaseline != nil && policyBaseline?.revision != UInt32.max && policyFlags != policyBaseline?.requested.flags
         policyRefresh.isEnabled = ready
     }
     private func confirmPolicy() {
         guard let baseline = policyBaseline,let generation,policyApply.isEnabled else { return }
         let flags = policyFlags
+        guard NOBalancePolicyV1.validFlags(flags),(flags & 16)==0 || deviceSession.snapshot.dashboard.info?.capabilities.contains("balance_boundary_v2")==true else { return }
         let alert = UIAlertController(title:NOL10n.text("balance.policy.title"),message:NOL10n.text("balance.policy.confirm"),preferredStyle:.alert)
         alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
         alert.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.default) { [weak self] _ in

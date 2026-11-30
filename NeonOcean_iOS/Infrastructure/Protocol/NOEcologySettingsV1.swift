@@ -123,8 +123,9 @@ nonisolated enum NOBalancePolicyV1 {
             switch self { case .read(let s),.applied(let s),.persisted(let s),.conflict(let s),.uncertain(let s): s }
         }
     }
+    static func validFlags(_ flags:UInt8) -> Bool { flags<=31 && (flags & 17) != 17 }
     static func encode(_ settings: Settings,revision: UInt32) throws -> Data {
-        guard settings.flags <= 15 else { throw Failure.invalidFrame }
+        guard validFlags(settings.flags) else { throw Failure.invalidFrame }
         guard revision < UInt32.max else { throw Failure.exhaustedRevision }
         var bytes: [UInt8] = [1,1,settings.flags]
         NOTransactionV1.append32(revision,to:&bytes)
@@ -132,7 +133,7 @@ nonisolated enum NOBalancePolicyV1 {
     }
     static func decode(_ raw: Data) throws -> Status {
         let b = Array(raw)
-        guard b.count == 9,b[0] == 1,b[1]<=15,b[6]<=1,(b[7]<=15 || b[7]==255),b[8]<=1,
+        guard b.count == 9,b[0] == 1,validFlags(b[1]),b[6]<=1,(validFlags(b[7]) || b[7]==255),b[8]<=1,
               (b[8]==1) == (b[7] != 255) else { throw Failure.invalidFrame }
         return .init(requested:.init(flags:b[1]),revision:NOTransactionV1.read32(b,2),applied:b[6]==1,actual:b[7]==255 ? nil : b[7],fresh:b[8]==1)
     }

@@ -47,7 +47,9 @@ extension NOEcologySettingsV1Tests {
         XCTAssertEqual(try NOBalancePolicyV1.encode(settings,revision:0),Data([1,1,14,0,0,0,0]))
         let status = try NOBalancePolicyV1.decode(Data([1,14,1,0,0,0,1,14,1]))
         XCTAssertEqual(NOBalancePolicyV1.readBack(status,settings:settings,baseRevision:0),.applied(status))
-        XCTAssertThrowsError(try NOBalancePolicyV1.encode(.init(flags:16),revision:0))
+        XCTAssertThrowsError(try NOBalancePolicyV1.encode(.init(flags:17),revision:0))
+        XCTAssertEqual(try NOBalancePolicyV1.encode(.init(flags:20),revision:1),Data([1,1,20,1,0,0,0]))
+        XCTAssertEqual(try NOBalancePolicyV1.decode(Data([1,20,2,0,0,0,1,20,1])).requested.flags,20)
     }
 }
 

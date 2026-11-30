@@ -1417,3 +1417,21 @@
 "foodweb.sixPool.unclassifiedShrinkage" = "未分類縮減";
 "foodweb.sixPool.deathExport" = "死亡邊界流出";
 "foodweb.sixPool.transferMismatch" = "轉移差異";
+
+"balance.policy.4" = "半開放（有限補給、禁止自然遷入）";
+"foodweb.sixPoolGate" = "六池嚴格校準門禁";
+"foodweb.sixPoolGateHint" = "單次存檔校驗，不代表長期測試通過或正式啟用。";
+"foodweb.sixPoolGate.result" = "目前快照";
+"foodweb.sixPoolGate.pass" = "通過";
+"foodweb.sixPoolGate.fail" = "未通過";
+"foodweb.sixPoolGate.residual" = "嚴格殘差";
+"foodweb.sixPoolGate.tolerance" = "總量容差";
+"foodweb.sixPoolGate.poolMaxResidual" = "儲備池最大殘差";
+"foodweb.sixPoolGate.poolTolerance" = "儲備池容差";
+"foodweb.sixPoolGate.stockResidual" = "資源池殘差";
+"foodweb.sixPoolGate.detritusResidual" = "碎屑池殘差";
+"foodweb.sixPoolGate.fiveResidual" = "五池殘差";
+"foodweb.sixPoolGate.bodyResidual" = "結構質量殘差";
+"foodweb.sixPoolGate.transferMismatch" = "轉移差異";
+"foodweb.sixPoolGate.unclassifiedGrowth" = "未分類增長";
+"foodweb.sixPoolGate.unclassifiedShrinkage" = "未分類縮減";

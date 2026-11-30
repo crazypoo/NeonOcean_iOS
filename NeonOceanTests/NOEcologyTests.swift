@@ -164,6 +164,13 @@ nonisolated final class NOEcologyTests: XCTestCase {
         v["residual"]=0
         XCTAssertThrowsError(try NOEcologicalBalance.validateSixPool(v))
     }
+    func testStrictSixPoolGateRejectsFalsePass() throws {
+        let json = #"{"opening":100,"input":0,"output":0,"current":100.2,"residual":0.2,"tolerance":0.005,"poolTolerance":0.002,"poolMaxResidual":0,"stockResidual":0,"detritusResidual":0,"fiveResidual":0,"bodyResidual":0,"transferMismatch":0,"unclassifiedGrowth":0.2,"unclassifiedShrinkage":0,"passed":false,"mode":"parallel_calibration"}"#
+        let gate=try JSONDecoder().decode(NOSixPoolGate.self,from:Data(json.utf8))
+        try gate.validate()
+        let bad=try JSONDecoder().decode(NOSixPoolGate.self,from:Data(json.replacingOccurrences(of:"false",with:"true").utf8))
+        XCTAssertThrowsError(try bad.validate())
+    }
     func testFivePoolMaterialLedger() throws {
         var v=Dictionary(uniqueKeysWithValues:NOEcologicalBalance.materialKeys.map{($0,0.0)})
         v["digestOpening"]=2; v["digestCurrent"]=2
