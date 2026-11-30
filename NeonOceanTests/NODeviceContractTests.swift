@@ -314,3 +314,34 @@ extension NODeviceContractTests {
         XCTAssertThrowsError(try NOPlayfulResourceDraft.creature(id:"child_named",shape:0,color:0,size:0,speed:0,school:false,name:"bad\nname"))
     }
 }
+
+
+extension NODeviceContractTests {
+    func testLiveViewRecoveryPolicySecurityBoundary() {
+        XCTAssertTrue(NOWebRTCRecoveryPolicy.isTransient(URLError(.networkConnectionLost)))
+        XCTAssertTrue(NOWebRTCRecoveryPolicy.isTransient(NOWebRTCSession.Failure.routeLost))
+        XCTAssertTrue(NOWebRTCRecoveryPolicy.isTransient(NOLiveHTTPError(status:400,phase:"poll",code:"live_ended_live_media_reset")))
+        XCTAssertFalse(NOWebRTCRecoveryPolicy.isTransient(NOLiveHTTPError(status:403,phase:"offer",code:"authorization_or_session_denied")))
+        XCTAssertFalse(NOWebRTCRecoveryPolicy.isTransient(NOLiveHTTPError(status:400,phase:"poll",code:"live_ended_live_media_budget_paused")))
+        XCTAssertFalse(NOWebRTCRecoveryPolicy.isTransient(CancellationError()))
+        XCTAssertFalse(NOWebRTCRecoveryPolicy.isTransient(NOWebRTCSession.Failure.hardwareUnqualified))
+        XCTAssertTrue(NOWebRTCRecoveryPolicy.isUnsupported(NOLiveHTTPError(status:404,phase:nil,code:nil)))
+        XCTAssertEqual(NOWebRTCRecoveryPolicy.delays,[1,2,4])
+    }
+
+    func testLiveViewEvidenceDetectsCounterResetAndStaleFrames() throws {
+        var evidence=NOWebRTCPlaybackEvidence(source:"aquarium",requestedEncoder:"software",
+            profile:"low",appVersion:"test",appBuild:"1")
+        evidence.startedUptime=100
+        evidence.observe(frames:0,age:0,nativeFrames:nil,encoder:nil,now:101)
+        evidence.observe(frames:3,age:0.1,nativeFrames:3,encoder:"software",now:102)
+        evidence.observe(frames:3,age:4,nativeFrames:3,encoder:"software",now:106)
+        evidence.observe(frames:1,age:0.2,nativeFrames:1,encoder:"software",now:107)
+        XCTAssertEqual(evidence.firstFrameSeconds,2)
+        XCTAssertEqual(evidence.staleObservations,1)
+        XCTAssertEqual(evidence.counterResets,1)
+        XCTAssertEqual(evidence.maxObservationGapSeconds,4)
+        XCTAssertEqual(evidence.rendererFrames,1)
+        XCTAssertNoThrow(try JSONEncoder().encode(evidence))
+    }
+}
