@@ -396,13 +396,38 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
         for policy in ["strict","free","fantasy"] where policy != current {
             dialog.addAction(UIAlertAction(title:NOL10n.text("habitat.policy."+policy),style:.default) { [weak self] _ in
                 guard let self,self.canRun else { return }
-                self.run(.habitatPolicy(policy,revision:revision,request:UUID(),world:world))
+                self.confirmHabitatPolicy(policy,revision:revision,world:world)
             })
         }
         dialog.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
         present(dialog,animated:true)
     }
 
+    private func habitatReasonText(_ reason:String) -> String {
+        let key="population.error."+reason
+        let value=NOL10n.text(key)
+        return value==key ? reason : value
+    }
+    private func confirmHabitatPolicy(_ policy:String,revision:Int,world:NOPopulationWorld?) {
+        guard canRun,let current=catalog,current.revision==revision,current.world==world else { return }
+        let preview=current.policyImpact?[policy]
+        let lines=preview?.sorted(by:{$0.key<$1.key}).map { id,count in
+            (speciesNames[id] ?? id)+" × "+String(count)
+        } ?? []
+        let message:String
+        if let preview {
+            message=NOL10n.text("habitat.previewHint")+"\n"+NOL10n.text("habitat.previewCount")+": "+String(preview.values.reduce(0,+))+(lines.isEmpty ? "" : "\n"+lines.joined(separator:"\n"))
+        } else {
+            message=NOL10n.text("habitat.previewUnavailable")
+        }
+        let alert=UIAlertController(title:NOL10n.text("habitat.policy."+policy),message:message,preferredStyle:.alert)
+        alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+        alert.addAction(UIAlertAction(title:NOL10n.text("population.applyPolicy"),style:.default) { [weak self] _ in
+            guard let self,self.canRun,self.catalog?.revision==revision,self.catalog?.world==world else { return }
+            self.run(.habitatPolicy(policy,revision:revision,request:UUID(),world:world))
+        })
+        present(alert,animated:true)
+    }
     private func draw() {
         refreshButton.isEnabled = canRun
         backButton.isHidden = selected == nil; backButton.isEnabled = canRun
@@ -471,12 +496,30 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                 var rows: [UIView] = [open]
                 if !item.available {
                     let reason = item.habitatReason ?? "unknown"
-                    rows.append(NOComponents.label(NOL10n.text("population.error."+reason),secondary:true))
+                    rows.append(NOComponents.label(habitatReasonText(reason),secondary:true))
                 } else if capacity == 0 {
                     rows.append(NOComponents.label(NOL10n.text("population.error.capacity_full"),secondary:true))
                 }
                 if let warning = item.habitatWarning {
-                    rows.append(NOComponents.label(NOL10n.text("habitat.risk") + ": " + NOL10n.text("population.error."+warning),secondary:true))
+                    rows.append(NOComponents.label(NOL10n.text("habitat.risk") + ": " + habitatReasonText(warning),secondary:true))
+                }
+                if let diagnostic=item.habitatDiagnostic {
+                    let f=NOLifePresentation.self
+                    let riskKey="habitat.diagnostic."+diagnostic.risk
+                    let riskValue=NOL10n.text(riskKey)
+                    rows.append(f.field("habitat.risk",riskValue==riskKey ? diagnostic.risk : riskValue))
+                    if !diagnostic.reasons.isEmpty {
+                        rows.append(NOComponents.label(diagnostic.reasons.map(habitatReasonText).joined(separator:" · "),secondary:true))
+                    }
+                    for (key,label,unit) in [("temperatureC","habitat.temperature"," °C"),("salinityPSU","habitat.salinity"," PSU"),("depthMeters","habitat.depth"," m"),("oxygenIndex","habitat.oxygenIndex"," /100"),("lightIndex","habitat.lightIndex"," /1")] {
+                        if let current=diagnostic.current[key] {
+                            let range=diagnostic.ranges[key].map { " · "+f.number($0[0])+"–"+f.number($0[1])+unit } ?? ""
+                            rows.append(f.field(label,f.number(current)+unit+range))
+                        }
+                    }
+                    if let optimal=diagnostic.ranges["preferredTemperatureC"] {
+                        rows.append(f.field("habitat.preferredTemperature",f.number(optimal[0])+"–"+f.number(optimal[1])+" °C"))
+                    }
                 }
                 if let recommendations = item.recommendedBiomes, !recommendations.isEmpty {
                     rows.append(NOComponents.label(NOL10n.text("habitat.recommended") + ": " + recommendations.map { self.regionName($0) }.joined(separator:", "),secondary:true))

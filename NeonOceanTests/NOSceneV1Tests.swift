@@ -86,6 +86,15 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         let reply = try JSONDecoder().decode(NOPopulationReply.self,from:Data(#"{"ok":true,"revision":4,"habitatPolicy":"free","affected":[]}"#.utf8))
         try reply.validate(for:command)
     }
+    func testHabitatDiagnosticsFutureReasonAndPreview() throws {
+        let raw = #"{"ok":true,"revision":1,"capacity":5,"policyImpact":{"strict":{"orca":2},"free":{},"fantasy":{}},"species":[{"id":"orca","count":2,"available":false,"managed":true,"habitatReason":"future_reason","habitatDiagnostic":{"reasons":["future_reason","low_oxygen"],"risk":"high","current":{"temperatureC":20},"ranges":{"temperatureC":[-2,28]}}}]}"#
+        let reply=try JSONDecoder().decode(NOPopulationReply.self,from:Data(raw.utf8))
+        try reply.validate(for:.catalog)
+        XCTAssertEqual(reply.policyImpact?["strict"]?["orca"],2)
+        XCTAssertEqual(reply.species?.first?.habitatDiagnostic?.reasons.count,2)
+        let invalid=try JSONDecoder().decode(NOPopulationReply.self,from:Data(raw.replacingOccurrences(of:"[-2,28]",with:"[28,-2]").utf8))
+        XCTAssertThrowsError(try invalid.validate(for:.catalog))
+    }
     func testSceneSchemaAndIdentity() throws {
         let value = config()
         try value.validate()

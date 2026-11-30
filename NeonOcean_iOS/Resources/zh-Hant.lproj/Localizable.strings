@@ -1315,3 +1315,16 @@
 "companion.nursing.milkOnly" = "母乳依賴";
 "companion.nursing.mixed" = "母乳與固體食物";
 "companion.nursing.independent" = "無母乳依賴";
+
+"habitat.previewHint" = "切換不會刪除生物。以下為目前環境風險預覽，請檢查建議生境並照護已有生物。";
+"habitat.previewCount" = "受影響個體";
+"habitat.previewUnavailable" = "舊版裝置未提供完整風險預覽。切換不會刪除生物，請檢查目前環境。";
+"population.applyPolicy" = "確認切換";
+"habitat.diagnostic.none" = "無風險";
+"habitat.diagnostic.warning" = "注意";
+"habitat.diagnostic.high" = "高風險";
+"habitat.preferredTemperature" = "模型適宜溫度";
+"habitat.depth" = "模擬深度";
+"habitat.oxygenIndex" = "模擬氧指數";
+"habitat.lightIndex" = "模擬光照指數";
+"population.error.low_oxygen" = "局部氧氣不足";

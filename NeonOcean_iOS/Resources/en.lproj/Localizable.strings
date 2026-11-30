@@ -1315,3 +1315,16 @@
 "companion.nursing.milkOnly" = "Milk dependent";
 "companion.nursing.mixed" = "Milk and solid food";
 "companion.nursing.independent" = "No milk dependency";
+
+"habitat.previewHint" = "Switching never removes existing creatures. Review this current risk preview, recommended habitats and care options.";
+"habitat.previewCount" = "At-risk individuals";
+"habitat.previewUnavailable" = "Older firmware cannot provide a full risk preview. Switching does not remove creatures; review the current environment.";
+"population.applyPolicy" = "Confirm switch";
+"habitat.diagnostic.none" = "No modeled risk";
+"habitat.diagnostic.warning" = "Caution";
+"habitat.diagnostic.high" = "High risk";
+"habitat.preferredTemperature" = "Modeled preferred temperature";
+"habitat.depth" = "Modeled depth";
+"habitat.oxygenIndex" = "Oxygen index";
+"habitat.lightIndex" = "Light index";
+"population.error.low_oxygen" = "Low local oxygen";

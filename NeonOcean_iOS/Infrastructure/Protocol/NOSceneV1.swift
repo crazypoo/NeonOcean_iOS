@@ -414,6 +414,17 @@ nonisolated enum NOPopulationCommand: Sendable {
         return try JSONEncoder().encode(value)
     }
 }
+nonisolated struct NOHabitatDiagnostic: Decodable, Sendable {
+    let reasons:[String]
+    let risk:String
+    let current:[String:Double]
+    let ranges:[String:[Double]]
+    func valid() -> Bool {
+        reasons.count<=12 && Set(reasons).count==reasons.count && reasons.allSatisfy(NOSceneSchema.id) &&
+        NOSceneSchema.id(risk) && current.count<=8 && current.values.allSatisfy({$0.isFinite && abs($0)<=11000}) &&
+        ranges.count<=8 && ranges.values.allSatisfy({$0.count==2 && $0.allSatisfy({$0.isFinite && abs($0)<=11000}) && $0[0]<=$0[1]})
+    }
+}
 nonisolated struct NOPopulationSpecies: Decodable, Sendable {
     let id: String
     let count: Int
@@ -423,6 +434,7 @@ nonisolated struct NOPopulationSpecies: Decodable, Sendable {
     var habitatReason: String? = nil
     var habitatWarning: String? = nil
     var recommendedBiomes: [String]? = nil
+    var habitatDiagnostic: NOHabitatDiagnostic? = nil
 }
 nonisolated struct NOPopulationIndividual: Decodable, Sendable {
     let uuid: UUID
@@ -456,6 +468,8 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
     var habitatPolicy: String? = nil
     var habitatBiome: String? = nil
     var habitatTemperature: Double? = nil
+    // All live species, not just the current catalog page. Counts are an advisory snapshot.
+    var policyImpact: [String:[String:Int]]? = nil
     static let policies: Set<String> = ["strict","free","fantasy"]
     static let reasons: Set<String> = ["ok","species_unavailable","region_mismatch","surface_required","light_required","custom_habitat","temperature_low","temperature_high","salinity_low","salinity_high","depth_mismatch","regional_world_required","catalog_unavailable","initialize_world_first"]
     func validate(for command: NOPopulationCommand) throws {
@@ -468,13 +482,19 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
             guard habitatPolicy.map(Self.policies.contains) ?? true,
                   habitatBiome.map(NOFoodWebPage.biomes.contains) ?? true,
                   habitatTemperature.map({$0.isFinite && (-2...40).contains($0)}) ?? true,
+                  policyImpact.map({ impact in
+                      Set(impact.keys)==Self.policies && impact.values.allSatisfy { row in
+                          row.count<=100 && row.keys.allSatisfy(NOSceneSchema.id) && row.values.allSatisfy { (1...100).contains($0) } && row.values.reduce(0,+)<=100
+                      }
+                  }) ?? true,
                   let capacity,(0...100).contains(capacity),let species,species.count <= 12,
                   next.map({ $0 == species.last?.id && NOSceneSchema.id($0) }) ?? true,
                   Set(species.map(\.id)).count == species.count,
                   species.allSatisfy({NOSceneSchema.id($0.id) && (0...100).contains($0.count) && ($0.displayName.map { (1...60).contains($0.unicodeScalars.count) && $0.rangeOfCharacter(from:.controlCharacters) == nil } ?? true)}),
                   species.allSatisfy({ item in
-                      (item.habitatReason.map { Self.reasons.contains($0) && (($0 == "ok") == item.available) } ?? true) &&
-                      (item.habitatWarning.map { item.available && ["temperature_low","temperature_high"].contains($0) } ?? true) &&
+                      (item.habitatReason.map { NOSceneSchema.id($0) && (($0 == "ok") == item.available) } ?? true) &&
+                      (item.habitatWarning.map { item.available && NOSceneSchema.id($0) && $0 != "ok" } ?? true) &&
+                      (item.habitatDiagnostic.map { $0.valid() } ?? true) &&
                       (item.recommendedBiomes.map { $0.count <= 15 && Set($0).count == $0.count && $0.allSatisfy(NOFoodWebPage.biomes.contains) } ?? true)
                   }),
                   species.reduce(0,{$0+$1.count}) <= 100 else { throw NOSceneFailure.invalid }
