@@ -1670,3 +1670,5 @@
 "live.deviceChanged" = "海洋館已切換，請重新開始觀看。";
 "live.unsupported" = "目前裝置韌體暫不支援即時觀看。";
 "live.recoveryExhausted" = "連線尚未恢復，請點擊播放重試。";
+
+"live.evidence" = "驗收";
