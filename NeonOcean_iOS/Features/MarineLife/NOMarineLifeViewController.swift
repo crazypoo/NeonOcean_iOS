@@ -17,6 +17,10 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
     private let rows = UIStackView()
     private let spinner = UIActivityIndicatorView(style: .medium)
     private lazy var reload = NOComponents.button(NOL10n.text("life.refresh"), symbol: "arrow.clockwise") { [weak self] in self?.load(reset: true) }
+    private lazy var companionAlbum = NOComponents.button(NOL10n.text("companion.album"),symbol:"heart") { [weak self] in
+        guard let self,let generation=self.generation,self.deviceSession.snapshot.dashboard.info?.capabilities.contains("companions")==true else { return }
+        self.navigationController?.pushViewController(NOCompanionAlbumViewController(deviceSession:self.deviceSession,generation:generation),animated:true)
+    }
     private lazy var more = NOComponents.button(NOL10n.text("life.more")) { [weak self] in self?.load(reset: false) }
 
     override func viewDidLoad() {
@@ -31,10 +35,7 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
         add(NOComponents.button(NOL10n.text("education.title"),symbol:"book") { [weak self] in
             self?.navigationController?.pushViewController(NOEducationIndexViewController(),animated:true)
         })
-        add(NOComponents.button(NOL10n.text("companion.album"),symbol:"heart") { [weak self] in
-            guard let self,let generation=self.generation,self.deviceSession.snapshot.dashboard.info?.capabilities.contains("companions")==true else { return }
-            self.navigationController?.pushViewController(NOCompanionAlbumViewController(deviceSession:self.deviceSession,generation:generation),animated:true)
-        })
+        add(companionAlbum)
         search.placeholder = NOL10n.text("life.search")
         search.autocapitalizationType = .none
         search.delegate = self
@@ -108,6 +109,8 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
 
     private func draw(_ snapshot: NODeviceSnapshot) {
         let ready = snapshot.phase == .ready && snapshot.details?.capabilities.contains(.device) == true
+        companionAlbum.isHidden = snapshot.dashboard.info?.capabilities.contains("companions") != true
+        companionAlbum.isEnabled = snapshot.canQueryLife && !loading
         reload.isEnabled = snapshot.canQueryLife && !loading
         more.isHidden = !list.hasMore
         more.isEnabled = snapshot.canQueryLife && !loading
@@ -176,6 +179,13 @@ private final class NOCompanionAlbumViewController:NODeviceAwareViewController {
         add(NOComponents.button(NOL10n.text("life.refresh")) { [weak self] in self?.load(reset:true) })
         rows.axis = .vertical;rows.spacing=12;add(rows)
         load(reset:true)
+    }
+    override func renderDevice(_ snapshot:NODeviceSnapshot) {
+        super.renderDevice(snapshot)
+        if generation != snapshot.connectionGeneration && isViewLoaded {
+            NOLifePresentation.clear(rows)
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.connectionChanged"),secondary:true))
+        }
     }
     private func load(reset:Bool) {
         guard !busy,generation==deviceSession.snapshot.connectionGeneration,deviceSession.snapshot.canQueryLife else { return }
