@@ -16,6 +16,11 @@ final class NOPreflightViewController: NODeviceAwareViewController {
     private var loadingGeneration: UUID?
     private var motionTask: Task<Void, Never>?
     private var motionGeneration: UUID?
+#if DEBUG
+    private var liveTask: Task<Void, Never>?
+    private var livePeer: NOLiveTestPeer?
+    private var liveLabel: UILabel?
+#endif
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -41,6 +46,16 @@ final class NOPreflightViewController: NODeviceAwareViewController {
             self?.dismiss(animated: true)
         }
         for item in [title, statusLabel, testButton, motionLabel, motionButton, close] as [UIView] { add(item) }
+#if DEBUG
+        let peer = NOLiveTestPeer()
+        livePeer = peer
+        peer.view.heightAnchor.constraint(equalToConstant: 180).isActive = true
+        add(peer.view)
+        let info = NOComponents.label("WebRTC lab test — LAN only", secondary: true)
+        liveLabel = info
+        add(info)
+        add(NOComponents.button("Start / stop H.264 test") { [weak self] in self?.toggleLiveTest() })
+#endif
     }
 
     private func configure(_ button: PTBaseButton, title: String, action: Selector) {
@@ -114,7 +129,30 @@ final class NOPreflightViewController: NODeviceAwareViewController {
         motionLabel.text = NOL10n.text("diag.motionStopped")
     }
 
+#if DEBUG
+    private func toggleLiveTest() {
+        if let liveTask { liveTask.cancel(); return }
+        guard let peer = livePeer, let generation = deviceSession.snapshot.connectionGeneration,
+              deviceSession.snapshot.lanReadActive else {
+            liveLabel?.text = "Verified LAN connection required"; return
+        }
+        liveLabel?.text = "Negotiating test pattern…"
+        let session = deviceSession
+        liveTask = Task { [weak self] in
+            defer { self?.liveTask = nil }
+            do {
+                try await peer.run(device: session, generation: generation)
+                self?.liveLabel?.text = "Stopped — decoded frames: \(peer.decodedFrames)"
+            } catch {
+                self?.liveLabel?.text = "Ended — decoded frames: \(peer.decodedFrames)"
+            }
+        }
+    }
+#endif
     func stopHardware() {
+#if DEBUG
+        liveTask?.cancel()
+#endif
         stopMotion()
         loadingGeneration = nil
         testButton.cancelLoading()
