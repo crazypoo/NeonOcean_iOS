@@ -161,6 +161,22 @@ final class NODashboardViewController: NODeviceAwareViewController {
                 row("device.snapshotID", number(world.snapshotId), in: diagnosticStack)
             }
             if d.worldError != nil { message("device.worldError", into: diagnosticStack) }
+            if let p = d.performance {
+                if p.stale == false {
+                    row("device.fps", decimal(p.fps), in: diagnosticStack)
+                    row("device.simDropped", decimal(p.droppedSimSeconds).map { $0 + " s" }, in: diagnosticStack)
+                    row("device.simDebt", decimal(p.simDebtSeconds).map { $0 + " s" }, in: diagnosticStack)
+                } else { message("device.heartbeatHint", into: diagnosticStack) }
+            }
+            diagnosticStack.addArrangedSubview(NOComponents.button(NOL10n.text("device.exportDiagnostics"), symbol:"square.and.arrow.up") { [weak self] in
+                guard let self, self.deviceSession.snapshot.phase == .ready,
+                      self.deviceSession.snapshot.dashboard.diagnostics == d,
+                      let report = try? d.redactedReport() else { return }
+                let sheet = UIActivityViewController(activityItems:[report], applicationActivities:nil)
+                sheet.popoverPresentationController?.sourceView = self.diagnosticStack
+                sheet.popoverPresentationController?.sourceRect = self.diagnosticStack.bounds
+                self.present(sheet,animated:true)
+            })
             if let engine = d.engine {
                 row("device.fps", decimal(engine.fps), in: diagnosticStack)
                 row("device.visualTier", engine.quality, in: diagnosticStack)
