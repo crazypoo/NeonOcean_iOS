@@ -646,7 +646,7 @@ final class NODeviceSession {
         guard snapshot.active, snapshot.softwarePending == nil, !snapshot.softwareIntentFault, snapshot.phase == .ready, linkID == generation,
               let lane = transactionLane else { throw NOLifeFailure.disconnected }
         switch command {
-        case .creatures, .individual, .lineage, .status, .events, .territories, .relations, .bootstrapStatus, .oceanCatalog, .oceanBiomes, .worldList, .foodWeb, .foodWebExtended: break
+        case .creatures,.companions, .individual, .lineage, .status, .events, .territories, .relations, .bootstrapStatus, .oceanCatalog, .oceanBiomes, .worldList, .foodWeb, .foodWebExtended: break
         default: throw NOLifeFailure.unsupported
         }
         if let info = snapshot.dashboard.info, !info.capabilities.contains(command.rawValue) {
