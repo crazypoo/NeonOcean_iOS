@@ -1496,3 +1496,7 @@
 "population.filterShape" = "筛选生物类型";
 
 "ota.addInstalled" = "添加已安装生物";
+
+"device.exportDiagnostics" = "分享脱敏诊断报告";
+"device.simDropped" = "丢失模拟时间";
+"device.simDebt" = "待处理模拟时间";
