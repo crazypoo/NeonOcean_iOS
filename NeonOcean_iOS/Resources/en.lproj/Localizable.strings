@@ -1510,3 +1510,5 @@
 "scene.description.polar_ocean" = "Cool blue tones and rocky decorations evoke a cold-water habitat.";
 "scene.description.seabed" = "Caves, shells and a sunken chest create a seabed setting for observing bottom-dwelling life.";
 "scene.description.custom" = "A personalized ocean scene created by you or installed from a resource pack.";
+
+"ota.authoredProfilesSupported" = "Supports 2.0 authored lifecycle, reproduction, territorial temperament and dive intervals (game model)";
