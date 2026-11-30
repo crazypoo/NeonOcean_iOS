@@ -9,7 +9,9 @@ nonisolated enum NOOceanBootstrap {
         var mode="pet"
         var timeScale=1
         var acceptProvisional=true
+        var ventField:Bool? = nil
         func validate() throws {
+            guard ventField == nil || (ventField == true && mode == "natural" && ["pacific_deep","atlantic_deep","indian_deep"].contains(biomeId)) else { throw NOSceneFailure.invalid }
             guard catalogVersion==1,NOOceanBootstrap.oceans.contains(oceanId),NOSceneSchema.id(biomeId),biomeId.hasPrefix(oceanId+"_"),NOSceneSchema.modes.contains(mode),(1...365).contains(timeScale),acceptProvisional else { throw NOSceneFailure.invalid }
         }
     }
@@ -37,6 +39,7 @@ nonisolated enum NOOceanBootstrap {
         let seasonAmplitude:Double
         let marineSnow:Double
         let blockedReason:String?
+        var ventFieldAvailable:Bool? = nil
         var valid:Bool { revision==1 && model=="provisional_game_environment" && daySeconds==86400 && yearSeconds==31557600 && (0...1).contains(seasonAmplitude) && (0...1).contains(marineSnow) && (ready ? blockedReason==nil : blockedReason != nil) }
     }
     struct Biome: Decodable, Equatable, Sendable {

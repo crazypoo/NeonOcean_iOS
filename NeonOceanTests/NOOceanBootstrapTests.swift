@@ -2,6 +2,18 @@ import XCTest
 @testable import NeonOcean_iOS
 
 nonisolated final class NOOceanBootstrapTests:XCTestCase {
+    func testVentFieldOptIn() throws {
+        let legacy=NOOceanBootstrap.Config(oceanId:"pacific",biomeId:"pacific_deep",mode:"natural")
+        let legacyJSON=try XCTUnwrap(JSONSerialization.jsonObject(with:JSONEncoder().encode(legacy)) as? [String:Any])
+        XCTAssertNil(legacyJSON["ventField"])
+        var vent=legacy;vent.ventField=true
+        try vent.validate()
+        let json=try XCTUnwrap(JSONSerialization.jsonObject(with:JSONEncoder().encode(vent)) as? [String:Any])
+        XCTAssertEqual(json["ventField"] as? Bool,true)
+        XCTAssertEqual(try JSONDecoder().decode(NOOceanBootstrap.Config.self,from:JSONEncoder().encode(vent)),vent)
+        vent.mode="pet"
+        XCTAssertThrowsError(try vent.validate())
+    }
     func testConfigurationAndWire() throws {
         let c=NOOceanBootstrap.Config(oceanId:"pacific",biomeId:"pacific_reef",timeScale:30)
         let id=UUID()

@@ -1454,3 +1454,5 @@
 "companion.reproduction.egg_ice_seasonal" = "季节性冰上繁殖";
 
 "eco.event.creature.life.egg_handoff" = "雄鸟接手孵卵";
+
+"setup.ventField" = "实验性热液喷口（有限化学能量，可选管虫）";

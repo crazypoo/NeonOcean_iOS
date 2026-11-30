@@ -41,6 +41,8 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
     private let mode=UISegmentedControl(items:["view","pet","natural"].map { NOL10n.text("setup.mode."+$0) })
     private let scale=UITextField()
     private let consent=UISwitch()
+    private let ventField=UISwitch()
+    private let ventLabel=NOComponents.label(NOL10n.text("setup.ventField"),secondary:true)
     private let previewBody=UIStackView()
     private lazy var locationButton=NOComponents.button(NOL10n.text("setup.location"),symbol:"location") { [weak self] in self?.locate() }
     private lazy var previewButton=NOComponents.button(NOL10n.text("setup.preview"),symbol:"list.bullet") { [weak self] in self?.requestPreview() }
@@ -70,7 +72,8 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
         scale.accessibilityLabel=NOL10n.text("setup.scale")
         scale.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive=true
         consent.accessibilityLabel=NOL10n.text("setup.provisional")
-        for control in [mode,consent] {
+        ventField.accessibilityLabel=NOL10n.text("setup.ventField")
+        for control in [mode,consent,ventField] {
             control.addAction(UIAction { [weak self] _ in self?.invalidatePreview() },for:.valueChanged)
         }
         scale.addAction(UIAction { [weak self] _ in self?.invalidatePreview() },for:.editingChanged)
@@ -81,6 +84,7 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
             NOComponents.label(NOL10n.text("setup.ocean")),oceanButton,
             NOComponents.label(NOL10n.text("setup.biome")),biomeButton,
             NOComponents.label(NOL10n.text("setup.step2"),style:.headline),mode,
+            ventLabel,ventField,
             NOComponents.label(NOL10n.text("setup.scale")),scale,
             NOComponents.label(NOL10n.text("setup.scaleHint"),secondary:true),
             NOComponents.label(NOL10n.text("setup.provisional"),secondary:true),consent,
@@ -127,7 +131,8 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
     }
     private var draft:B.Config? {
         guard let ocean,let biome,biome.oceanId==ocean.id,let raw=scale.text,let rate=Int(raw.trimmingCharacters(in:.whitespacesAndNewlines)),(1...365).contains(rate),(0..<3).contains(mode.selectedSegmentIndex),consent.isOn else { return nil }
-        return .init(oceanId:ocean.id,biomeId:biome.id,mode:["view","pet","natural"][mode.selectedSegmentIndex],timeScale:rate)
+        let enableVent = biome.runtime?.ventFieldAvailable == true && mode.selectedSegmentIndex == 2 && ventField.isOn
+        return .init(oceanId:ocean.id,biomeId:biome.id,mode:["view","pet","natural"][mode.selectedSegmentIndex],timeScale:rate,ventField:enableVent ? true : nil)
     }
     override func renderDevice(_ snapshot:NODeviceSnapshot) {
         super.renderDevice(snapshot)
@@ -141,11 +146,11 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
             pollTask?.cancel();pollTask=nil
             locating=false;locationTimer?.cancel();locationTimer=nil;locationManager.stopUpdatingLocation()
             recommendations=[];locationLabel.text=NOL10n.text("setup.locationHint")
-            mode.selectedSegmentIndex=1;scale.text="1";consent.isOn=false
+            mode.selectedSegmentIndex=1;scale.text="1";consent.isOn=false;ventField.isOn=false
             pending=id.flatMap { UserDefaults.standard.data(forKey:pendingKey($0)) }.flatMap { try? JSONDecoder().decode(B.Pending.self,from:$0) }
             if let pending {
                 mode.selectedSegmentIndex=["view","pet","natural"].firstIndex(of:pending.config.mode) ?? 1
-                scale.text=String(pending.config.timeScale);consent.isOn=true
+                scale.text=String(pending.config.timeScale);consent.isOn=true;ventField.isOn=pending.config.ventField == true
             }
             feedback.text=""
             drawPreview()
@@ -166,6 +171,9 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
         oceanButton.isEnabled=editing && catalog != nil
         biomeButton.isEnabled=editing && !regions.isEmpty
         scale.isEnabled=editing;mode.isEnabled=editing;consent.isEnabled=editing
+        let ventAvailable = biome?.runtime?.ventFieldAvailable == true && mode.selectedSegmentIndex == 2
+        ventField.isHidden = !ventAvailable;ventLabel.isHidden = !ventAvailable
+        ventField.isEnabled = editing && ventAvailable
         refreshButton.isEnabled=canRun
         reconnectButton.isHidden=s.phase == .ready
         reconnectButton.isEnabled=s.canStart
@@ -181,7 +189,7 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
         biomeButton.menu=UIMenu(children:regions.map { value in
             UIAction(title:localized(value.names)+" · "+String(value.seedCapacity)+(value.runtime.map { " · "+NOL10n.text($0.ready ? "habitat.provisional":"habitat.previewOnly") } ?? ""),state:biome?.id==value.id ? .on:.off) { [weak self] _ in
                 guard let self,self.canRun,self.status?.state=="paired" else { return }
-                self.biome=value;self.invalidatePreview()
+                self.biome=value;self.ventField.isOn=false;self.invalidatePreview()
             }
         })
         if pending != nil && status?.state=="paired" && feedback.text?.isEmpty != false {
@@ -295,7 +303,7 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
     }
     private func selectOcean(_ value:B.Ocean) {
         guard canRun,status?.state=="paired" else { return }
-        ocean=value;regions=[];biome=nil;invalidatePreview()
+        ocean=value;regions=[];biome=nil;ventField.isOn=false;invalidatePreview()
         run { [weak self] session,g in
             try await self?.loadRegions(value,session:session,g:g)
         }
