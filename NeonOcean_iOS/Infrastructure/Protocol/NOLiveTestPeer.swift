@@ -9,7 +9,7 @@ import CoreImage
 /// in the explicit Xcode target; the DEBUG controller uses the same session.
 @MainActor
 final class NOWebRTCSession {
-    enum Failure: Error, Equatable { case unavailable, busy, negotiation, invalidReply, candidateLimit, firstFrameTimeout, frameFrozen, hardwareUnqualified }
+    nonisolated enum Failure: Error, Equatable, Sendable { case unavailable, busy, negotiation, invalidReply, candidateLimit, firstFrameTimeout, frameFrozen, hardwareUnqualified }
     enum Source: String {
         case test, aquarium
     }
@@ -687,6 +687,7 @@ final class NOWebRTCManager {
     enum State: Equatable { case idle, connecting, playing, stopping, failed(String) }
     let session = NOWebRTCSession()
     private(set) var state: State = .idle
+    private(set) var lastFailureRecoverable = false
     private var task: Task<Void, Never>?
     private var observer: Task<Void, Never>?
     var isRunning: Bool { task != nil }
@@ -702,6 +703,7 @@ final class NOWebRTCManager {
         guard task == nil else { return }
         let session = self.session
         state = .connecting
+        lastFailureRecoverable = false
         session.view.alpha = 0.3
         onUpdate(state, "Connecting")
         observer = Task { @MainActor [weak self, session] in
@@ -726,6 +728,7 @@ final class NOWebRTCManager {
             } catch {
                 if !Task.isCancelled {
                     message = session.errorText(error)
+                    self?.lastFailureRecoverable = NOWebRTCRecoveryPolicy.isTransient(error)
                     final = .failed(message)
                 }
             }
@@ -779,4 +782,34 @@ nonisolated struct NOWebRTCMediaBudget: Decodable, Sendable {
     let memoryAvailableKiB: Double?
     let temperatureTenths: Double?
     let healthStale: Bool?
+}
+
+
+/// The V1 server accepts only a new offer/session, not renegotiation in place.
+/// Recovery intentionally allocates a new authenticated session and never replays
+/// an old SDP/ICE sequence. Security, profile and resource failures are terminal.
+nonisolated enum NOWebRTCRecoveryPolicy {
+    static let maxAttempts = 3
+    static let delays: [Int] = [1, 2, 4]
+    static func isTransient(_ error: Error) -> Bool {
+        if error is CancellationError { return false }
+        if let url = error as? URLError {
+            return [.timedOut, .networkConnectionLost, .notConnectedToInternet,
+                    .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed].contains(url.code)
+        }
+        if let http = error as? NOLiveHTTPError {
+            // Never automatically retry a rejected authorization or unknown HTTP error.
+            guard http.status != 401, http.status != 403 else { return false }
+            return ["live_ended_lease_or_authorization", "live_ended_live_transport_timeout",
+                    "live_ended_live_answer_timeout", "live_ended_live_capture_frame_timeout",
+                    "live_ended_live_rtp_output_timeout", "live_encoder_busy",
+                    "live_shared_starting", "live_shared_busy"].contains(http.code ?? "")
+                && http.code != "live_ended_lease_or_authorization"
+        }
+        if let failure = error as? NOWebRTCSession.Failure {
+            return [.negotiation, .firstFrameTimeout, .frameFrozen, .busy].contains(failure)
+        }
+        if let failure = error as? NOTransactionV1.Failure { return failure == .disconnected }
+        return false
+    }
 }
