@@ -217,6 +217,30 @@ nonisolated final class NOOTAV1Tests: XCTestCase {
         let old=Data(String(decoding:raw,as:UTF8.self).replacingOccurrences(of: #","authoredRespiration""#,with:"").utf8)
         XCTAssertEqual(req.blockKey(catalog:try JSONDecoder().decode(NOResourceCatalog.self,from:old)),"ota.incompatibleEngine")
     }
+    func testV2BreedingNurseryAndSceneEcology() throws {
+        let life:[String:Any]=["maturityDays":30,"lifespanDays":365,"gestationDays":3,"interBirthDays":30]
+        let rep:[String:Any]=["kind":"egg","habitat":"deep","offspring":[1,2],"parentalCare":0.7,"singleEpisode":false,"protandry":false,"seasonMask":5,"eggIncubation":"father"]
+        let habitat:[String:Any]=["biomes":["indian_deep"],"temperatureC":[2,10],"salinityPSU":[30,40],"depthMeters":[200,1000]]
+        let object:[String:Any]=["lifecycle":life,"reproduction":rep,"habitat":habitat]
+        try NOResourceProfilesV2.validate(object,shape:"fish")
+        for (key,value) in [("seasonMask",0 as Any),("seasonMask",true as Any),("eggIncubation","unknown" as Any),("habitat","ice" as Any),("habitat","freshwater" as Any),("habitat","water" as Any)] {
+            var badRep=rep; badRep[key]=value
+            var bad=object; bad["reproduction"]=badRep
+            XCTAssertThrowsError(try NOResourceProfilesV2.validate(bad,shape:"fish"))
+        }
+        let policy=NOSceneConfig.Ecology(lightFactor:1.1,currentFactor:0.8,reefGrowthFactor:1.5,sedimentTrapFactor:1.2,vegetationGrowthFactor:1.1,erosionFactor:0.7,primaryProductionFactor:1.2,recyclingFactor:0.9,foodWebFactor:1.1)
+        try policy.validate()
+        var bad=policy; bad.foodWebFactor=2
+        XCTAssertThrowsError(try bad.validate())
+        let raw=Data(#"{"revision":10,"engineVersion":"2.0.0","species":[],"capabilities":{"revision":1,"packSchemas":[1,2],"maxArchive":262144,"maxVersions":4,"features":["authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval","authoredNurseries","authoredSceneEcology"]}}"#.utf8)
+        let catalog=try JSONDecoder().decode(NOResourceCatalog.self,from:raw)
+        try catalog.validate()
+        XCTAssertTrue(catalog.supportsAuthoredNurseries && catalog.supportsSceneEcology)
+        let req=NOResourcePackageRequirements(schema:2,minimum:"2.0.0",features:["authoredSceneEcology"])
+        XCTAssertNil(req.blockKey(catalog:catalog))
+        let older=Data(String(decoding:raw,as:UTF8.self).replacingOccurrences(of: #","authoredSceneEcology""#,with:"").utf8)
+        XCTAssertEqual(req.blockKey(catalog:try JSONDecoder().decode(NOResourceCatalog.self,from:older)),"ota.incompatibleEngine")
+    }
     func testSoftwareGoldenStatusAndCommands() throws {
         XCTAssertEqual(NOSoftwareV1.check,Data([1,1])); XCTAssertEqual(NOSoftwareV1.install,Data([1,2]))
         let bytes = Data([1,2,0,0,0,0,0,0,5,0,0,0,3,0,0,0])
