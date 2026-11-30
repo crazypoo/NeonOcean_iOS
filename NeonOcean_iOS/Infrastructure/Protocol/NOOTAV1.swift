@@ -215,7 +215,9 @@ nonisolated enum NOResourceProfilesV2 {
         let parentalCare: Double
         let singleEpisode: Bool
         let protandry: Bool
-        func validate(shape: String) throws {
+        let seasonMask: Int?
+        let eggIncubation: String?
+        func validate(shape: String, habitatProfile: [String:Any]?) throws {
             guard ["egg","live","bud","male_brood"].contains(kind),
                   ["water","shore","ice","freshwater","deep"].contains(habitat),
                   (kind == "bud") == ["phyto","seaweed","coral","anemone"].contains(shape),
@@ -224,6 +226,18 @@ nonisolated enum NOResourceProfilesV2 {
                   !protandry || (kind == "egg" && ["fish","clownfish"].contains(shape)),
                   offspring.count == 2,offspring.allSatisfy({ (1...5).contains($0) }),
                   offspring[0] <= offspring[1],(0...1).contains(parentalCare) else { throw NOOTAError.invalid }
+            if let seasonMask,!(1...15).contains(seasonMask) { throw NOOTAError.invalid }
+            if let eggIncubation {
+                guard eggIncubation == "independent" || (eggIncubation == "father" && kind == "egg" && habitat != "water") else { throw NOOTAError.invalid }
+            }
+            if ["shore","ice"].contains(habitat), !["seal","turtle"].contains(shape) { throw NOOTAError.invalid }
+            if ["deep","freshwater"].contains(habitat) {
+                guard let habitatProfile,!["orca","whale","dolphin","seal","turtle","humpback","pilot","sperm","coral","anemone","seaweed"].contains(shape) else { throw NOOTAError.invalid }
+                let data=try JSONSerialization.data(withJSONObject:habitatProfile)
+                let regional=try JSONDecoder().decode(NORegionalResourceHabitat.self,from:data)
+                try regional.validate()
+                guard habitat == "deep" ? (regional.depthMeters.last ?? 0)>200 : (regional.salinityPSU.last ?? 45)<=0.5 else { throw NOOTAError.invalid }
+            }
         }
     }
     struct Behavior: Decodable, Sendable {
@@ -309,10 +323,16 @@ nonisolated enum NOResourceProfilesV2 {
         }
         let life = try decode(Lifecycle.self,"lifecycle",["maturityDays","lifespanDays","gestationDays","interBirthDays"])
         try life?.validate()
-        if let reproduction = try decode(Reproduction.self,"reproduction",["kind","habitat","offspring","parentalCare","singleEpisode","protandry"]) {
-            guard life != nil else { throw NOOTAError.invalid }
-            try reproduction.validate(shape:shape)
-        }
+        let reproduction: Reproduction?
+        if let raw=object["reproduction"] {
+            let base:Set<String>=["kind","habitat","offspring","parentalCare","singleEpisode","protandry"]
+            guard life != nil,let value=raw as? [String:Any],base.isSubset(of:Set(value.keys)),
+                  Set(value.keys).isSubset(of:base.union(["seasonMask","eggIncubation"])),
+                  !value.values.contains(where:{$0 is NSNull}) else { throw NOOTAError.invalid }
+            let model=try JSONDecoder().decode(Reproduction.self,from:JSONSerialization.data(withJSONObject:value))
+            try model.validate(shape:shape,habitatProfile:object["habitat"] as? [String:Any])
+            reproduction=model
+        } else { reproduction=nil }
         try decode(Behavior.self,"behavior",["aggression","territoriality"])?.validate()
         if let raw = object["physiology"] {
             guard let physiology = raw as? [String:Any] else { throw NOOTAError.invalid }
@@ -323,7 +343,7 @@ nonisolated enum NOResourceProfilesV2 {
         if let p = try decode(Genetics.self,"genetics",["mutationRate","mutationStrength","protogyny"]) {
             guard (0...0.25).contains(p.mutationRate),(0.25...1).contains(p.mutationStrength) else { throw NOOTAError.invalid }
             if p.protogyny {
-                let rep = try decode(Reproduction.self,"reproduction",["kind","habitat","offspring","parentalCare","singleEpisode","protandry"])
+                let rep = reproduction
                 guard shape == "fish",rep?.kind == "egg",rep?.protandry == false else { throw NOOTAError.invalid }
             }
         }
@@ -551,7 +571,7 @@ nonisolated struct NOResourcePackageRequirements: Sendable {
                      "migration":"authoredLocalMigration","substrate":"authoredSubstrate","metabolism":"authoredMetabolism"]
         var features=Set(mapping.compactMap { key,value in spec[key] != nil ? value : nil })
         if (spec["social"] as? [String:Any])?["organization"] != nil { features.insert("authoredGroupOrganization") }
-        if let nursery=(spec["reproduction"] as? [String:Any])?["habitat"] as? String,nursery != "water" { features.insert("authoredNurseries") }
+        if let rep=spec["reproduction"] as? [String:Any],(rep["habitat"] as? String != "water" || rep["seasonMask"] != nil || rep["eggIncubation"] != nil) { features.insert("authoredNurseries") }
         if type=="scene" && spec["ecology"] != nil { features.insert("authoredSceneEcology") }
         if let physiology=spec["physiology"] as? [String:Any],Set(physiology.keys) != ["diveSeconds"] { features.insert("authoredRespiration") }
         return Self(schema:schema,minimum:minimum,features:features)
