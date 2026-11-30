@@ -228,6 +228,7 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
     var parasiteStages: [String:Double]? = nil
     var materialLedger: [String:Double]? = nil
     var bodyShadow:[String:Double]? = nil
+    var oxygenFlow:[String:Double]? = nil
     var boundaryMode:String? = nil
     var hungerPressure:[String:Int]? = nil
     var stockImported: Double? = nil
@@ -265,7 +266,17 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
         guard residual.isFinite,abs(residual-v["residual",default:0])<=max(0.005,inputs*1e-8) else { throw NOLifeFailure.invalid }
         // A non-zero shadow residual is deliberately displayed, not rejected.
     }
+    static let oxygenFlowKeys:Set<String>=["opening","gasExchange","aeration","photosynthesis","respiration","decomposition","weather","current","residual"]
+    static func validateOxygenFlow(_ v:[String:Double]) throws {
+        guard Set(v.keys)==oxygenFlowKeys,v.allSatisfy({$0.value.isFinite && ($0.key=="residual" || $0.value>=0)}),
+              (0...100).contains(v["current",default:-1]),(0...100).contains(v["opening",default:-1]) else { throw NOLifeFailure.invalid }
+        let incoming=["opening","gasExchange","aeration","photosynthesis"].reduce(0.0){$0+v[$1,default:0]}
+        let outgoing=["respiration","decomposition","weather"].reduce(0.0){$0+v[$1,default:0]}
+        let residual=v["current",default:0]-(incoming-outgoing)
+        guard residual.isFinite,abs(residual-v["residual",default:0])<=max(0.000001,incoming*1e-8) else { throw NOLifeFailure.invalid }
+    }
     func validate() throws {
+        if let oxygenFlow { try Self.validateOxygenFlow(oxygenFlow) }
         if let bodyShadow { try Self.validateBodyShadow(bodyShadow) }
         guard boundaryMode.map({["open","semi_open","closed"].contains($0)}) ?? true,
               hungerPressure.map({ Set($0.keys)==Set(["hungry","consumers"]) && (0...100).contains($0["consumers",default:-1]) && ($0["hungry",default:-1]>=0 && $0["hungry",default:-1]<=$0["consumers",default:0]) }) ?? true,

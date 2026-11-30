@@ -1385,3 +1385,20 @@
 "foodweb.material.mineralOpening" = "矿物营养期初";
 "foodweb.material.mineralIn" = "矿物营养流入";
 "foodweb.material.mineralOut" = "矿物营养流出";
+
+"foodweb.oxygenFlow" = "氧指数收支";
+"foodweb.oxygenFlowHint" = "模拟指数，不是溶解氧质量或实测浓度。";
+"foodweb.oxygenFlow.opening" = "期初";
+"foodweb.oxygenFlow.gasExchange" = "气体交换";
+"foodweb.oxygenFlow.aeration" = "人工增氧";
+"foodweb.oxygenFlow.photosynthesis" = "光合作用";
+"foodweb.oxygenFlow.respiration" = "呼吸消耗";
+"foodweb.oxygenFlow.decomposition" = "分解耗氧";
+"foodweb.oxygenFlow.weather" = "天气耗氧";
+"foodweb.oxygenFlow.current" = "当前";
+"foodweb.oxygenFlow.residual" = "残差";
+"foodweb.poolResidual.stock" = "资源池残差";
+"foodweb.poolResidual.detritus" = "碎屑池残差";
+"foodweb.poolResidual.digest" = "消化储备残差";
+"foodweb.poolResidual.gut" = "肠道池残差";
+"foodweb.poolResidual.mineral" = "矿物营养残差";

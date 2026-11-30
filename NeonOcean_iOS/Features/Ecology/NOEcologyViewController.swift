@@ -265,14 +265,32 @@ final class NOEcologyViewController: NODeviceAwareViewController {
         if let material=value.materialLedger {
             var rows:[UIView]=[NOComponents.label(NOL10n.text("foodweb.material"),style:.headline),NOComponents.label(NOL10n.text("foodweb.materialHint"),secondary:true)]
             for key in ["digestOpening","digestIn","digestOut","digestCurrent","gutOpening","gutIn","gutOut","gutCurrent","mineralOpening","mineralIn","mineralOut","mineralCurrent","totalOpening","externalInput","externalOutput","totalCurrent","residual","respired","mineralExport","gutExport","bodyInput","removedReserve"] {
-                if let n=material[key] { rows.append(f.field("foodweb.material."+key,f.number(n))) }
+                if let n=material[key] { rows.append(f.field("foodweb.material."+key,key=="residual" ? String(format:"%.6f",n) : f.number(n))) }
+            }
+            if let resource=value.resourceLedger,let waste=value.detritusCurrent {
+                let stockResidual=value.stocks.values.reduce(0,+)-(resource["stockOpening",default:0]+resource["stockAdded",default:0]-resource["stockRemoved",default:0])
+                let wasteRemoved=resource["detritusScavenged",default:0]+resource["detritusMineralized",default:0]+resource["detritusOverflow",default:0]
+                let wasteResidual=waste-(resource["detritusOpening",default:0]+resource["detritusAdded",default:0]-wasteRemoved)
+                rows.append(f.field("foodweb.poolResidual.stock",String(format:"%.6f",stockResidual)))
+                rows.append(f.field("foodweb.poolResidual.detritus",String(format:"%.6f",wasteResidual)))
+            }
+            for key in ["digest","gut","mineral"] {
+                let residual=material[key+"Current",default:0]-(material[key+"Opening",default:0]+material[key+"In",default:0]-material[key+"Out",default:0])
+                rows.append(f.field("foodweb.poolResidual."+key,String(format:"%.6f",residual)))
+            }
+            body.addArrangedSubview(NOComponents.card(rows))
+        }
+        if let flow=value.oxygenFlow {
+            var rows:[UIView]=[NOComponents.label(NOL10n.text("foodweb.oxygenFlow"),style:.headline),NOComponents.label(NOL10n.text("foodweb.oxygenFlowHint"),secondary:true)]
+            for key in ["opening","gasExchange","aeration","photosynthesis","respiration","decomposition","weather","current","residual"] {
+                if let n=flow[key] { rows.append(f.field("foodweb.oxygenFlow."+key,key=="residual" ? String(format:"%.6f",n) : f.number(n))) }
             }
             body.addArrangedSubview(NOComponents.card(rows))
         }
         if let shadow=value.bodyShadow {
             var rows:[UIView]=[NOComponents.label(NOL10n.text("foodweb.shadow"),style:.headline),NOComponents.label(NOL10n.text("foodweb.shadowHint"),secondary:true)]
             for key in ["opening","founders","births","growth","shrinkage","deaths","removals","immigration","emigration","predationTransfer","carcassTransfer","current","residual"] {
-                if let n=shadow[key] { rows.append(f.field("foodweb.shadow."+key,f.number(n))) }
+                if let n=shadow[key] { rows.append(f.field("foodweb.shadow."+key,key=="residual" ? String(format:"%.6f",n) : f.number(n))) }
             }
             let incoming=["founders","births","growth","immigration"].reduce(0.0){$0+shadow[$1,default:0]}
             if abs(shadow["residual",default:0])>max(0.005,incoming*1e-8) {
@@ -628,7 +646,10 @@ private final class NOFoodWebViewController: NODeviceAwareViewController {
     private var built = false
     private var attempted = false
     private lazy var region = NOComponents.button(NOL10n.text("foodweb.region"),symbol:"globe") { [weak self] in self?.chooseRegion() }
-    private lazy var refreshButton = NOComponents.button(NOL10n.text("life.refresh"),symbol:"arrow.clockwise") { [weak self] in self?.load(0) }
+    private lazy var refreshButton = NOComponents.button(NOL10n.text("life.refresh"),symbol:"arrow.clockwise") { [weak self] in
+        guard let self,self.canRun else { return }
+        self.currentPage=nil;self.load(0)
+    }
     init(deviceSession: NODeviceSession, biome: String) {
         self.initialBiome = biome
         self.biome = biome
@@ -733,7 +754,7 @@ private final class NOFoodWebViewController: NODeviceAwareViewController {
         guard canRun,let generation else { return }
         let id=UUID(),session=deviceSession,selected=biome
         let useCurrent=currentMode
-        let stamp=offset==0 ? nil : currentPage?.stamp
+        let stamp=currentPage?.stamp
         let extended=session.snapshot.dashboard.info?.capabilities.contains("food_web_extended")==true
         let command:NODeviceCommand=useCurrent ? .foodWebCurrent(offset:offset,limit:20,stamp:stamp) : (extended ? .foodWebExtended(biome:selected,offset:offset,limit:20) : .foodWeb(biome:selected,offset:offset,limit:20))
         attempted=true; token=id; status.text=NOL10n.text("state.loading"); draw()

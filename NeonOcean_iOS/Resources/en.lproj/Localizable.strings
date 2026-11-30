@@ -1385,3 +1385,20 @@
 "foodweb.material.mineralOpening" = "Mineral opening";
 "foodweb.material.mineralIn" = "Mineral inflow";
 "foodweb.material.mineralOut" = "Mineral outflow";
+
+"foodweb.oxygenFlow" = "Oxygen index budget";
+"foodweb.oxygenFlowHint" = "Modeled index, not dissolved oxygen mass or measured concentration.";
+"foodweb.oxygenFlow.opening" = "Opening";
+"foodweb.oxygenFlow.gasExchange" = "Gas exchange";
+"foodweb.oxygenFlow.aeration" = "Aeration";
+"foodweb.oxygenFlow.photosynthesis" = "Photosynthesis";
+"foodweb.oxygenFlow.respiration" = "Respiration";
+"foodweb.oxygenFlow.decomposition" = "Decomposition";
+"foodweb.oxygenFlow.weather" = "Weather demand";
+"foodweb.oxygenFlow.current" = "Current";
+"foodweb.oxygenFlow.residual" = "Residual";
+"foodweb.poolResidual.stock" = "Stock residual";
+"foodweb.poolResidual.detritus" = "Detritus residual";
+"foodweb.poolResidual.digest" = "Digest reserve residual";
+"foodweb.poolResidual.gut" = "Gut residual";
+"foodweb.poolResidual.mineral" = "Mineral residual";
