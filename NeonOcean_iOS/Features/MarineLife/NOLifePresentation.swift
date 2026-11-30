@@ -268,6 +268,18 @@ final class NOEducationDetailViewController: NOBaseViewController {
             add(NOComponents.card(views))
         }
         if let chain = NOLifeRelationships.scienceChain(species:species) { add(chain) }
+        var tasks:[UIView]=[NOComponents.label(NOL10n.text("education.observe"),style:.headline)]
+        for key in ["education.observeMotion","education.observeFood"] {
+            let check=UISwitch()
+            check.accessibilityLabel=NOL10n.text(key)
+            let row=UIStackView(arrangedSubviews:[NOComponents.label(NOL10n.text(key)),check])
+            row.axis = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal
+            row.alignment = .center
+            row.spacing=8
+            tasks.append(row)
+        }
+        tasks.append(NOComponents.label(NOL10n.text("education.observeCompare"),secondary:true))
+        add(NOComponents.card(tasks))
         var refs = group.sources
         if let source = entry.source { refs.insert(source,at:0) }
         if let tax = entry.taxonomySource { refs.insert(tax,at:0) }

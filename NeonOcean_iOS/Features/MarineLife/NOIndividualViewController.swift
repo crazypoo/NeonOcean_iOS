@@ -53,7 +53,7 @@ final class NOIndividualViewController: NODeviceAwareViewController {
                 self.load()
             }
         }
-        creaturePreview?.previewEnabled = true
+        creaturePreview?.previewEnabled = !UIAccessibility.isReduceMotionEnabled
         creaturePreview?.updateAnimation()
     }
     override func viewWillDisappear(_ animated: Bool) {
@@ -121,7 +121,9 @@ final class NOIndividualViewController: NODeviceAwareViewController {
             previewSpecies = v.spec.id; previewVisual = v.visual
         }
         if let preview = creaturePreview {
-            preview.previewEnabled = previewVisible
+            preview.previewEnabled = previewVisible && !UIAccessibility.isReduceMotionEnabled
+            preview.isAccessibilityElement=true
+            preview.accessibilityLabel=v.spec.displayName ?? NOLifePresentation.species(v.spec.id)
             body.addArrangedSubview(preview)
             preview.updateAnimation()
         }

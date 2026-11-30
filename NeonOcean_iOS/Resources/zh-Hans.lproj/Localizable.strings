@@ -1481,3 +1481,10 @@
 
 "population.reserved" = "已预约后代容量";
 "population.parentRemovalHint" = "永久移除这只生物前需要设备所有者确认。";
+
+"eco.hideSensitive" = "隐藏敏感事件";
+"eco.hideSensitiveHint" = "仅隐藏本机事件详情，不改变生态或存档。";
+"education.observe" = "观察小任务";
+"education.observeMotion" = "观察这只生物如何游动或休息。";
+"education.observeFood" = "留意它吃什么、接近哪些生物。";
+"education.observeCompare" = "将海洋馆观察与有来源的科学卡片比较；模拟行为不代表真实野外行为。";

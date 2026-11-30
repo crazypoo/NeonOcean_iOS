@@ -15,6 +15,7 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
     private var built = false
     private var displayOffset = 0
     private var filter = ""
+    private var hideSensitive=UserDefaults.standard.bool(forKey:"neonocean.hideSensitiveEvents.v1")
     private let search = UISearchBar()
     private let searchAdapter = NOEcologySearchAdapter()
     private let summary = NOComponents.label("",secondary:true)
@@ -42,7 +43,19 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
         titleSet(NOL10n.text(key))
         heading(NOL10n.text(key),detail:NOL10n.text(key + "Hint"))
         addDeviceStatus()
-        if Row.collection == .events { add(NOComponents.label(NOL10n.text("eco.eventOrder"),secondary:true)) }
+        if Row.collection == .events {
+            add(NOComponents.label(NOL10n.text("eco.eventOrder"),secondary:true))
+            let control=UISwitch()
+            control.isOn=hideSensitive
+            control.accessibilityLabel=NOL10n.text("eco.hideSensitive")
+            control.addAction(UIAction { [weak self,weak control] _ in
+                guard let self,let control else { return }
+                self.hideSensitive=control.isOn
+                UserDefaults.standard.set(control.isOn,forKey:"neonocean.hideSensitiveEvents.v1")
+                self.displayOffset=0;self.draw(self.deviceSession.snapshot)
+            },for:.valueChanged)
+            add(NOComponents.card([NOComponents.label(NOL10n.text("eco.hideSensitive")),control,NOComponents.label(NOL10n.text("eco.hideSensitiveHint"),secondary:true)]))
+        }
         search.placeholder = NOL10n.text("eco.search")
         search.autocapitalizationType = .none
         searchAdapter.changed = { [weak self] value in self?.searchChanged(value) }
@@ -153,7 +166,10 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
         if let errorKey { body.addArrangedSubview(NOComponents.label(NOL10n.text(errorKey),secondary:true)) }
         if pages.total == 0 { body.addArrangedSubview(NOComponents.label(NOL10n.text("eco.empty"),secondary:true)) }
         if let total = pages.total { body.addArrangedSubview(NOLifePresentation.field("eco.loaded","\(pages.rows.count)/\(total)")) }
-        var filtered = pages.rows.filter { filter.isEmpty || NOEcologyPresentation.searchText($0).localizedCaseInsensitiveContains(filter) }
+        var filtered = pages.rows.filter { row in
+            if hideSensitive,let event=row as? NOLifeEvent, event.type.contains("death") || event.type.contains("brood_loss") || event.type.contains("capture") || event.type.contains("combat") { return false }
+            return filter.isEmpty || NOEcologyPresentation.searchText(row).localizedCaseInsensitiveContains(filter)
+        }
         // Pi stores events oldest-first; tail pages show newest first, including equal timestamps.
         if Row.collection == .events { filtered.reverse() }
         if filtered.isEmpty && !pages.rows.isEmpty { body.addArrangedSubview(NOComponents.label(NOL10n.text("life.noMatch"),secondary:true)) }

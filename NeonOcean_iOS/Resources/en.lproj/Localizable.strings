@@ -1481,3 +1481,10 @@
 
 "population.reserved" = "Reserved offspring slots";
 "population.parentRemovalHint" = "Confirm with the device owner before permanently removing this animal.";
+
+"eco.hideSensitive" = "Hide sensitive events";
+"eco.hideSensitiveHint" = "Only hides local event details; the ecosystem and saved records are unchanged.";
+"education.observe" = "Observation activity";
+"education.observeMotion" = "Observe how this animal moves or rests.";
+"education.observeFood" = "Notice what it eats or which animals it approaches.";
+"education.observeCompare" = "Compare your aquarium observation with the cited science card. Simulation behavior is not proof of wild behavior.";
