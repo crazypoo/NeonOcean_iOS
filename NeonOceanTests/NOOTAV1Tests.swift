@@ -119,6 +119,28 @@ nonisolated final class NOOTAV1Tests: XCTestCase {
         let bad = Data(String(decoding:raw,as:UTF8.self).replacingOccurrences(of:"1.5.0",with:"1.4.0").utf8)
         XCTAssertThrowsError(try JSONDecoder().decode(NOResourceCatalog.self,from:bad).validate())
     }
+    func testV2AuthoredProfilesAndCapabilities() throws {
+        let raw = Data(#"{"revision":7,"engineVersion":"2.0.0","species":[],"capabilities":{"revision":1,"packSchemas":[1,2],"maxArchive":262144,"maxVersions":4,"features":["authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval"]}}"#.utf8)
+        let value = try JSONDecoder().decode(NOResourceCatalog.self,from:raw)
+        try value.validate()
+        XCTAssertTrue(value.supportsAuthoredProfiles)
+        let bad = Data(String(decoding:raw,as:UTF8.self).replacingOccurrences(of:"[1,2]",with:"[1]").utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode(NOResourceCatalog.self,from:bad).validate())
+        let object: [String:Any] = [
+            "lifecycle":["maturityDays":30,"lifespanDays":365,"gestationDays":3,"interBirthDays":30],
+            "reproduction":["kind":"egg","habitat":"water","offspring":[1,3],"parentalCare":0.4,"singleEpisode":false,"protandry":false],
+            "behavior":["aggression":0.2,"territoriality":0.8]
+        ]
+        try NOResourceProfilesV2.validate(object,shape:"fish")
+        var invalid=object
+        invalid["behavior"]=["aggression":2,"territoriality":0]
+        XCTAssertThrowsError(try NOResourceProfilesV2.validate(invalid,shape:"fish"))
+        invalid=object
+        invalid.removeValue(forKey:"lifecycle")
+        XCTAssertThrowsError(try NOResourceProfilesV2.validate(invalid,shape:"fish"))
+        XCTAssertThrowsError(try NOResourceProfilesV2.validate(["physiology":["diveSeconds":45]],shape:"fish"))
+        try NOResourceProfilesV2.validate(["physiology":["diveSeconds":45]],shape:"dolphin")
+    }
     func testSoftwareGoldenStatusAndCommands() throws {
         XCTAssertEqual(NOSoftwareV1.check,Data([1,1])); XCTAssertEqual(NOSoftwareV1.install,Data([1,2]))
         let bytes = Data([1,2,0,0,0,0,0,0,5,0,0,0,3,0,0,0])
