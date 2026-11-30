@@ -630,6 +630,7 @@ nonisolated struct NOLiveCapabilitiesV1: Decodable, Sendable {
     let scope: String
     let codecs: [String]
     let audioSupported: Bool
+    let testSource: Bool?
     let remoteAccess: Bool
     let reason: String?
 
