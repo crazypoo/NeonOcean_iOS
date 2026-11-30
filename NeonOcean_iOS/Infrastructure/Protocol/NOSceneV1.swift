@@ -89,9 +89,14 @@ nonisolated struct NOSceneConfig: Codable, Equatable, Sendable {
         var sedimentTrapFactor: Double
         var vegetationGrowthFactor: Double
         var erosionFactor: Double
+        var primaryProductionFactor: Double? = nil
+        var recyclingFactor: Double? = nil
+        var foodWebFactor: Double? = nil
         func validate() throws {
             guard (0.5...1.5).contains(lightFactor),(0.5...1.5).contains(currentFactor),
                   [reefGrowthFactor,sedimentTrapFactor,vegetationGrowthFactor,erosionFactor].allSatisfy({ (0.25...2).contains($0) }) else { throw NOSceneFailure.invalid }
+            let extras=[primaryProductionFactor,recyclingFactor,foodWebFactor].compactMap{$0}
+            guard (extras.isEmpty || extras.count==3),extras.allSatisfy({(0.5...1.5).contains($0)}) else { throw NOSceneFailure.invalid }
         }
     }
     var schemaVersion: Int
@@ -124,7 +129,7 @@ nonisolated struct NOSceneConfig: Codable, Equatable, Sendable {
         let fields=["schemaVersion","id","name","visual","environment","rules","population","decorations"]
         let modern=obj["schemaVersion"] as? Int == 2
         guard exact(obj,modern ? fields+["ecology"] : fields),
-              !modern || exact(obj["ecology"],["lightFactor","currentFactor","reefGrowthFactor","sedimentTrapFactor","vegetationGrowthFactor","erosionFactor"]),
+              !modern || exact(obj["ecology"],["lightFactor","currentFactor","reefGrowthFactor","sedimentTrapFactor","vegetationGrowthFactor","erosionFactor"]) || exact(obj["ecology"],["lightFactor","currentFactor","reefGrowthFactor","sedimentTrapFactor","vegetationGrowthFactor","erosionFactor","primaryProductionFactor","recyclingFactor","foodWebFactor"]),
               exact(obj["visual"],["background","glow","brightness","bubbles","seaweed","scale","dayNight","expressions"]),
               exact(obj["environment"],["currentX","currentY","temperature","salinity","aeration","light"]),
               exact(obj["rules"],["mode","breeding","genetics","predation","lethal","territory","symbiosis","environment"]),
@@ -263,7 +268,7 @@ nonisolated enum NOSceneCommand: Sendable {
             try config.validate()
             guard !NOSceneSchema.presets.contains(config.id) else { throw NOSceneFailure.invalid }
             request = .init(op:"patch",id:config.id,revision:revision,
-                            patch:.init(name:config.name,visual:config.visual,environment:config.environment,rules:config.rules,population:config.population,decorations:config.decorations,schemaVersion:config.schemaVersion,ecology:config.ecology))
+                            patch:.init(name:config.name,visual:config.visual,environment:config.environment,rules:config.rules,population:config.population,decorations:config.decorations,schemaVersion:config.schemaVersion==2 ? 2 : nil,ecology:config.ecology))
         case .save(let config,let revision):
             try config.validate()
             guard !NOSceneSchema.presets.contains(config.id) else { throw NOSceneFailure.invalid }
