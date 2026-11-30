@@ -841,6 +841,8 @@ private final class NOResourceCreatorViewController: UIViewController {
     private let message = NOComponents.label("",secondary:true)
     private let easy = UIStackView()
     private let expert = UIStackView()
+    private var expertDrafts:[Int:(payload:String,version:String,dependencies:String)]=[:]
+    private var loadedExpertKind:Int?
     private let mode = UISegmentedControl(items:[NOL10n.text("creator.play"),NOL10n.text("creator.advanced")])
     private let shape = UISegmentedControl(items:NOPlayfulResourceDraft.icons)
     private let palette = UISegmentedControl(items:["🔵","🩷","🟡","🟢","🟣"])
@@ -969,7 +971,7 @@ private final class NOResourceCreatorViewController: UIViewController {
         if mode.selectedSegmentIndex == 1 { syncDraft() }
     }
     @objc private func changeMode() {
-        guard mode.selectedSegmentIndex == 1 else { applyMode(false); return }
+        guard mode.selectedSegmentIndex == 1 else { saveExpertDraft(); loadedExpertKind=nil; applyMode(false); return }
         mode.selectedSegmentIndex = 0
         Task { @MainActor [weak self] in
             guard let self,await NOParentApproval.request() else { self?.message.text = NOL10n.text("creator.parentRequired"); return }
@@ -1016,9 +1018,27 @@ private final class NOResourceCreatorViewController: UIViewController {
             payload.text = String(decoding:try JSONSerialization.data(withJSONObject:object,options:[.prettyPrinted,.sortedKeys]),as:UTF8.self)
         } catch { message.text = NOL10n.text("ota.invalid") }
     }
+    private func saveExpertDraft() {
+        if let loadedExpertKind {
+            expertDrafts[loadedExpertKind]=(payload.text ?? "",version.text ?? "",dependencies.text ?? "")
+        }
+    }
     private func syncDraft() {
-        do { payload.text = try easyDraft(); version.text = "1.0.0"; dependencies.text = "{}" }
-        catch { message.text = NOL10n.text("ota.invalid") }
+        saveExpertDraft()
+        let target=kind.selectedSegmentIndex
+        if let draft=expertDrafts[target] {
+            payload.text=draft.payload; version.text=draft.version; dependencies.text=draft.dependencies
+            loadedExpertKind=target
+            return
+        }
+        do {
+            payload.text=try easyDraft(); version.text="1.0.0"; dependencies.text="{}"
+            loadedExpertKind=target
+        } catch {
+            loadedExpertKind=nil
+            payload.text=""; version.text="1.0.0"; dependencies.text="{}"
+            message.text=NOL10n.text("ota.invalid")
+        }
     }
     private func easyDraft() throws -> String {
         if kind.selectedSegmentIndex == 1 {
