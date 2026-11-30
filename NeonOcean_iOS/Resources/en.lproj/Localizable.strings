@@ -1328,3 +1328,22 @@
 "habitat.oxygenIndex" = "Oxygen index";
 "habitat.lightIndex" = "Light index";
 "population.error.low_oxygen" = "Low local oxygen";
+
+"habitat.recovery" = "Modeled recovery period";
+"habitat.history" = "Environment history (simulation time)";
+"habitat.phase.day" = "Day/night phase";
+"habitat.phase.season" = "Seasonal phase";
+"habitat.phase.ice" = "Sea ice phase";
+"habitat.event.day" = "Day";
+"habitat.event.night" = "Night";
+"habitat.event.spring" = "Spring";
+"habitat.event.summer" = "Summer";
+"habitat.event.autumn" = "Autumn";
+"habitat.event.winter" = "Winter";
+"habitat.event.season_disabled" = "Season disabled";
+"habitat.event.ice_present" = "Ice present";
+"habitat.event.ice_clear" = "Low ice cover";
+"habitat.transition.start" = "Started";
+"habitat.transition.end" = "Ended";
+"habitat.transition.recovering" = "Recovering";
+"habitat.transition.recovered" = "Recovery period ended";

@@ -186,6 +186,27 @@ final class NOEcologyViewController: NODeviceAwareViewController {
         rows.append(f.field("habitat.migrationWindows",String(value.migrationWindows)))
         rows.append(f.field("habitat.event",NOL10n.text("habitat.event."+(value.event.isEmpty ? "none":value.event))))
         rows.append(f.field("habitat.eventCount",String(value.eventCount)))
+        func transitionLabel(_ kind:String) -> String {
+            let key="habitat.event."+kind
+            let localized=NOL10n.text(key)
+            return localized==key ? kind : localized
+        }
+        if let kind=value.recoveryKind,!kind.isEmpty,let until=value.recoveryUntil {
+            rows.append(f.field("habitat.recovery",transitionLabel(kind)+" · "+f.number(max(0,until-value.clock)/60)+" min"))
+        }
+        if let phases=value.environmentPhases {
+            for key in ["day","season","ice"] {
+                if let phase=phases[key] { rows.append(f.field("habitat.phase."+key,transitionLabel(phase))) }
+            }
+        }
+        if let history=value.environmentHistory,!history.isEmpty {
+            rows.append(NOComponents.label(NOL10n.text("habitat.history"),style:.headline))
+            for record in history.reversed() {
+                let key="habitat.transition."+record.state
+                let state=NOL10n.text(key)
+                rows.append(NOComponents.label(transitionLabel(record.kind)+" · "+(state==key ? record.state : state)+" · "+f.number(record.clock/3600)+" h",secondary:true))
+            }
+        }
         rows.append(f.field("habitat.snowImported",f.number(value.snowImported)))
         rows.append(f.field("habitat.snowRecycled",f.number(value.snowRecycled ?? 0)))
         if let phase=value.routePhase { rows.append(f.field("habitat.routePhase",f.number(phase*100)+"%")) }

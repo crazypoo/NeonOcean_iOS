@@ -357,6 +357,15 @@ nonisolated struct NORegionalEnvironment: Decodable, Equatable, Sendable {
     let shoreNursery:Bool?
     let nurseryBroods:Int?
     let migrationRouteCount:Int?
+    struct EnvironmentTransition: Decodable, Equatable, Sendable {
+        let kind:String
+        let state:String
+        let clock:Double
+    }
+    var environmentHistory:[EnvironmentTransition]? = nil
+    var recoveryKind:String? = nil
+    var recoveryUntil:Double? = nil
+    var environmentPhases:[String:String]? = nil
     func validate() throws {
         guard revision==1,model=="provisional_game_environment",biomeId != "legacy",NOFoodWebPage.biomes.contains(biomeId),
               [clock,eventUntil,nextEvent,snowImported,snowRecycled ?? 0].allSatisfy({$0.isFinite && $0>=0}),
@@ -377,6 +386,14 @@ nonisolated struct NORegionalEnvironment: Decodable, Equatable, Sendable {
               airRecovering.map({(0...100).contains($0)}) ?? true,
               airSeeking.map({(0...100).contains($0)}) ?? true,
               iceRestAvailable.map({$0 == (surfaceAccess && seaIce>=0.25)}) ?? true else { throw NOTransactionV1.Failure.invalidModel }
+        guard (recoveryKind==nil)==(recoveryUntil==nil),
+              recoveryKind.map({ $0.isEmpty || NOSceneSchema.id($0) }) ?? true,
+              recoveryUntil.map({ $0.isFinite && $0>=0 && $0<=clock+600 && (recoveryKind != "" || $0==0) }) ?? true,
+              environmentPhases.map({ $0.count<=3 && $0.keys.allSatisfy(NOSceneSchema.id) && $0.values.allSatisfy(NOSceneSchema.id) }) ?? true else { throw NOTransactionV1.Failure.invalidModel }
+        if let history=environmentHistory {
+            guard history.count<=24,history.allSatisfy({NOSceneSchema.id($0.kind) && NOSceneSchema.id($0.state) && $0.clock.isFinite && $0.clock>=0 && $0.clock<=clock}),
+                  zip(history,history.dropFirst()).allSatisfy({$0.0.clock<=$0.1.clock}) else { throw NOTransactionV1.Failure.invalidModel }
+        }
         if let column=waterColumn,!column.isEmpty {
             guard column.count==layers.count,abs(column.map(\.fraction).reduce(0,+)-1)<0.0001,column.map(\.nutrients).reduce(0,+)<=100.0001 else { throw NOTransactionV1.Failure.invalidModel }
             for (row,layer) in zip(column,layers) {

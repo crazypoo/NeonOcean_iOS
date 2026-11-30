@@ -1328,3 +1328,22 @@
 "habitat.oxygenIndex" = "模擬氧指數";
 "habitat.lightIndex" = "模擬光照指數";
 "population.error.low_oxygen" = "局部氧氣不足";
+
+"habitat.recovery" = "模擬恢復階段";
+"habitat.history" = "環境歷史（模擬時間）";
+"habitat.phase.day" = "晝夜階段";
+"habitat.phase.season" = "季節階段";
+"habitat.phase.ice" = "海冰階段";
+"habitat.event.day" = "白天";
+"habitat.event.night" = "夜間";
+"habitat.event.spring" = "春季";
+"habitat.event.summer" = "夏季";
+"habitat.event.autumn" = "秋季";
+"habitat.event.winter" = "冬季";
+"habitat.event.season_disabled" = "季節關閉";
+"habitat.event.ice_present" = "海冰覆蓋";
+"habitat.event.ice_clear" = "海冰較少";
+"habitat.transition.start" = "開始";
+"habitat.transition.end" = "結束";
+"habitat.transition.recovering" = "恢復中";
+"habitat.transition.recovered" = "恢復時段結束";
