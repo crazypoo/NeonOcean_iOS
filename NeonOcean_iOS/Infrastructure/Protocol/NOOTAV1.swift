@@ -192,8 +192,8 @@ nonisolated struct NORegionalResourceTrophic: Codable, Equatable, Sendable {
 }
 /// Authored gameplay profiles, not measured species facts. Device repeats all checks.
 nonisolated enum NOResourceProfilesV2 {
-    static let fields: Set<String> = ["lifecycle","reproduction","behavior","physiology","genetics","social","migration","substrate","metabolism"]
-    static let extensionFeatures: Set<String> = ["authoredGenetics","authoredSocial","authoredLocalMigration","authoredSubstrate","authoredMetabolism"]
+    static let fields: Set<String> = ["lifecycle","reproduction","behavior","physiology","genetics","social","migration","substrate","metabolism","combat"]
+    static let extensionFeatures: Set<String> = ["authoredGenetics","authoredSocial","authoredLocalMigration","authoredSubstrate","authoredMetabolism","authoredCombat"]
     struct Lifecycle: Decodable, Sendable {
         let maturityDays: Double
         let lifespanDays: Double
@@ -254,6 +254,10 @@ nonisolated enum NOResourceProfilesV2 {
         let growthFactor: Double
         let lightRequired: Bool
     }
+    struct Combat: Decodable, Sendable {
+        let powerFactor: Double
+        let defendGroup: Bool
+    }
     struct Metabolism: Decodable, Sendable {
         let rateFactor: Double
         let assimilation: Double
@@ -295,6 +299,9 @@ nonisolated enum NOResourceProfilesV2 {
         if let p = try decode(Substrate.self,"substrate",["kind","growthFactor","lightRequired"]) {
             guard object["habitat"] != nil,(0.25...2).contains(p.growthFactor),
                   (p.kind == "reef" && shape == "coral") || (["grass","algae"].contains(p.kind) && shape == "seaweed" && p.lightRequired) else { throw NOOTAError.invalid }
+        }
+        if let p = try decode(Combat.self,"combat",["powerFactor","defendGroup"]) {
+            guard !["phyto","seaweed","zoo","krill","coral","anemone"].contains(shape),(0.75...1.25).contains(p.powerFactor) else { throw NOOTAError.invalid }
         }
         if let p = try decode(Metabolism.self,"metabolism",["rateFactor","assimilation","excretionSeconds"]) {
             guard !["phyto","seaweed","zoo","krill"].contains(shape),(0.5...2).contains(p.rateFactor),(0.25...0.85).contains(p.assimilation),(30...600).contains(p.excretionSeconds) else { throw NOOTAError.invalid }
