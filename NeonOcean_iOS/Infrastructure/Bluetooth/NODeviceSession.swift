@@ -23,7 +23,7 @@ final class NODeviceSession {
     private var lanEventsID: UUID?
     private var lanEventSocket: URLSessionWebSocketTask?
     private var backgrounded = false
-    private var resumePreviousConnection = false
+    private var resumePreviousDevice: UUID?
     private var resumeCheckTask: Task<Void,Never>?
     private var resumeCheckID: UUID?
     private var bonjour: NOBonjourDiscovery?
@@ -205,7 +205,7 @@ final class NODeviceSession {
     private func finishForegroundActivation(refresh:Bool) {
         snapshot.active=true
         if snapshot.phase == .ready {
-            resumePreviousConnection=false
+            resumePreviousDevice=nil
             if snapshot.lanReadActive { startProximityMonitor(); startLANEvents() }
             startLANHealthMonitor()
             if refresh,let bonjour { bonjour.start() }
@@ -221,7 +221,7 @@ final class NODeviceSession {
     func pauseForBackground() {
         if snapshot.phase == .ready,snapshot.details?.stableID != nil,
            snapshot.remembered?.stableID == snapshot.details?.stableID {
-            resumePreviousConnection=true
+            resumePreviousDevice=snapshot.details?.stableID
         }
         backgrounded=true
         snapshot.active=false
@@ -246,7 +246,7 @@ final class NODeviceSession {
 
     func suspend() {
         backgrounded=false
-        resumePreviousConnection=false
+        resumePreviousDevice=nil
         resumeCheckID=nil; resumeCheckTask?.cancel(); resumeCheckTask=nil
         snapshot.active = false
         cancelReconnect()
@@ -349,6 +349,7 @@ final class NODeviceSession {
         let name = item.name.flatMap { $0.isEmpty ? nil : $0 } ?? "NeonOcean"
         let expected = snapshot.remembered?.identifier == uuid ? snapshot.remembered?.stableID : nil
         cancelReconnect()
+        resumePreviousDevice=nil
         reconnectBudget = 3
         beginConnect(.init(identifier: uuid, name: name, stableID: expected), allowClaim: snapshot.softwarePending == nil && !snapshot.softwareIntentFault, automatic: false)
     }
@@ -526,7 +527,7 @@ final class NODeviceSession {
                 }
             }
             snapshot.reconnectAttempt = 0
-            resumePreviousConnection=false
+            resumePreviousDevice=nil
             reconnectBudget=3
             phase(.ready)
             watchLink(connection, id: id)
@@ -543,12 +544,13 @@ final class NODeviceSession {
         } catch {
             if let candidate { await candidate.disconnect() }
             guard owns(id) else { return }
+            if linkID==id { link=nil; linkID=nil }
             let cancelled = Task.isCancelled || !snapshot.active || snapshot.phase == .stopping
             if !cancelled { log(error) }
             let key = Self.errorKey(for: error)
             finishOperation(id, error: cancelled ? nil : key)
             if automatic && !cancelled && Self.retryable(error) { scheduleReconnect() }
-            else if automatic && !cancelled { reconnectBudget = 0; resumePreviousConnection=false; softwareRecoveryEnabled = false }
+            else if automatic && !cancelled { reconnectBudget = 0; resumePreviousDevice=nil; softwareRecoveryEnabled = false }
             if reconnectTask == nil { snapshot.reconnectAttempt = 0; publish() }
         }
     }
@@ -1812,7 +1814,7 @@ final class NODeviceSession {
         snapshot.autoReconnect = enabled
         UserDefaults.standard.set(enabled, forKey: autoKey)
         if enabled { reconnectBudget = 3; scheduleReconnect() }
-        else { resumePreviousConnection=false; cancelReconnect() }
+        else { resumePreviousDevice=nil; cancelReconnect() }
         publish()
     }
 
@@ -1830,7 +1832,7 @@ final class NODeviceSession {
 
     private func scheduleReconnect() {
         let recovering = recoveringSoftware
-        guard snapshot.active, (recovering || (snapshot.softwarePending == nil && (snapshot.autoReconnect || resumePreviousConnection))),
+        guard snapshot.active, (recovering || (snapshot.softwarePending == nil && NORecoveryPolicy.mayReconnectForeground(active:snapshot.active,automatic:snapshot.autoReconnect,resuming:resumePreviousDevice,remembered:snapshot.remembered?.stableID))),
               snapshot.canStart, (recovering || reconnectBudget > 0), operation == nil,reconnectTask == nil,
               let device = snapshot.remembered,device.stableID != nil,
               snapshot.radio != .unauthorized,snapshot.radio != .unsupported,snapshot.radio != .poweredOff else { return }
@@ -1843,7 +1845,7 @@ final class NODeviceSession {
             guard let self,self.reconnectID == token else { return }
             self.reconnectID = nil; self.reconnectTask = nil
             guard self.snapshot.active,self.snapshot.canStart,self.operation == nil,self.snapshot.remembered == device,
-                  (recovering ? self.recoveringSoftware : self.snapshot.softwarePending == nil && (self.snapshot.autoReconnect || self.resumePreviousConnection)),
+                  (recovering ? self.recoveringSoftware : self.snapshot.softwarePending == nil && NORecoveryPolicy.mayReconnectForeground(active:self.snapshot.active,automatic:self.snapshot.autoReconnect,resuming:self.resumePreviousDevice,remembered:self.snapshot.remembered?.stableID)),
                   self.snapshot.radio != .poweredOff,self.snapshot.radio != .unauthorized,self.snapshot.radio != .unsupported else {
                 self.snapshot.reconnectAttempt = 0; self.publish(); return
             }
