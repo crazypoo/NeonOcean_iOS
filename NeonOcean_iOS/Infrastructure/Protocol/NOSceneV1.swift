@@ -342,11 +342,24 @@ nonisolated struct NOPopulationPending: Codable, Equatable, Sendable {
     var valid:Bool { (1...4).contains(ownerSlot) && world.valid }
     var query:NOPopulationCommand { .receipt(request,world:world) }
 }
+nonisolated struct NOPopulationFilter: Encodable, Equatable, Sendable {
+    var query:String=""
+    var matchingIds:[String]=[]
+    var availableOnly=false
+    var favoritesOnly=false
+    var shape:String=""
+    var biome:String=""
+    var valid:Bool {
+        [query,shape,biome].allSatisfy{$0.unicodeScalars.count<=64 && $0.rangeOfCharacter(from:.controlCharacters)==nil}
+        && matchingIds.count<=120 && Set(matchingIds).count==matchingIds.count && matchingIds.allSatisfy(NOSceneSchema.id)
+    }
+}
 nonisolated enum NOPopulationCommand: Sendable {
     static func validCompanionName(_ name:String)->Bool {
         name.unicodeScalars.count<=32 && name==name.trimmingCharacters(in:.whitespacesAndNewlines) && name.rangeOfCharacter(from:.controlCharacters)==nil
     }
     case catalog, catalogPage(String), catalogSpecies(String), list(String), listPage(String, UUID)
+    case catalogFilter(NOPopulationFilter,after:String?)
     case add(species: String,count: Int,revision: Int,request: UUID,world: NOPopulationWorld? = nil)
     case remove(species: String,uuid: UUID,revision: Int,request: UUID,world: NOPopulationWorld? = nil)
     case habitatPolicy(String,revision: Int,request: UUID,world: NOPopulationWorld? = nil)
@@ -377,6 +390,7 @@ nonisolated enum NOPopulationCommand: Sendable {
             var request: String? = nil
             var uuid: String? = nil
             var after: String? = nil
+            var filters:NOPopulationFilter? = nil
             var policy: String? = nil
             var name:String? = nil
             var favorite:Bool? = nil
@@ -391,6 +405,9 @@ nonisolated enum NOPopulationCommand: Sendable {
             guard NOSceneSchema.id(after) else { throw NOSceneFailure.invalid }
             value = .init(op:"population_catalog",after:after)
         case .catalogSpecies(let id): value = .init(op:"population_catalog",speciesId:id)
+        case .catalogFilter(let filters,let after):
+            guard filters.valid,after.map(NOSceneSchema.id) ?? true else { throw NOSceneFailure.invalid }
+            value = .init(op:"population_catalog",after:after,filters:filters)
         case .list(let id): value = .init(op:"population_list",speciesId:id)
         case .listPage(let id,let after): value = .init(op:"population_list",speciesId:id,after:after.uuidString.lowercased())
         case .add(let id,let count,let rev,let req,_):
@@ -437,6 +454,8 @@ nonisolated struct NOPopulationSpecies: Decodable, Sendable {
     var recommendedBiomes: [String]? = nil
     var habitatDiagnostic: NOHabitatDiagnostic? = nil
     var engineLoaded: Bool? = nil
+    var favorite:Bool? = nil
+    var shape:String? = nil
 }
 nonisolated struct NOPopulationIndividual: Decodable, Sendable {
     let uuid: UUID
@@ -480,7 +499,7 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
         if let expected = command.world,world != expected { throw NOSceneFailure.uncertain }
         guard let revision,(0..<2147483647).contains(revision) else { throw NOSceneFailure.invalid }
         switch command {
-        case .catalog,.catalogPage,.catalogSpecies:
+        case .catalog,.catalogPage,.catalogSpecies,.catalogFilter:
             if case .catalogSpecies(let id)=command {
                 guard next==nil,(species?.count ?? 0)<=1,species?.allSatisfy({$0.id==id}) == true else { throw NOSceneFailure.invalid }
             }

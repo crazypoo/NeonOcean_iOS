@@ -1488,3 +1488,9 @@
 "education.observeMotion" = "观察这只生物如何游动或休息。";
 "education.observeFood" = "留意它吃什么、接近哪些生物。";
 "education.observeCompare" = "将海洋馆观察与有来源的科学卡片比较；模拟行为不代表真实野外行为。";
+
+"population.searchAll" = "搜索全部物种";
+"population.noGlobalMatch" = "目录中没有匹配物种。";
+"population.favoritesOnly" = "只显示收藏物种";
+"population.filterBiome" = "筛选生境";
+"population.filterShape" = "筛选生物类型";

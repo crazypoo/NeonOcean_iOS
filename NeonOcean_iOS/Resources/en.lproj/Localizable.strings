@@ -1488,3 +1488,9 @@
 "education.observeMotion" = "Observe how this animal moves or rests.";
 "education.observeFood" = "Notice what it eats or which animals it approaches.";
 "education.observeCompare" = "Compare your aquarium observation with the cited science card. Simulation behavior is not proof of wild behavior.";
+
+"population.searchAll" = "Search all species";
+"population.noGlobalMatch" = "No matching species in this catalog.";
+"population.favoritesOnly" = "Favorites only";
+"population.filterBiome" = "Filter habitat";
+"population.filterShape" = "Filter body type";

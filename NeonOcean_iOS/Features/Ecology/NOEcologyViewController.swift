@@ -416,6 +416,11 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
     private var catalogRows:[NOPopulationSpecies]=[]
     private var searchText=""
     private var availableOnly=false
+    private var favoritesOnly=false
+    private var biomeFilter=""
+    private var shapeFilter=""
+    private var appliedFilter:NOPopulationFilter?
+    private var supportsFilters:Bool { deviceSession.snapshot.dashboard.info?.capabilities.contains("population_filter_v1")==true }
     private let catalogSearch=UISearchBar()
     private var selected: String?
     private var detail: NOPopulationReply?
@@ -427,7 +432,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
     private var busy: Bool { token != nil }
     private lazy var refreshButton = NOComponents.button(NOL10n.text("life.refresh"),symbol:"arrow.clockwise") { [weak self] in
         guard let self else { return }
-        self.run(self.selected.map(NOPopulationCommand.list) ?? .catalog)
+        if let selected=self.selected { self.run(.list(selected)) } else { self.loadFiltered() }
     }
     private lazy var backButton = NOComponents.button(NOL10n.text("population.catalog")) { [weak self] in
         guard let self,!self.busy else { return }
@@ -438,13 +443,13 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
         super.viewDidLoad()
         titleSet(NOL10n.text("population.title"))
         heading(NOL10n.text("population.title"),detail:NOL10n.text("population.hint"))
-        catalogSearch.placeholder=NOL10n.text("population.searchLoaded")
+        catalogSearch.placeholder=NOL10n.text(supportsFilters ? "population.searchAll":"population.searchLoaded")
         catalogSearch.delegate=self
         catalogSearch.autocapitalizationType = .none
         addDeviceStatus(); add(status); add(refreshButton); add(backButton); add(catalogSearch)
         body.axis = .vertical; body.spacing = 12; add(body)
         built = true; renderDevice(deviceSession.snapshot)
-        run(.catalog)
+        loadFiltered()
     }
     override func renderDevice(_ snapshot: NODeviceSnapshot) {
         super.renderDevice(snapshot)
@@ -452,7 +457,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
         if generation != snapshot.connectionGeneration {
             if busy { status.text = NOL10n.text("scene.uncertain") }
             generation = snapshot.connectionGeneration
-            token = nil; catalog = nil; catalogRows.removeAll(); detail = nil; selected = nil
+            token = nil; catalog = nil; catalogRows.removeAll(); detail = nil; selected = nil; appliedFilter=nil
         }
         draw()
     }
@@ -480,10 +485,12 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
                     self.draw(); return
                 }
                 switch command {
-                case .catalog,.catalogPage,.catalogSpecies:
-                    if case .catalogPage = command {
+                case .catalog,.catalogPage,.catalogSpecies,.catalogFilter:
+                    let append:Bool
+                    switch command { case .catalogPage: append=true; case .catalogFilter(_,let after): append=after != nil; default: append=false }
+                    if append {
                         guard self.catalog?.world==result.world,self.catalog?.revision==result.revision else {
-                            self.catalogRows.removeAll();self.catalog=nil;self.run(.catalog);return
+                            self.catalogRows.removeAll();self.catalog=nil;self.status.text=NOL10n.text("life.snapshotChanged");self.draw();return
                         }
                     } else { self.catalogRows.removeAll();self.speciesNames.removeAll() }
                     let existing=Set(self.catalogRows.map(\.id))
@@ -492,13 +499,13 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
                     self.catalog = result; self.selected = nil; self.detail = nil
                 case .list(let sid),.listPage(let sid,_): self.selected = sid; self.detail = result
                 case .receipt:
-                    self.status.text = NOL10n.text("population.saved"); self.run(.catalog); return
+                    self.status.text = NOL10n.text("population.saved"); self.loadFiltered(); return
                 case .companion(let sid,_,_,_,_,_,_,_):
                     self.status.text = NOL10n.text("population.saved"); self.run(.list(sid)); return
                 case .add,.remove,.habitatPolicy:
                     // No automatic mutation retry. Refresh authoritative state after success.
                     self.catalog = nil; self.detail = nil; self.selected = nil
-                    self.status.text = NOL10n.text("population.saved"); self.run(.catalog); return
+                    self.status.text = NOL10n.text("population.saved"); self.loadFiltered(); return
                 }
                 self.status.text = ""; self.draw()
             } catch {
@@ -513,7 +520,35 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
         }
     }
     func searchBar(_ searchBar:UISearchBar,textDidChange searchText:String) {
-        self.searchText=searchText;draw()
+        self.searchText=String(searchText.prefix(64));if !supportsFilters { draw() }
+    }
+    func searchBarSearchButtonClicked(_ searchBar:UISearchBar) {
+        searchBar.resignFirstResponder();loadFiltered()
+    }
+    private func loadFiltered() {
+        guard canRun else { return }
+        if !supportsFilters { appliedFilter=nil;run(.catalog);return }
+        let query=searchText.trimmingCharacters(in:.whitespacesAndNewlines)
+        let ids=(NOEducationLibrary.catalog?.entries.keys.sorted() ?? []).filter {
+            !query.isEmpty && NOLifePresentation.species($0).localizedCaseInsensitiveContains(query)
+        }
+        let filter=NOPopulationFilter(query:query,matchingIds:Array(ids.prefix(120)),availableOnly:availableOnly,favoritesOnly:favoritesOnly,shape:shapeFilter,biome:biomeFilter)
+        appliedFilter=filter;run(.catalogFilter(filter,after:nil))
+    }
+    private func chooseCatalogFilter(_ byBiome:Bool) {
+        guard canRun,supportsFilters else { return }
+        let alert=UIAlertController(title:NOL10n.text(byBiome ? "population.filterBiome":"population.filterShape"),message:nil,preferredStyle:.alert)
+        let values=byBiome ? NOFoodWebPage.biomes.sorted().filter{$0 != "legacy"} : NOCreatureVisual.shapes.sorted()
+        for id in [""]+values {
+            let title=id.isEmpty ? NOL10n.text("population.showAll") : byBiome ? regionName(id) : id
+            alert.addAction(UIAlertAction(title:title,style:.default) { [weak self] _ in
+                guard let self else { return }
+                if byBiome { self.biomeFilter=id } else { self.shapeFilter=id }
+                self.loadFiltered()
+            })
+        }
+        alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+        present(alert,animated:true)
     }
     private var speciesNames: [String:String] = [:]
     private func regionName(_ id: String) -> String {
@@ -620,13 +655,22 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
                 body.addArrangedSubview(NOComponents.label(NOL10n.text("habitat.current") + ": " + regionName(biome) + temperature,secondary:true))
             }
             let filter=NOComponents.button(NOL10n.text(availableOnly ? "population.showAll":"population.availableOnly")) { [weak self] in
-                guard let self else { return };self.availableOnly.toggle();self.draw()
+                guard let self else { return };self.availableOnly.toggle();if self.supportsFilters { self.loadFiltered() } else { self.draw() }
             }
             body.addArrangedSubview(filter)
-            let matches=catalogRows.filter { item in
+            filter.isEnabled=canRun
+            if supportsFilters {
+                let favorite=NOComponents.button(NOL10n.text(favoritesOnly ? "population.showAll":"population.favoritesOnly")) { [weak self] in
+                    guard let self else { return };self.favoritesOnly.toggle();self.loadFiltered()
+                }
+                let region=NOComponents.button(NOL10n.text("population.filterBiome")+(biomeFilter.isEmpty ? "" : ": "+regionName(biomeFilter))) { [weak self] in self?.chooseCatalogFilter(true) }
+                let shape=NOComponents.button(NOL10n.text("population.filterShape")+(shapeFilter.isEmpty ? "" : ": "+shapeFilter)) { [weak self] in self?.chooseCatalogFilter(false) }
+                for button in [favorite,region,shape] { button.isEnabled=canRun;body.addArrangedSubview(button) }
+            }
+            let matches=supportsFilters ? catalogRows : catalogRows.filter { item in
                 (!availableOnly || item.available) && (searchText.isEmpty || item.id.localizedCaseInsensitiveContains(searchText) || (item.displayName ?? NOLifePresentation.species(item.id)).localizedCaseInsensitiveContains(searchText))
             }
-            if matches.isEmpty { body.addArrangedSubview(NOComponents.label(NOL10n.text("population.noLoadedMatch"),secondary:true)) }
+            if matches.isEmpty { body.addArrangedSubview(NOComponents.label(NOL10n.text(supportsFilters ? "population.noGlobalMatch":"population.noLoadedMatch"),secondary:true)) }
             for item in matches {
                 let open = NOComponents.button("\(item.displayName ?? NOLifePresentation.species(item.id)) · \(item.count)") { [weak self] in self?.run(.list(item.id)) }
                 open.isEnabled = canRun
@@ -669,7 +713,10 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
                 body.addArrangedSubview(NOComponents.card(rows))
             }
             if let next = catalog.next {
-                let button = NOComponents.button(NOL10n.text("eco.nextLocal")) { [weak self] in self?.run(.catalogPage(next)) }
+                let button = NOComponents.button(NOL10n.text("eco.nextLocal")) { [weak self] in
+                    guard let self else { return }
+                    if let filter=self.appliedFilter { self.run(.catalogFilter(filter,after:next)) } else { self.run(.catalogPage(next)) }
+                }
                 button.isEnabled = canRun; body.addArrangedSubview(button)
             }
         }

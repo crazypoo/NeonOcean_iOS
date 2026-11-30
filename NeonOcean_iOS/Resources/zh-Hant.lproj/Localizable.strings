@@ -1488,3 +1488,9 @@
 "education.observeMotion" = "觀察這隻生物如何游動或休息。";
 "education.observeFood" = "留意牠吃什麼、接近哪些生物。";
 "education.observeCompare" = "將海洋館觀察與有來源的科學卡片比較；模擬行為不代表真實野外行為。";
+
+"population.searchAll" = "搜尋全部物種";
+"population.noGlobalMatch" = "目錄中沒有符合物種。";
+"population.favoritesOnly" = "只顯示收藏物種";
+"population.filterBiome" = "篩選生境";
+"population.filterShape" = "篩選生物類型";

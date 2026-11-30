@@ -147,6 +147,11 @@ extension NODeviceContractTests {
         let direct=try NOPopulationCommand.catalogSpecies("orca").encoded()
         XCTAssertEqual((try JSONSerialization.jsonObject(with:direct) as? [String:Any])?["speciesId"] as? String,"orca")
         XCTAssertFalse(NOPopulationCommand.catalogSpecies("orca").isMutation)
+        let filter=NOPopulationFilter(query:"虎鲸",matchingIds:["orca"],availableOnly:true)
+        let filtered=try NOPopulationCommand.catalogFilter(filter,after:"orca").encoded()
+        let object=try JSONSerialization.jsonObject(with:filtered) as? [String:Any]
+        XCTAssertEqual((object?["filters"] as? [String:Any])?["matchingIds"] as? [String],["orca"])
+        XCTAssertFalse(NOPopulationCommand.catalogFilter(filter,after:nil).isMutation)
         let page = try NOPopulationCommand.catalogPage("orca").encoded()
         XCTAssertEqual((try JSONSerialization.jsonObject(with:page) as? [String:Any])?["after"] as? String,"orca")
     }
