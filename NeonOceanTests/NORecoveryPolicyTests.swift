@@ -3,6 +3,15 @@ import XCTest
 @testable import NeonOcean_iOS
 
 nonisolated final class NORecoveryPolicyTests: XCTestCase {
+    func testForegroundSessionRecoveryRequiresMatchingIdentity() {
+        let device=UUID(),other=UUID()
+        XCTAssertTrue(NORecoveryPolicy.mayReconnectForeground(active:true,automatic:false,resuming:device,remembered:device))
+        XCTAssertFalse(NORecoveryPolicy.mayReconnectForeground(active:false,automatic:true,resuming:device,remembered:device))
+        XCTAssertFalse(NORecoveryPolicy.mayReconnectForeground(active:true,automatic:false,resuming:device,remembered:other))
+        XCTAssertFalse(NORecoveryPolicy.mayReconnectForeground(active:true,automatic:false,resuming:nil,remembered:device))
+        XCTAssertFalse(NORecoveryPolicy.mayReconnectForeground(active:true,automatic:true,resuming:device,remembered:nil))
+        XCTAssertTrue(NORecoveryPolicy.mayReconnectForeground(active:true,automatic:true,resuming:nil,remembered:device))
+    }
     func testNormalRetriesBounded() {
         XCTAssertEqual((1...3).compactMap { NORecoveryPolicy.delay(attempt:$0,updating:false) },[2,5,10])
         XCTAssertNil(NORecoveryPolicy.delay(attempt:4,updating:false))
