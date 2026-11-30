@@ -9,7 +9,7 @@ import CoreImage
 /// in the explicit Xcode target; the DEBUG controller uses the same session.
 @MainActor
 final class NOWebRTCSession {
-    nonisolated enum Failure: Error, Equatable, Sendable { case unavailable, busy, negotiation, invalidReply, candidateLimit, firstFrameTimeout, frameFrozen, hardwareUnqualified }
+    nonisolated enum Failure: Error, Equatable, Sendable { case unavailable, routeLost, busy, negotiation, invalidReply, candidateLimit, firstFrameTimeout, frameFrozen, hardwareUnqualified }
     enum Source: String {
         case test, aquarium
     }
@@ -351,7 +351,7 @@ final class NOWebRTCSession {
             for _ in 0..<30 where !route.allowed {
                 try await Task.sleep(for: .milliseconds(100))
             }
-            guard route.allowed else { throw Failure.unavailable }
+            guard route.allowed else { throw Failure.routeLost }
             mark("create SDP offer")
             let sdp: String = try await withCheckedThrowingContinuation { c in
                 peer.offer(for: constraints) { description, error in
@@ -383,7 +383,7 @@ final class NOWebRTCSession {
             var lastStats = start
             var lastFrames = 0
             while !Task.isCancelled {
-                guard route.allowed else { mark("Wi-Fi path lost"); throw Failure.unavailable }
+                guard route.allowed else { mark("Wi-Fi path lost"); throw Failure.routeLost }
                 guard !bridge.failed else { mark("ICE failed"); throw Failure.negotiation }
                 if let answer = reply.answer, !applied {
                     guard answer.utf8.count <= 32000,
@@ -688,6 +688,7 @@ final class NOWebRTCManager {
     let session = NOWebRTCSession()
     private(set) var state: State = .idle
     private(set) var lastFailureRecoverable = false
+    private(set) var lastFailureUnsupported = false
     private var task: Task<Void, Never>?
     private var observer: Task<Void, Never>?
     var isRunning: Bool { task != nil }
@@ -704,6 +705,7 @@ final class NOWebRTCManager {
         let session = self.session
         state = .connecting
         lastFailureRecoverable = false
+        lastFailureUnsupported = false
         session.view.alpha = 0.3
         onUpdate(state, "Connecting")
         observer = Task { @MainActor [weak self, session] in
@@ -729,6 +731,7 @@ final class NOWebRTCManager {
                 if !Task.isCancelled {
                     message = session.errorText(error)
                     self?.lastFailureRecoverable = NOWebRTCRecoveryPolicy.isTransient(error)
+                    self?.lastFailureUnsupported = NOWebRTCRecoveryPolicy.isUnsupported(error)
                     final = .failed(message)
                 }
             }
@@ -791,6 +794,12 @@ nonisolated struct NOWebRTCMediaBudget: Decodable, Sendable {
 nonisolated enum NOWebRTCRecoveryPolicy {
     static let maxAttempts = 3
     static let delays: [Int] = [1, 2, 4]
+    static func isUnsupported(_ error: Error) -> Bool {
+        if let http = error as? NOLiveHTTPError { return [404,405,501].contains(http.status) }
+        if let failure = error as? NOWebRTCSession.Failure { return failure == .unavailable }
+        if let failure = error as? NOTransactionV1.Failure { return failure == .unsupported }
+        return false
+    }
     static func isTransient(_ error: Error) -> Bool {
         if error is CancellationError { return false }
         if let url = error as? URLError {
@@ -800,16 +809,16 @@ nonisolated enum NOWebRTCRecoveryPolicy {
         if let http = error as? NOLiveHTTPError {
             // Never automatically retry a rejected authorization or unknown HTTP error.
             guard http.status != 401, http.status != 403 else { return false }
-            return ["live_ended_lease_or_authorization", "live_ended_live_transport_timeout",
+            return ["live_ended_live_media_reset", "live_ended_live_transport_timeout",
                     "live_ended_live_answer_timeout", "live_ended_live_capture_frame_timeout",
                     "live_ended_live_rtp_output_timeout", "live_encoder_busy",
                     "live_shared_starting", "live_shared_busy"].contains(http.code ?? "")
-                && http.code != "live_ended_lease_or_authorization"
+
         }
         if let failure = error as? NOWebRTCSession.Failure {
-            return [.negotiation, .firstFrameTimeout, .frameFrozen, .busy].contains(failure)
+            return [.routeLost, .negotiation, .firstFrameTimeout, .frameFrozen, .busy].contains(failure)
         }
-        if let failure = error as? NOTransactionV1.Failure { return failure == .disconnected }
+        if let failure = error as? NOTransactionV1.Failure { return failure == .disconnected || failure == .timedOut }
         return false
     }
 }
