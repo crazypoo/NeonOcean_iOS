@@ -25,7 +25,7 @@ final class NOLiveTestPeer {
     private var reducePending = false
     private var fallbackText = ""
     private var hardwareAttempt = false
-    var frameIsStale: Bool { decodedFrames > 0 && counter.ageSeconds > 3 }
+    var frameIsStale: Bool { decodedFrames == 0 || counter.ageSeconds > 3 }
     private struct ProbeReply: Decodable {
         let state: String
         let reason: String?
@@ -120,7 +120,7 @@ final class NOLiveTestPeer {
                     "live_ended_live_rtp_output_timeout", "live_ended_live_answer_timeout",
                     "live_ended_live_h264_caps_missing", "live_ended_live_h264_profile_or_level_mismatch",
                     "live_ended_live_answer_codec_or_direction", "live_ended_negotiation_callback_failed",
-                    "live_ended_live_appsrc_push"
+                    "live_ended_live_appsrc_push", "live_v4l2_probe_required"
                 ]
                 hardwareError = codes.contains(http.code ?? "")
             } else {
@@ -235,6 +235,9 @@ final class NOLiveTestPeer {
                 currentWidth = d.width
                 currentEncoder = d.encoder
                 if let value = d.encoder { hardwareAttempt = value == "v4l2" }
+                if d.encoderFallback == true, fallbackText.isEmpty {
+                    fallbackText = "Pi selected software low instead of hardware"
+                }
                 if let source = d.source, let encoder = d.encoder {
                     mediaText = "\(source) / \(encoder) · \(d.width ?? 0)×\(d.height ?? 0) · \(d.captureFps ?? d.fps ?? 0) fps · \(d.bitrateKbps ?? 0) kbps\nCapture: \(d.captureFrames ?? 0) · Dropped: \(d.captureDropped ?? 0) · Encoder buffers: \(d.encoderOutputFrames ?? 0)\nReadback: \(d.captureReadbackUs ?? 0) µs · Frame age: \(d.captureFrameAgeMs ?? 0) ms\nPi RTP buffers: \(d.rtpOutputPackets ?? 0) · Ages (ms) C/E/R: \(d.captureProgressAgeMs ?? 0)/\(d.encoderProgressAgeMs ?? 0)/\(d.rtpProgressAgeMs ?? 0)"
                 }
