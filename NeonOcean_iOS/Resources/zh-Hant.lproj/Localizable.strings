@@ -1634,3 +1634,33 @@
 "creator.profile.option.father" = "雄性親代孵化";
 "ota.sceneEcologySupported" = "支援場景生態與物質循環倍率（海床需要區域棲地；不重設資源池）";
 "ota.authoredNurseriesSupported" = "支援自訂岸邊、冰面及深水育幼、季節繁殖；淡水需要真實淡水棲地";
+
+
+/* LiveView 061–080 */
+"live.title" = "即時海洋館";
+"live.auto" = "自動";
+"live.low" = "流暢";
+"live.standard" = "標準";
+"live.close" = "關閉";
+"live.fullscreen" = "橫豎屏";
+"live.overlay" = "生態";
+"live.start" = "播放";
+"live.stop" = "停止";
+"live.photo" = "截圖";
+"live.record" = "錄影";
+"live.endRecord" = "結束錄影";
+"live.quality" = "畫質";
+"live.idle" = "等待播放";
+"live.rotationUnavailable" = "目前無法旋轉螢幕";
+"live.lanRequired" = "請先連接海洋館的區域網路";
+"live.stopping" = "正在停止播放";
+"live.playing" = "即時畫面";
+"live.stalled" = "畫面暫時停滯";
+"live.connecting" = "連接中…";
+"live.failed" = "播放失敗";
+"live.shared" = "共用編碼";
+"live.protection" = "負載保護";
+"live.snapshot" = "生態快照";
+"live.noSnapshot" = "暫無生態快照";
+"live.exportFailed" = "未能儲存圖片或錄影";
+"live.saved" = "已儲存到相簿";
