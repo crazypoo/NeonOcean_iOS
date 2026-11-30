@@ -1305,3 +1305,6 @@
 "companion.evidence.adult_proxy" = "Adult stock proxy; early diet not modeled";
 "companion.evidence.standard" = "Standard game food web";
 "companion.evidence.unknown" = "Not reported by this version";
+
+"companion.stageStocks" = "Current stage food pools";
+"companion.stageHunt" = "Visible hunting/grazing enabled by stage";
