@@ -136,16 +136,21 @@ final class NOTransactionLane {
 
     // A cheap info probe, never falls back to BLE business traffic.
     // The session holds the same exclusive business reservation during this call.
-    func probeLAN() async {
-        guard supportsLAN,Date.now >= retryLANAfter,owner == nil else { return }
+    func probeLAN(force:Bool=false) async {
+        guard supportsLAN,(force || Date.now >= retryLANAfter),owner == nil else { return }
         let token = UUID()
         do { try await acquire(token) } catch { return }
         defer { release(token) }
         do {
             let result = try await lanRead(NODeviceCommand.info.encoded(),endpoint:"device")
+            try Task.checkCancellation()
             guard valid,result.revision == 0,await sessionReady() else { throw Failure.disconnected }
+            try Task.checkCancellation()
+            retryLANAfter = .distantPast
             routeChanged(true)
         } catch {
+            // Background cancellation isn't evidence of a broken route.
+            guard !Task.isCancelled,valid else { return }
             lan?.close(); lan = nil
             retryLANAfter = Date.now.addingTimeInterval(30)
             routeChanged(false)
