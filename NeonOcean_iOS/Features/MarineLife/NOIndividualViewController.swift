@@ -202,7 +202,7 @@ final class NOIndividualViewController: NODeviceAwareViewController {
         var care:[UIView]=[NOComponents.label(NOL10n.text("companion.care"),style:.headline)]
         if showCare {
             let risk=v.healthHistory?.primaryRisk
-            let reason= risk ?? (v.environmentRisk == true ? "environment" : v.satiety<20 ? "starvation" : v.health<70 ? "health" : "stable")
+            let reason = risk ?? (v.environmentRisk == true ? "environment" : v.satiety<20 ? "starvation" : v.health<70 ? "health" : "stable")
             care.append(NOComponents.label(NOL10n.text("companion.care."+reason),secondary:true))
             care.append(NOComponents.label(NOL10n.text("companion.careHint"),secondary:true))
         }

@@ -129,7 +129,7 @@ final class NODashboardViewController: NODeviceAwareViewController {
         if let value = data.status, value.available {
             if let habitat=value.regionalEnvironment {
                 row("foodweb.region",NOL10n.text("worlds.biome."+habitat.biomeId),in:ecologyStack)
-                row("habitat.temperature",decimal(habitat.temperature)+" °C",in:ecologyStack)
+                row("habitat.temperature",(decimal(habitat.temperature) ?? "0")+" °C",in:ecologyStack)
             }
             if let slots=value.availableSlots { row("population.capacity",String(slots),in:ecologyStack) }
             if let reserved=value.reservedPopulation { row("population.reserved",String(reserved),in:ecologyStack) }
