@@ -91,14 +91,26 @@ final class NOLineageViewController: NODeviceAwareViewController {
         body.addArrangedSubview(NOComponents.card(parents))
         body.addArrangedSubview(NOComponents.label("↓", style: .title2))
         body.addArrangedSubview(NOComponents.card([
-            NOComponents.label(f.species(r.speciesID), style: .title2),
+            NOComponents.label(r.companionName.flatMap { $0.isEmpty ? nil : $0 } ?? f.species(r.speciesID), style: .title2),
             NOComponents.label(r.uuid, secondary: true),
             f.field("life.sex", f.term("sex", r.sex)),
             f.field("life.generation", String(r.generation)),
             f.field("life.bornAt", r.bornAt.map(f.age) ?? NOL10n.text("life.unknown")),
             f.field("life.deathAt", r.deathAt.map(f.age) ?? NOL10n.text("life.noRecordedDeath")),
-            f.field("life.deathCause", r.deathCause ?? NOL10n.text("life.unknown"))
+            f.field("life.deathCause", r.deathCause.map { NOL10n.text("companion.cause."+$0) } ?? NOL10n.text("life.unknown"))
         ]))
+        if r.deathAt != nil {
+            body.addArrangedSubview(NOComponents.card([
+                NOComponents.label(NOL10n.text("companion.memorial"),style:.headline),
+                NOComponents.label(NOL10n.text("companion.memorialHint"),secondary:true),
+                f.field("companion.ageAtDeath",r.ageAtDeath.map(f.biologicalAge) ?? NOL10n.text("life.unknown"))
+            ]))
+        } else if let removed=r.removedAt {
+            body.addArrangedSubview(NOComponents.card([
+                NOComponents.label(NOL10n.text(r.migrationTo == nil ? "companion.removed" : "companion.migrated"),style:.headline),
+                f.field("companion.removedAt",f.age(removed))
+            ]))
+        }
         body.addArrangedSubview(NOComponents.label("↓", style: .title2))
         var children: [UIView] = [NOComponents.label(NOL10n.text("life.children") + " · \(r.children.count)", style: .headline)]
         children += r.children.isEmpty ? [NOComponents.label(NOL10n.text("life.none"), secondary: true)] : r.children.dropFirst(childOffset).prefix(20).map(relative)
