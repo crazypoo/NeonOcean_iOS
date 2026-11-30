@@ -49,7 +49,7 @@ final class NOPreflightViewController: NODeviceAwareViewController {
 #if DEBUG
         // Keep the real capture controls above the expanding diagnostic label and
         // other hardware tests. The marker distinguishes this build from SMPTE-only builds.
-        add(NOComponents.label("LiveView PERF-001–015 · DEBUG", style: .headline))
+        add(NOComponents.label("LiveView PERF-016–020 · DEBUG", style: .headline))
         add(NOComponents.button("Aquarium / Software (low)") { [weak self] in
             self?.toggleLiveTest(source: .aquarium, encoder: .software)
         })
