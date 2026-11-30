@@ -346,6 +346,9 @@
 "eco.event.creature.life.death" = "Death";
 "eco.event.creature.life.mutation" = "Mutation";
 "eco.event.creature.life.brood" = "Brood started";
+"eco.event.creature.life.brood_wait" = "Brood waiting";
+"eco.event.creature.life.brood_recovered" = "Brood conditions restored";
+"eco.event.creature.life.brood_loss" = "Brood lost";
 "eco.event.creature.life.courtship" = "Courtship";
 "eco.event.creature.life.sex_change" = "Sex change";
 "eco.event.creature.life.rest" = "Rest";
