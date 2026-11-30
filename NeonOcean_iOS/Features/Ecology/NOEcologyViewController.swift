@@ -771,16 +771,17 @@ private final class NOFoodWebViewController: NODeviceAwareViewController {
         guard canRun,let generation else { return }
         let id=UUID(),session=deviceSession,selected=biome
         let useCurrent=currentMode
+        let interactions=session.snapshot.dashboard.info?.capabilities.contains("food_web_current_interactions")==true
         let stamp=currentPage?.stamp
         let extended=session.snapshot.dashboard.info?.capabilities.contains("food_web_extended")==true
-        let command:NODeviceCommand=useCurrent ? .foodWebCurrent(offset:offset,limit:20,stamp:stamp) : (extended ? .foodWebExtended(biome:selected,offset:offset,limit:20) : .foodWeb(biome:selected,offset:offset,limit:20))
+        let command:NODeviceCommand=useCurrent ? .foodWebCurrent(offset:offset,limit:20,stamp:stamp,includeInteractions:interactions) : (extended ? .foodWebExtended(biome:selected,offset:offset,limit:20) : .foodWeb(biome:selected,offset:offset,limit:20))
         attempted=true; token=id; status.text=NOL10n.text("state.loading"); draw()
         Task { [weak self] in
             do {
                 let raw=try await session.queryLife(command,generation:generation)
                 if useCurrent {
                     let value=try NODeviceDecoder.decode(NOCurrentFoodWebPage.self,from:raw)
-                    try value.validate(offset:offset,limit:20,expected:stamp)
+                    try value.validate(offset:offset,limit:20,expected:stamp,expectedInteractions:interactions)
                     guard let self,self.token==id,self.generation==generation,session.snapshot.connectionGeneration==generation,self.currentMode else { return }
                     self.currentPage=value;self.status.text=""
                 } else {

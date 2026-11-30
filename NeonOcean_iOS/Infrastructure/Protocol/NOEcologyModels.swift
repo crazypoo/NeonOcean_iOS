@@ -492,9 +492,10 @@ nonisolated struct NOCurrentFoodWebPage: Decodable, Sendable {
     let offset:Int
     let items:[Edge]
     let model:String
+    var includeInteractions:Bool? = nil
     var stamp:Stamp { .init(worldId:worldId,worldEpoch:worldEpoch,snapshotId:snapshotId) }
-    func validate(offset requested:Int,limit:Int,expected:Stamp?) throws {
-        guard available,schemaVersion==1,revision==3,graphRevision==1,stamp.valid,
+    func validate(offset requested:Int,limit:Int,expected:Stamp?,expectedInteractions:Bool=false) throws {
+        guard available,schemaVersion==1,revision==3,graphRevision==1,stamp.valid,(includeInteractions ?? false)==expectedInteractions,
               expected.map({$0==stamp}) ?? true,
               sourceBlob.range(of:"^[0-9a-f]{40}$",options:.regularExpression) != nil,
               ["strict","free","fantasy"].contains(policy),NOFoodWebPage.biomes.contains(biomeId),
@@ -505,7 +506,7 @@ nonisolated struct NOCurrentFoodWebPage: Decodable, Sendable {
               Set(items.map{$0.source+"|"+$0.target+"|"+$0.kind}).count==items.count,
               items.allSatisfy({ e in
                   NOFoodWebPage.identifier(e.source) && NOFoodWebPage.identifier(e.target) && e.source != e.target &&
-                  ["predation","filter","grazing"].contains(e.kind) && (0...512).contains(e.observedContacts) &&
+                  (["predation","filter","grazing"].contains(e.kind) || (expectedInteractions && ["mutualism","cleaning","competition"].contains(e.kind))) && (0...512).contains(e.observedContacts) &&
                   e.coResident==(speciesIds.contains(e.source) && speciesIds.contains(e.target)) &&
                   (!e.policyCandidate || e.coResident) && (e.coResident || e.observedContacts>0)
               }) else { throw NOLifeFailure.invalid }

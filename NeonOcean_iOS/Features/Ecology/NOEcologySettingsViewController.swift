@@ -72,8 +72,8 @@ final class NOEcologySettingsViewController: NODeviceAwareViewController {
             control.accessibilityLabel = name
             control.addAction(UIAction { [weak self] _ in
                 guard let self else { return }
-                if index==0 && control.isOn { self.policySwitches[4].isOn=false }
-                if index==4 && control.isOn { self.policySwitches[0].isOn=false }
+                if index==0 && self.policySwitches[index].isOn { self.policySwitches[4].isOn=false }
+                if index==4 && self.policySwitches[index].isOn { self.policySwitches[0].isOn=false }
                 self.updatePolicyControls(self.deviceSession.snapshot)
             },for:.valueChanged)
             let row = UIStackView(arrangedSubviews:[NOComponents.label(name),control])

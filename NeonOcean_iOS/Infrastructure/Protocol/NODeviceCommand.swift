@@ -6,7 +6,7 @@ nonisolated enum NODeviceCommand: Sendable {
     case bootstrapStatus, oceanCatalog, oceanBiomes(String), worldList
     case foodWeb(biome: String, offset: Int, limit: Int)
     case foodWebExtended(biome: String, offset: Int, limit: Int)
-    case foodWebCurrent(offset:Int,limit:Int,stamp:NOCurrentFoodWebPage.Stamp?)
+    case foodWebCurrent(offset:Int,limit:Int,stamp:NOCurrentFoodWebPage.Stamp?,includeInteractions:Bool=false)
     case creatures(offset: Int, limit: Int)
     case companions(offset:Int,limit:Int)
     case events(offset: Int, limit: Int)
@@ -46,6 +46,7 @@ nonisolated enum NODeviceCommand: Sendable {
             var snapshotId:Int64? = nil
             var worldId:String? = nil
             var worldEpoch:Int? = nil
+            var includeInteractions:Bool? = nil
         }
         var request = Request(op: rawValue)
         switch self {
@@ -64,10 +65,11 @@ nonisolated enum NODeviceCommand: Sendable {
         case .foodWeb(let biome, let offset, let limit), .foodWebExtended(let biome, let offset, let limit):
             guard NOFoodWebPage.biomes.contains(biome), (0...10000).contains(offset), (1...20).contains(limit) else { throw NOLifeFailure.invalid }
             request.biomeId = biome; request.offset = offset; request.limit = limit
-        case .foodWebCurrent(let offset,let limit,let stamp):
+        case .foodWebCurrent(let offset,let limit,let stamp,let includeInteractions):
             guard (0...10000).contains(offset),(1...20).contains(limit),stamp.map({$0.valid}) ?? (offset==0) else { throw NOLifeFailure.invalid }
             request.offset=offset;request.limit=limit
             request.snapshotId=stamp?.snapshotId;request.worldId=stamp?.worldId;request.worldEpoch=stamp?.worldEpoch
+            request.includeInteractions=includeInteractions ? true : nil
         case .oceanBiomes(let id):
             guard NOOceanBootstrap.oceans.contains(id) else { throw NOLifeFailure.invalid }
             request.oceanId = id
