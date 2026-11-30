@@ -157,6 +157,23 @@ final class NOTransactionLane {
         }
     }
 
+    // Media discovery is LAN-only; never fall back to BLE or retry a media mutation.
+    func liveCapabilities() async throws -> NOLiveCapabilitiesV1 {
+        guard valid, let client = lan, Date.now < lanExpiry else { throw Failure.unsupported }
+        let token = UUID()
+        try await acquire(token)
+        defer { release(token) }
+        try Task.checkCancellation()
+        guard valid, lan === client, Date.now < lanExpiry else { throw Failure.disconnected }
+        let payload = Data(#"{"op":"capabilities","version":1}"#.utf8)
+        let receipt = try await client.read(payload, endpoint: "live")
+        try Task.checkCancellation()
+        guard valid, lan === client, Date.now < lanExpiry, receipt.revision == 0, await sessionReady() else { throw Failure.disconnected }
+        try Task.checkCancellation()
+        guard valid, lan === client, Date.now < lanExpiry else { throw Failure.disconnected }
+        return try NOLiveCapabilitiesV1.decode(receipt.bytes)
+    }
+
     var canUseLANSettings: Bool {
         valid && lanSettingsSupported && lan != nil && Date.now < lanExpiry
     }
@@ -598,5 +615,26 @@ private final class NOLANClient {
               bytes.count <= NOTransactionV1.maxReply,
               let object = try JSONSerialization.jsonObject(with:bytes) as? [String:Any] else { throw NOTransactionV1.Failure.invalidFrame }
         return object
+    }
+}
+
+/// V1 media discovery. An unsupported backend is an explicit state, not a playable stream.
+nonisolated struct NOLiveCapabilitiesV1: Decodable, Sendable {
+    let protocolVersion: Int
+    let supported: Bool
+    let transport: String
+    let scope: String
+    let codecs: [String]
+    let audioSupported: Bool
+    let remoteAccess: Bool
+    let reason: String?
+
+    static func decode(_ data: Data) throws -> Self {
+        let value = try JSONDecoder().decode(Self.self, from: data)
+        guard value.protocolVersion == 1, value.transport == "webrtc", value.scope == "lan",
+              value.codecs == ["h264"], !value.audioSupported, !value.remoteAccess else {
+            throw NOTransactionV1.Failure.unsupported
+        }
+        return value
     }
 }
