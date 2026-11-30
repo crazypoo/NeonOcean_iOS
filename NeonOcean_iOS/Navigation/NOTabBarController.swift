@@ -67,11 +67,13 @@ final class NOTabBarController: PTBaseTabBarViewController {
     }
 
     func stopMotion() {
+        diagnostics?.stopLiveTest()
         diagnostics?.stopMotion()
         feeding?.stopForLifecycle()
         deviceSession.stopFeeding()
     }
     func pauseForBackground() {
+        diagnostics?.stopLiveTest()
         diagnostics?.stopMotion()
         feeding?.stopForLifecycle()
         deviceSession.pauseForBackground()
