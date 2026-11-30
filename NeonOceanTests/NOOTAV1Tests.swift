@@ -169,6 +169,31 @@ nonisolated final class NOOTAV1Tests: XCTestCase {
         try value.validate()
         XCTAssertTrue(value.supportsExtendedProfiles)
     }
+    func testV2OrganizationAndCapabilityFence() throws {
+        let organization: [String:Any] = ["groupStyle":"leader","groupRadius":180,"careMode":"both","careRadius":150,"careStressRelief":0.3]
+        let social: [String:Any] = ["mutualists":[String](),"cooperativeHunt":false,"organization":organization]
+        let valid: [String:Any] = ["id":"custom_fish","school":true,"social":social]
+        try NOResourceProfilesV2.validate(valid,shape:"fish")
+        var invalid=valid
+        invalid["school"]=false
+        XCTAssertThrowsError(try NOResourceProfilesV2.validate(invalid,shape:"fish"))
+        var wrong=organization; wrong["careMode"]="invincible"
+        var bad=social; bad["organization"]=wrong; invalid=valid; invalid["social"]=bad
+        XCTAssertThrowsError(try NOResourceProfilesV2.validate(invalid,shape:"fish"))
+        let raw = Data(#"{"revision":9,"engineVersion":"2.0.0","species":[],"capabilities":{"revision":1,"packSchemas":[1,2],"maxArchive":262144,"maxVersions":4,"features":["authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval","authoredSocial","authoredGroupOrganization"]}}"#.utf8)
+        let catalog=try JSONDecoder().decode(NOResourceCatalog.self,from:raw)
+        try catalog.validate()
+        XCTAssertTrue(catalog.supportsGroupOrganization)
+        let requirement=NOResourcePackageRequirements(schema:2,minimum:"2.0.0",features:["authoredSocial","authoredGroupOrganization"])
+        XCTAssertNil(requirement.blockKey(catalog:catalog))
+        XCTAssertEqual(requirement.blockKey(catalog:nil),"ota.refreshCompatibility")
+        let older=Data(String(decoding:raw,as:UTF8.self).replacingOccurrences(of: #","authoredGroupOrganization""#,with:"").utf8)
+        let old=try JSONDecoder().decode(NOResourceCatalog.self,from:older)
+        try old.validate()
+        XCTAssertEqual(requirement.blockKey(catalog:old),"ota.incompatibleEngine")
+        XCTAssertNil(NOResourcePackageRequirements(schema:1,minimum:"1.1.0",features:[]).blockKey(catalog:nil))
+        XCTAssertNil(NOResourcePackageRequirements.inspect(Data([0x50,0x4b,0x03,0x04])))
+    }
     func testSoftwareGoldenStatusAndCommands() throws {
         XCTAssertEqual(NOSoftwareV1.check,Data([1,1])); XCTAssertEqual(NOSoftwareV1.install,Data([1,2]))
         let bytes = Data([1,2,0,0,0,0,0,0,5,0,0,0,3,0,0,0])
