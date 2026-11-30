@@ -12,6 +12,13 @@ class NOBaseViewController: PTBaseViewController {
         return .solid(.clear)
     }
     
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        PTGCDManager.shared.delayOnMain(time: 0.2) {
+            self.changeStatusBar(type: .Dark)
+        }
+    }
+    
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = NOTheme.color(.backgroundPrimary)
