@@ -41,6 +41,12 @@ enum NOScenePresentation {
         let value = NOL10n.text(key)
         return value == key ? (fallback ?? id) : value
     }
+    /// User-facing scene copy; never expose protocol identifiers as descriptions.
+    static func description(_ id: String) -> String {
+        let key = NOSceneSchema.presets.contains(id) ? "scene.description." + id : "scene.description.custom"
+        let value = NOL10n.text(key)
+        return value == key ? NOL10n.text("scene.sourceUnknown") : value
+    }
     static func key(_ error: Error) -> String {
         if let error = error as? NOSceneFailure {
             switch error {
