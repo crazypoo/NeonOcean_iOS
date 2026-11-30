@@ -612,6 +612,16 @@ final class NODeviceSession {
         return result
     }
 
+    func liveSignal(generation: UUID, payload: Data) async throws -> Data {
+        guard snapshot.active, snapshot.lanReadActive, linkID == generation,
+              let lane = transactionLane else { throw NOTransactionV1.Failure.disconnected }
+        let result = try await lane.liveRequest(payload)
+        try Task.checkCancellation()
+        guard snapshot.active, snapshot.lanReadActive, linkID == generation,
+              transactionLane === lane else { throw NOTransactionV1.Failure.disconnected }
+        return result
+    }
+
     private func stopLANEvents() {
         lanEventsID=nil
         lanEventsTask?.cancel(); lanEventsTask=nil
