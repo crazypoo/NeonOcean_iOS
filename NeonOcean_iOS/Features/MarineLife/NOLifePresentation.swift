@@ -215,6 +215,41 @@ enum NOEducationLibrary {
               (try? value.validate(expectedIDs:Set(visuals.species.keys))) != nil else { return nil }
         return value
     }()
+    struct ReproductionAudit: Decodable {
+        struct Entry: Decodable {
+            struct Review: Decodable {
+                let strategy: String
+                let evidence: String
+                let reviewDisposition: String
+                let numericEvidence: String
+                let source: String?
+                let groupSource: String?
+                var safeURL: URL? {
+                    guard let raw = reviewDisposition == "species_context" ? source : groupSource,
+                          let parts = URLComponents(string: raw), parts.scheme == "https",
+                          let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil else { return nil }
+                    return parts.url
+                }
+                var valid: Bool {
+                    let dispositions = ["species_context":"source_context","bounded_group_proxy":"game_approximation"]
+                    return dispositions[reviewDisposition] == evidence && numericEvidence == "game_approximation" &&
+                        ["egg","live","bud","male_brood","aplacental_live_birth","aplacental_histotrophy","egg_ice_seasonal"].contains(strategy) && safeURL != nil
+                }
+            }
+            let reproduction: Review
+        }
+        let schemaVersion: Int
+        let checkedAt: String
+        let entries: [String: Entry]
+    }
+    static let reproductionAudit: ReproductionAudit? = {
+        guard let catalog, let url = Bundle.main.url(forResource:"life_model_audit_v1",withExtension:"json"),
+              let bytes = try? Data(contentsOf:url), bytes.count <= 512_000,
+              let audit = try? JSONDecoder().decode(ReproductionAudit.self,from:bytes), audit.schemaVersion == 1,
+              Set(audit.entries.keys) == Set(catalog.entries.keys),
+              audit.entries.values.allSatisfy({ $0.reproduction.valid }) else { return nil }
+        return audit
+    }()
     static func text(_ value: NOEducationCatalog.Localized) -> String {
         NOEducationCatalog.localized(value,language:Bundle.main.preferredLocalizations.first ?? Locale.preferredLanguages.first ?? "en")
     }
@@ -268,6 +303,23 @@ final class NOEducationDetailViewController: NOBaseViewController {
             add(NOComponents.card(views))
         }
         if let chain = NOLifeRelationships.scienceChain(species:species) { add(chain) }
+        if let audit = NOEducationLibrary.reproductionAudit, let review = audit.entries[species]?.reproduction,
+           let url = review.safeURL {
+            add(NOComponents.card([
+                NOComponents.label(NOL10n.text("companion.reproductionStrategy"),style:.headline),
+                NOLifePresentation.field("companion.reproductionStrategy",NOL10n.text("companion.reproduction."+review.strategy)),
+                NOLifePresentation.field("companion.reproductionEvidence",NOL10n.text("companion.evidence."+review.evidence)),
+                NOComponents.label(NOL10n.text("companion.estimateHint"),secondary:true),
+                NOComponents.label(NOL10n.text("education.checked") + ": " + audit.checkedAt,secondary:true),
+                NOComponents.button(NOL10n.text("education.open"),symbol:"arrow.up.right.square") { [weak self] in
+                    guard let self else { return }
+                    let alert = UIAlertController(title:NOL10n.text("education.external"),message:url.host,preferredStyle:.alert)
+                    alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+                    alert.addAction(UIAlertAction(title:NOL10n.text("common.ok"),style:.default) { _ in UIApplication.shared.open(url) })
+                    self.present(alert,animated:true)
+                }
+            ]))
+        }
         var tasks:[UIView]=[NOComponents.label(NOL10n.text("education.observe"),style:.headline)]
         for key in ["education.observeMotion","education.observeFood"] {
             let check=UISwitch()
@@ -277,9 +329,11 @@ final class NOEducationDetailViewController: NOBaseViewController {
             check.addAction(UIAction { [weak check] _ in
                 if let check { UserDefaults.standard.set(check.isOn,forKey:storageKey) }
             },for:.valueChanged)
-            let row=UIStackView(arrangedSubviews:[NOComponents.label(NOL10n.text(key)),check])
-            row.axis = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal
-            row.alignment = .center
+            let prompt = NOComponents.label(NOL10n.text(key))
+            prompt.isAccessibilityElement = false // The switch announces the same prompt and its state.
+            let row=UIStackView(arrangedSubviews:[prompt,check])
+            row.axis = .vertical
+            row.alignment = .leading
             row.spacing=8
             tasks.append(row)
         }
