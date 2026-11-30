@@ -367,7 +367,7 @@ nonisolated struct NOResourceCatalog: Decodable, Sendable {
             if capabilities.features.contains("regionalHabitat") && !supportsRegionalHabitat { throw NOOTAError.invalid }
             if capabilities.features.contains("regionalFoodWeb") && !supportsRegionalFoodWeb { throw NOOTAError.invalid }
             if capabilities.features.contains(where: { ["authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval"].contains($0) }) && !supportsAuthoredProfiles { throw NOOTAError.invalid }
-            if !NOResourceProfilesV2.extensionFeatures.isDisjoint(with:Set(capabilities.features)) && !supportsExtendedProfiles { throw NOOTAError.invalid }
+            if !NOResourceProfilesV2.extensionFeatures.isDisjoint(with:Set(capabilities.features)) && !supportsAuthoredProfiles { throw NOOTAError.invalid }
         }
         let groups = [species,scenes ?? []]
         for group in groups {
