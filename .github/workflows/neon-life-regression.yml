@@ -10,6 +10,7 @@ on:
       - 'NeonOceanTests/NOSceneV1Tests.swift'
       - 'NeonOcean_iOS/Features/MarineLife/**'
       - 'NeonOcean_iOS/Resources/species_education_v1.json'
+      - 'NeonOcean_iOS/Resources/life_model_audit_v1.json'
       - 'NeonOceanTests/NOLifeModelTests.swift'
       - 'Scripts/sync_food_web.py'
       - 'Scripts/validate_protocols.sh'
@@ -33,11 +34,13 @@ jobs:
           set -euo pipefail
           python3 ios/Scripts/sync_food_web.py raspberry/godot/data/food_web_v1.json --check
           cmp ios/NeonOcean_iOS/Resources/species_education_v1.json raspberry/godot/data/species_education_v1.json
+          cmp ios/NeonOcean_iOS/Resources/life_model_audit_v1.json raspberry/godot/data/life_model_audit_v1.json
       - name: Raspberry food web and education
         working-directory: raspberry
         run: |
           python3 -m unittest discover -s tests -p 'test_food_web.py'
           python3 -m unittest discover -s tests -p 'test_species_education.py'
+          python3 -m unittest discover -s tests -p 'test_life*.py'
           command -v openssl
           python3 -m unittest discover -s tests -p 'test_ota.py'
           python3 -m unittest discover -s tests -p 'test_scenes.py'
