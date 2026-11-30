@@ -761,7 +761,7 @@ final class NODeviceSession {
             let reply=try NODeviceDecoder.decode(NOPopulationReply.self,from:result.bytes)
             try reply.validate(for:operation)
             if let intent {
-                let definitive:Set<String>=["world_context_required","world_context_changed","initialize_world_first","persistence_disabled","candidate_invalid","invalid","conflict","capacity_full","capacity_or_species","not_found","reproduction_busy","species_unavailable","region_mismatch","surface_required","light_required","custom_habitat","temperature_low","temperature_high","salinity_low","salinity_high","depth_mismatch","regional_world_required","catalog_unavailable"]
+                let definitive:Set<String>=["world_context_required","world_context_changed","initialize_world_first","persistence_disabled","candidate_invalid","invalid","conflict","capacity_full","capacity_or_species","not_found","reproduction_busy","protected_individual","species_unavailable","region_mismatch","surface_required","light_required","custom_habitat","temperature_low","temperature_high","salinity_low","salinity_high","depth_mismatch","regional_world_required","catalog_unavailable"]
                 if reply.ok || definitive.contains(reply.error ?? "") { clearPopulationIntent(intent) }
             } else if case .receipt(let request,let context)=operation,reply.ok,
                       let pending=pendingPopulationRequest,pending.request==request,pending.world==context {
