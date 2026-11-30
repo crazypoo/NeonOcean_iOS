@@ -74,7 +74,7 @@ nonisolated enum NOOceanBootstrap {
         let requirements: [String]
         func validate(expected: Config,biome: Biome) throws {
             try config.validate()
-            guard schemaVersion==1,state=="configuring",config==expected,NOOceanBootstrap.validToken(previewToken),population.count<=64,population.allSatisfy({NOSceneSchema.id($0.key) && (1...20).contains($0.value)}),(0...80).contains(count),population.values.reduce(0,+)==count,count==biome.seedCapacity,provisional,(!ready || count>0),biome.runtime.map({$0.ready==ready}) ?? true else { throw NOSceneFailure.invalid }
+            guard schemaVersion==1,state=="configuring",config==expected,NOOceanBootstrap.validToken(previewToken),population.count<=64,population.allSatisfy({NOSceneSchema.id($0.key) && (1...20).contains($0.value)}),(0...80).contains(count),population.values.reduce(0,+)==count,count==biome.seedCapacity+(config.ventField == true ? 3 : 0),(config.ventField != true || (biome.runtime?.ventFieldAvailable == true && population["tube_worm"] == 3)),provisional,(!ready || count>0),biome.runtime.map({$0.ready==ready}) ?? true else { throw NOSceneFailure.invalid }
         }
     }
     struct Status: Decodable, Sendable {
