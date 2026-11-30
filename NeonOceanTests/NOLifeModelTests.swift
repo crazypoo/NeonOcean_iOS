@@ -145,7 +145,13 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         try graph.validate()
         XCTAssertEqual(graph.model,"curated_gameplay_approximation")
         XCTAssertEqual(graph.diet.count,120)
-        XCTAssertEqual(graph.diet.values.reduce(0) { $0 + $1.count },1812)
+        XCTAssertEqual(graph.diet.values.reduce(0) { $0 + $1.count },1775)
+        for predator in ["greenland_shark","beluga","narwhal","emperor_penguin","adelie_penguin","chinstrap_penguin","gentoo_penguin","leopard_seal","southern_elephant_seal"] {
+            let prey = Set(graph.diet[predator,default:[]])
+            XCTAssertTrue(prey.isDisjoint(with:["seychelles_anemonefish","powder_blue_tang","regal_angelfish","moorish_idol","humphead_wrasse","longnose_butterflyfish","queen_angelfish","stoplight_parrotfish"]))
+        }
+        XCTAssertTrue(graph.diet["beluga",default:[]].contains("arctic_cod"))
+        XCTAssertTrue(graph.diet["greenland_shark",default:[]].contains("atlantic_cod"))
         XCTAssertFalse(graph.diet["sperm_whale",default:[]].contains("powder_blue_tang"))
         XCTAssertEqual(graph.diet["crown_of_thorns"],["coral"])
         XCTAssertTrue(graph.diet["humphead_wrasse",default:[]].contains("crown_of_thorns"))
