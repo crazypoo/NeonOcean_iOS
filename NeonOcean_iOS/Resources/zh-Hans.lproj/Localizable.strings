@@ -1500,3 +1500,13 @@
 "device.exportDiagnostics" = "分享脱敏诊断报告";
 "device.simDropped" = "丢失模拟时间";
 "device.simDebt" = "待处理模拟时间";
+
+/* Scene descriptions */
+"scene.description.mixed_ocean" = "深蓝色海景，点缀海草、贝壳和洞穴，适合观察多样的海洋生物。";
+"scene.description.classic" = "明亮的水族箱风格，配有水草、气泡和岩石装饰。";
+"scene.description.coral_reef" = "以珊瑚和岩洞为背景，呈现色彩丰富的热带礁区。";
+"scene.description.open_ocean" = "宽阔的蓝色水域，减少海底装饰，突出鱼群与大型海洋生物。";
+"scene.description.deep_ocean" = "幽暗的深蓝紫色海景，微光与沉船营造深海氛围。";
+"scene.description.polar_ocean" = "冷色调海景与岩石装饰，呈现寒冷海域的氛围。";
+"scene.description.seabed" = "以洞穴、贝壳和沉底宝箱装饰海床，适合观察底栖生物。";
+"scene.description.custom" = "由你创建或通过资源包安装的个性化海洋场景。";
