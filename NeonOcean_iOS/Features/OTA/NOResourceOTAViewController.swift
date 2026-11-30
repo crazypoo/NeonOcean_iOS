@@ -972,6 +972,9 @@ private final class NOResourceCreatorViewController: UIViewController {
             if object["metabolism"] == nil && !["phyto","seaweed","zoo","krill"].contains(shape) {
                 object["metabolism"] = ["rateFactor":1.0,"assimilation":0.75,"excretionSeconds":60.0]
             }
+            if object["combat"] == nil && !["phyto","seaweed","zoo","krill","coral","anemone"].contains(shape) {
+                object["combat"] = ["powerFactor":1.0,"defendGroup":false]
+            }
             if object["substrate"] == nil && object["habitat"] != nil && ["coral","seaweed"].contains(shape) {
                 object["substrate"] = ["kind":shape == "coral" ? "reef" : "algae","growthFactor":1.0,"lightRequired":true]
             }
