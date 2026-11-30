@@ -45,6 +45,22 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         try legacy.validate()
         XCTAssertNil(legacy.milkDependent)
     }
+    func testNursingTransitionSummary() throws {
+        let data=Data(#"{"stage":"juvenile","ageScale":1,"reproductionScale":1,"remainingLow":100,"remainingHigh":200,"referenceKind":"species_model","dietStage":"juvenile_mixed","stageFoodStocks":["krill"],"stageHuntAllowed":true,"milkDependent":false,"nursingFraction":0.5}"#.utf8)
+        let mixed=try JSONDecoder().decode(NOLifeSummary.self,from:data)
+        try mixed.validate()
+        XCTAssertEqual(mixed.nursingFraction,0.5)
+        let raw=try XCTUnwrap(JSONSerialization.jsonObject(with:data) as? [String:Any])
+        for (key,value) in [("nursingFraction",1 as Any),("nursingFraction",-0.1 as Any),("nursingFraction",1.1 as Any),("stage","adult" as Any)] {
+            var bad=raw; bad[key]=value
+            let decoded=try JSONDecoder().decode(NOLifeSummary.self,from:JSONSerialization.data(withJSONObject:bad))
+            XCTAssertThrowsError(try decoded.validate())
+        }
+        var legacy=raw;legacy.removeValue(forKey:"nursingFraction")
+        let old=try JSONDecoder().decode(NOLifeSummary.self,from:JSONSerialization.data(withJSONObject:legacy))
+        try old.validate()
+        XCTAssertNil(old.nursingFraction)
+    }
     func testCompanionAlbumPage() throws {
         let data=Data(#"{"available":true,"snapshotId":9,"savedAt":1000,"recovered":false,"worldId":"legacy","worldEpoch":5,"total":1,"offset":0,"items":[{"uuid":"12345678-1234-4234-8234-123456789abc","species":"blue_whale","name":"Blue","state":"deceased"}]}"#.utf8)
         let page=try JSONDecoder().decode(NOCompanionPage.self,from:data)

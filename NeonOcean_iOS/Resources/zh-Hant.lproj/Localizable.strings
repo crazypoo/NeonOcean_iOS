@@ -1301,7 +1301,7 @@
 "companion.dietEvidence" = "階段食性依據";
 "companion.evidence.source_context" = "公開科學資料支持的遊戲參考值";
 "companion.evidence.game_approximation" = "遊戲近似值，非實測範圍";
-"companion.evidence.stage_proxy" = "階段食性的簡化模擬";
+"companion.evidence.stage_proxy" = "階段食性的簡化模擬（含功能群代理）";
 "companion.evidence.adult_proxy" = "沿用成年食物池，幼年食性尚未獨立建模";
 "companion.evidence.standard" = "常規模擬食物網";
 "companion.evidence.unknown" = "該版本未提供";
@@ -1310,3 +1310,8 @@
 "companion.stageHunt" = "階段允許可見捕食或啃食";
 
 "companion.milkDependent" = "母乳依賴（模擬）";
+
+"companion.nursingStage" = "模擬營養過渡";
+"companion.nursing.milkOnly" = "母乳依賴";
+"companion.nursing.mixed" = "母乳與固體食物";
+"companion.nursing.independent" = "無母乳依賴";

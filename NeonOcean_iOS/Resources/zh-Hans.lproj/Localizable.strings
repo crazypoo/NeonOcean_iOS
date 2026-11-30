@@ -1301,7 +1301,7 @@
 "companion.dietEvidence" = "阶段食性依据";
 "companion.evidence.source_context" = "公开科学资料支持的游戏参考值";
 "companion.evidence.game_approximation" = "游戏近似值，非实测范围";
-"companion.evidence.stage_proxy" = "阶段食性的简化模拟";
+"companion.evidence.stage_proxy" = "阶段食性的简化模拟（含功能群代理）";
 "companion.evidence.adult_proxy" = "沿用成年食物池，幼年食性尚未独立建模";
 "companion.evidence.standard" = "常规模拟食物网";
 "companion.evidence.unknown" = "该版本未提供";
@@ -1310,3 +1310,8 @@
 "companion.stageHunt" = "阶段允许可见捕食或啃食";
 
 "companion.milkDependent" = "母乳依赖（模拟）";
+
+"companion.nursingStage" = "模拟营养过渡";
+"companion.nursing.milkOnly" = "母乳依赖";
+"companion.nursing.mixed" = "母乳与固体食物";
+"companion.nursing.independent" = "无母乳依赖";

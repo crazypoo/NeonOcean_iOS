@@ -1301,7 +1301,7 @@
 "companion.dietEvidence" = "Stage diet evidence";
 "companion.evidence.source_context" = "Public scientific reference; game estimate";
 "companion.evidence.game_approximation" = "Game approximation, not a measured limit";
-"companion.evidence.stage_proxy" = "Simplified stage-specific food proxy";
+"companion.evidence.stage_proxy" = "Simplified stage diet (including functional-group proxies)";
 "companion.evidence.adult_proxy" = "Adult stock proxy; early diet not modeled";
 "companion.evidence.standard" = "Standard game food web";
 "companion.evidence.unknown" = "Not reported by this version";
@@ -1310,3 +1310,8 @@
 "companion.stageHunt" = "Visible hunting/grazing enabled by stage";
 
 "companion.milkDependent" = "Milk dependency (modeled)";
+
+"companion.nursingStage" = "Modeled nursing transition";
+"companion.nursing.milkOnly" = "Milk dependent";
+"companion.nursing.mixed" = "Milk and solid food";
+"companion.nursing.independent" = "No milk dependency";
