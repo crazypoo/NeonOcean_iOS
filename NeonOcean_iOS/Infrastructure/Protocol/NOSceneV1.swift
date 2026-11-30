@@ -343,26 +343,30 @@ nonisolated struct NOPopulationPending: Codable, Equatable, Sendable {
     var query:NOPopulationCommand { .receipt(request,world:world) }
 }
 nonisolated enum NOPopulationCommand: Sendable {
+    static func validCompanionName(_ name:String)->Bool {
+        name.unicodeScalars.count<=32 && name==name.trimmingCharacters(in:.whitespacesAndNewlines) && name.rangeOfCharacter(from:.controlCharacters)==nil
+    }
     case catalog, catalogPage(String), list(String), listPage(String, UUID)
     case add(species: String,count: Int,revision: Int,request: UUID,world: NOPopulationWorld? = nil)
     case remove(species: String,uuid: UUID,revision: Int,request: UUID,world: NOPopulationWorld? = nil)
     case habitatPolicy(String,revision: Int,request: UUID,world: NOPopulationWorld? = nil)
+    case companion(species:String,uuid:UUID,name:String,favorite:Bool,protected:Bool,revision:Int,request:UUID,world:NOPopulationWorld)
     case receipt(UUID, world: NOPopulationWorld)
     var world: NOPopulationWorld? {
         switch self {
         case .add(_,_,_,_,let world),.remove(_,_,_,_,let world),.habitatPolicy(_,_,_,let world): return world
-        case .receipt(_,let world): return world
+        case .receipt(_,let world),.companion(_,_,_,_,_,_,_,let world): return world
         default: return nil
         }
     }
     var requestID: UUID? {
         switch self {
-        case .add(_,_,_,let request,_),.remove(_,_,_,let request,_),.habitatPolicy(_,_,let request,_),.receipt(let request,_): return request
+        case .add(_,_,_,let request,_),.remove(_,_,_,let request,_),.habitatPolicy(_,_,let request,_),.receipt(let request,_),.companion(_,_,_,_,_,_,let request,_): return request
         default: return nil
         }
     }
     var isMutation: Bool {
-        switch self { case .add,.remove,.habitatPolicy: true; default: false }
+        switch self { case .add,.remove,.habitatPolicy,.companion: true; default: false }
     }
     func encoded() throws -> Data {
         struct Request: Encodable {
@@ -374,6 +378,9 @@ nonisolated enum NOPopulationCommand: Sendable {
             var uuid: String? = nil
             var after: String? = nil
             var policy: String? = nil
+            var name:String? = nil
+            var favorite:Bool? = nil
+            var protected:Bool? = nil
             var worldId: String? = nil
             var worldEpoch: Int? = nil
         }
@@ -393,6 +400,9 @@ nonisolated enum NOPopulationCommand: Sendable {
             value = .init(op:"population_policy",revision:rev,request:req.uuidString.lowercased(),policy:policy)
         case .remove(let id,let uid,let rev,let req,_):
             value = .init(op:"population_remove",speciesId:id,revision:rev,request:req.uuidString.lowercased(),uuid:uid.uuidString.lowercased())
+        case .companion(let id,let uid,let name,let favorite,let protected,let rev,let req,_):
+            guard Self.validCompanionName(name) else { throw NOSceneFailure.invalid }
+            value = .init(op:"population_companion",speciesId:id,revision:rev,request:req.uuidString.lowercased(),uuid:uid.uuidString.lowercased(),name:name,favorite:favorite,protected:protected)
         case .receipt(let request,_): value = .init(op:"population_receipt",request:request.uuidString.lowercased())
         }
         if let world {
@@ -424,6 +434,9 @@ nonisolated struct NOPopulationIndividual: Decodable, Sendable {
     let satiety: Double
     let stress: Double
     let action: String
+    var companionName:String? = nil
+    var favorite:Bool? = nil
+    var protected:Bool? = nil
 }
 nonisolated struct NOPopulationReply: Decodable, Sendable {
     let ok: Bool
@@ -469,7 +482,7 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
             guard let individuals,individuals.count <= 8,Set(individuals.map(\.uuid)).count == individuals.count,
                   next.map({ UUID(uuidString:$0) == individuals.last?.uuid && UUID(uuidString:$0) != nil }) ?? true,
                   individuals.allSatisfy({ $0.age.isFinite && $0.age >= 0 &&
-                      [$0.health,$0.energy,$0.satiety,$0.stress].allSatisfy({(0...100).contains($0)}) })
+                      [$0.health,$0.energy,$0.satiety,$0.stress].allSatisfy({(0...100).contains($0)}) && ($0.companionName.map(NOPopulationCommand.validCompanionName) ?? true) })
             else { throw NOSceneFailure.invalid }
         case .add(_,let n,let old,_,_):
             guard revision == old+1,let affected,affected.count == n,Set(affected).count == n else { throw NOSceneFailure.uncertain }
@@ -477,7 +490,7 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
             guard revision == old+1,habitatPolicy == policy,affected == [] else { throw NOSceneFailure.uncertain }
         case .receipt:
             guard let affected,affected.count <= 12,Set(affected).count == affected.count else { throw NOSceneFailure.invalid }
-        case .remove(_,let id,let old,_,_):
+        case .remove(_,let id,let old,_,_),.companion(_,let id,_,_,_,let old,_,_):
             guard revision == old+1,affected == [id] else { throw NOSceneFailure.uncertain }
         }
     }
