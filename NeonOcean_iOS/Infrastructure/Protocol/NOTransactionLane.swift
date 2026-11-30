@@ -639,6 +639,12 @@ nonisolated struct NOLiveCapabilitiesV1: Decodable, Sendable {
     let v4l2Available: Bool?
     let encoderProbe: Bool?
     let mediaBusy: Bool?
+    let sharedMedia: Bool?
+    let maxViewers: Int?
+    let activeViewers: Int?
+    let sharedEncoder: String?
+    let sharedProfile: String?
+    let sharedStarting: Bool?
     let v4l2Qualification: [String: String]?
     let captureProfiles: [String]?
     let remoteAccess: Bool
