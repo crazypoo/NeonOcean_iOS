@@ -1443,3 +1443,12 @@
 "foodweb.sixPoolGate.explicitDeathExport" = "明確死亡流出";
 
 "foodweb.poolResidual.five" = "五池總殘差 / 容差";
+
+"companion.reproductionStrategy" = "繁殖模型";
+"companion.reproduction.egg" = "卵生";
+"companion.reproduction.live" = "胎生";
+"companion.reproduction.bud" = "出芽／無性繁殖模型";
+"companion.reproduction.male_brood" = "雄性育幼";
+"companion.reproduction.aplacental_live_birth" = "無胎盤胎生（卵胎生）";
+"companion.reproduction.aplacental_histotrophy" = "無胎盤胎生（子宮營養）";
+"companion.reproduction.egg_ice_seasonal" = "季節性冰上繁殖";

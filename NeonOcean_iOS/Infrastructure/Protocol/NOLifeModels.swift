@@ -238,6 +238,7 @@ nonisolated struct NOLifeSummary: Decodable, Sendable {
     var stageHuntAllowed:Bool? = nil
     var milkDependent:Bool? = nil
     var nursingFraction:Double? = nil
+    var reproductionStrategy:String? = nil
     func validate() throws {
         guard ["juvenile","subadult","adult","elder"].contains(stage),(1...365).contains(ageScale),
               reproductionScale==Double(min(30,ageScale)),remainingLow.isFinite,remainingHigh.isFinite,
@@ -246,6 +247,7 @@ nonisolated struct NOLifeSummary: Decodable, Sendable {
               ageEvidence.map({["source_context","game_approximation"].contains($0)}) ?? true,
               dietEvidence.map({["stage_proxy","adult_proxy","standard"].contains($0)}) ?? true,
               temperatureEvidence.map({$0=="game_approximation"}) ?? true,
+              reproductionStrategy.map({["egg","live","bud","male_brood","aplacental_live_birth","aplacental_histotrophy","egg_ice_seasonal"].contains($0)}) ?? true,
               (milkDependent != true || (["juvenile","subadult"].contains(stage) && stageHuntAllowed == false && stageFoodStocks == [])),
               nursingFraction.map({ $0.isFinite && (0...1).contains($0) && milkDependent == ($0 == 1) && ($0 == 0 || ["juvenile","subadult"].contains(stage)) }) ?? true,
               stageFoodStocks.map({ $0.count<=6 && Set($0).count==$0.count && $0.allSatisfy { ["phyto","zoo","krill","seaweed","forage","benthos"].contains($0) } }) ?? true else { throw NOLifeFailure.invalid }

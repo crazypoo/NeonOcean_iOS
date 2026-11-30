@@ -131,6 +131,7 @@ final class NOIndividualViewController: NODeviceAwareViewController {
                 f.field("companion.stageHunt",summary.stageHuntAllowed.map(f.yes) ?? NOL10n.text("life.unknown")),
                 f.field("companion.milkDependent",summary.milkDependent.map(f.yes) ?? NOL10n.text("life.unknown")),
                 f.field("companion.nursingStage",summary.nursingFraction.map { NOL10n.text($0 == 1 ? "companion.nursing.milkOnly" : ($0 > 0 ? "companion.nursing.mixed" : "companion.nursing.independent")) } ?? NOL10n.text("life.unknown")),
+                f.field("companion.reproductionStrategy",summary.reproductionStrategy.map { NOL10n.text("companion.reproduction."+$0) } ?? NOL10n.text("life.unknown")),
                 NOComponents.label(NOL10n.text("companion.estimateHint"),secondary:true)
             ]))
         }

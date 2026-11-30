@@ -61,6 +61,22 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         try old.validate()
         XCTAssertNil(old.nursingFraction)
     }
+    func testReproductionStrategyCompatibility() throws {
+        let raw = #"{"stage":"adult","ageScale":1,"reproductionScale":1,"remainingLow":100,"remainingHigh":200,"referenceKind":"species_model","dietStage":"standard"}"#
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String:Any])
+        let old = try JSONDecoder().decode(NOLifeSummary.self, from: JSONSerialization.data(withJSONObject: json))
+        try old.validate()
+        XCTAssertNil(old.reproductionStrategy)
+        for strategy in ["egg","live","bud","male_brood","aplacental_live_birth","aplacental_histotrophy","egg_ice_seasonal"] {
+            json["reproductionStrategy"] = strategy
+            let decoded = try JSONDecoder().decode(NOLifeSummary.self, from: JSONSerialization.data(withJSONObject: json))
+            try decoded.validate()
+            XCTAssertEqual(decoded.reproductionStrategy,strategy)
+        }
+        json["reproductionStrategy"] = "invented"
+        let invalid = try JSONDecoder().decode(NOLifeSummary.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertThrowsError(try invalid.validate())
+    }
     func testCompanionAlbumPage() throws {
         let data=Data(#"{"available":true,"snapshotId":9,"savedAt":1000,"recovered":false,"worldId":"legacy","worldEpoch":5,"total":1,"offset":0,"items":[{"uuid":"12345678-1234-4234-8234-123456789abc","species":"blue_whale","name":"Blue","state":"deceased"}]}"#.utf8)
         let page=try JSONDecoder().decode(NOCompanionPage.self,from:data)
