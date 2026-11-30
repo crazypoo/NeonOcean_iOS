@@ -19,6 +19,26 @@ final class NOLiveTestPeer {
     private let bridge = NOLivePeerCallbacks()
     private let counter = NOLiveFrameCounter()
     var decodedFrames: Int { counter.count }
+    private(set) var stage = "idle"
+    private(set) var detail = ""
+    private var statisticsText = "RTP packets: — · DTLS: —"
+    private var serverText = "Pi: —"
+    private var remoteCandidates = 0
+    var diagnosticText: String {
+        "\(stage) · \(detail)\n\(bridge.summary) · Remote ICE: \(remoteCandidates)\n\(serverText)\n\(statisticsText)\nDecoded frames: \(decodedFrames)"
+    }
+    func errorText(_ error: Error) -> String {
+        if let http = error as? NOLiveHTTPError { return http.description }
+        if error is CancellationError { return "cancelled" }
+        if let failure = error as? Failure { return String(describing: failure) }
+        if let failure = error as? NOTransactionV1.Failure { return String(describing: failure) }
+        if let url = error as? URLError { return "URL error \(url.code.rawValue)" }
+        return "SDK error code \((error as NSError).code)"
+    }
+    private func mark(_ value: String, _ info: String = "") {
+        stage = value; detail = info
+        print("LIVEVIEW \(value) \(info)")
+    }
     private var connection: RTCPeerConnection?
 
     private struct Reply: Decodable {
@@ -26,6 +46,16 @@ final class NOLiveTestPeer {
         let state: String
         let answer: String?
         let candidates: [String]
+        let diagnostics: Diagnostics?
+    }
+    private struct Diagnostics: Decodable {
+        let iceGathering: String?
+        let iceConnection: String?
+        let peerConnection: String?
+        let signaling: String?
+        let dtls: String?
+        let localCandidates: Int?
+        let remoteCandidates: Int?
     }
 
     /// Blocks until cancellation/error. Do not call from a detached or background task.
@@ -34,6 +64,9 @@ final class NOLiveTestPeer {
         running = true
         bridge.reset()
         counter.reset()
+        statisticsText = "RTP packets: — · DTLS: —"
+        serverText = "Pi: —"; remoteCandidates = 0
+        mark("capabilities")
         defer {
             if let track { track.remove(view); track.remove(counter) }
             track = nil
@@ -41,7 +74,8 @@ final class NOLiveTestPeer {
             running = false
         }
         let cap = try await device.liveCapabilities(generation: generation)
-        guard cap.supported, cap.testSource == true else { throw Failure.unavailable }
+        guard cap.supported, cap.testSource == true else { mark("capabilities", "backend unavailable"); throw Failure.unavailable }
+        mark("peer setup", "H.264 test backend supported")
         let config = RTCConfiguration()
         config.sdpSemantics = .unifiedPlan
         config.iceServers = []
@@ -55,7 +89,7 @@ final class NOLiveTestPeer {
         transceiver.direction = .recvOnly
         guard peer.addTransceiver(of: .video, init: transceiver) != nil else { throw Failure.negotiation }
         let id = UUID().uuidString.lowercased()
-        let monitor = NWPathMonitor()
+        let monitor = NWPathMonitor(requiredInterfaceType: .wifi)
         let route = NOLiveRoute()
         monitor.pathUpdateHandler = { path in
             route.update(path.status == .satisfied &&
@@ -68,19 +102,25 @@ final class NOLiveTestPeer {
             var object = extra
             object["op"] = op; object["version"] = 1; object["sessionId"] = id
             let data = try JSONSerialization.data(withJSONObject: object)
+            if op != "poll" { mark("HTTPS " + op) }
             let bytes = try await device.liveSignal(generation: generation, payload: data)
             let reply = try JSONDecoder().decode(Reply.self, from: bytes)
             guard reply.sessionId == id, reply.candidates.count <= 64,
                   ["negotiating", "answer", "closed"].contains(reply.state) else { throw Failure.invalidReply }
+            if let d = reply.diagnostics {
+                serverText = "Pi ICE: \(d.iceConnection ?? "—") · Gathering: \(d.iceGathering ?? "—") · DTLS: \(d.dtls ?? "—")"
+            }
             return reply
         }
 
         do {
             // Wait for the monitor's initial path. This is a gate, not a per-socket binding guarantee.
-            for _ in 0..<10 where !route.allowed {
+            mark("Wi-Fi path check")
+            for _ in 0..<30 where !route.allowed {
                 try await Task.sleep(for: .milliseconds(100))
             }
             guard route.allowed else { throw Failure.unavailable }
+            mark("create SDP offer")
             let sdp: String = try await withCheckedThrowingContinuation { c in
                 peer.offer(for: constraints) { description, error in
                     if let error { c.resume(throwing: error) }
@@ -89,29 +129,36 @@ final class NOLiveTestPeer {
                 }
             }
             try Task.checkCancellation()
+            mark("set local SDP")
             try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
                 peer.setLocalDescription(RTCSessionDescription(type: .offer, sdp: sdp)) { error in
                     if let error { c.resume(throwing: error) } else { c.resume() }
                 }
             }
             var reply = try await request("offer", extra: ["sdp": sdp])
+            mark("offer accepted", "waiting for answer")
             var applied = false
             var seen = Set<String>()
             var seq = 0
             var ended = false
             let start = ContinuousClock.now
+            var lastStats = start
+            var lastFrames = 0
             while !Task.isCancelled {
-                guard route.allowed, !bridge.failed else { throw Failure.negotiation }
+                guard route.allowed else { mark("Wi-Fi path lost"); throw Failure.unavailable }
+                guard !bridge.failed else { mark("ICE failed"); throw Failure.negotiation }
                 if let answer = reply.answer, !applied {
                     guard answer.utf8.count <= 32000,
                           !answer.split(whereSeparator: \.isNewline).contains(where: { $0.hasPrefix("a=candidate:") }),
                           answer.contains("a=fingerprint:sha-256 ") else { throw Failure.invalidReply }
+                    mark("set remote SDP")
                     try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
                         peer.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: answer)) { error in
                             if let error { c.resume(throwing: error) } else { c.resume() }
                         }
                     }
                     applied = true
+                    mark("answer applied", "waiting for ICE/media")
                 }
                 if applied {
                     for value in reply.candidates where !seen.contains(value) {
@@ -123,30 +170,56 @@ final class NOLiveTestPeer {
                             }
                         }
                         seen.insert(value)
+                        remoteCandidates = seen.count
                     }
                     if track == nil, let video = peer.receivers.compactMap({ $0.track as? RTCVideoTrack }).first {
                         video.add(view); video.add(counter); track = video
+                        mark("video track attached")
                     }
                 }
                 let batch = bridge.drain()
                 for value in batch.values {
-                    seq += 1
-                    guard seq <= 63 else { throw Failure.candidateLimit }
-                    _ = try await request("ice", extra: ["sequence": seq, "candidate": value])
+                    guard seq < 63 else { throw Failure.candidateLimit }
+                    do {
+                        _ = try await request("ice", extra: ["sequence": seq + 1, "candidate": value])
+                        seq += 1
+                    } catch let error as NOLiveHTTPError where error.status == 400 &&
+                        ["ice_address_mismatch", "ice_mdns_unresolved", "ice_mdns_resolver_unavailable"].contains(error.code ?? "") {
+                        mark("ICE candidate skipped", error.description)
+                    }
                 }
                 if batch.complete && !ended {
                     seq += 1
                     _ = try await request("ice", extra: ["sequence": seq, "candidate": NSNull()])
                     ended = true
                 }
-                if decodedFrames == 0, ContinuousClock.now - start > .seconds(12) { throw Failure.negotiation }
+                let now = ContinuousClock.now
+                if now - lastStats >= .seconds(1) {
+                    let delta = decodedFrames - lastFrames
+                    lastFrames = decodedFrames
+                    lastStats = now
+                    let info = await withCheckedContinuation { (c: CheckedContinuation<String, Never>) in
+                        peer.statistics { report in
+                            c.resume(returning: NOLivePeerCallbacks.statisticsSummary(report))
+                        }
+                    }
+                    statisticsText = info + " · Frames/sample: \(delta)"
+                }
+                if decodedFrames > 0 { stage = "receiving video"; detail = "first frame received" }
+                else if now - start > .seconds(20) {
+                    mark("first frame timeout", bridge.summary)
+                    throw Failure.negotiation
+                }
                 try await Task.sleep(for: .milliseconds(500))
                 reply = try await request("poll")
                 guard reply.state != "closed" else { throw Failure.negotiation }
             }
         } catch {
             // If the generation has already ended, the server's short lease cleans up.
+            let previous = stage
+            let message = errorText(error)
             if !Task.isCancelled { _ = try? await request("stop") }
+            mark(previous + " failed", message)
             throw error
         }
         _ = try? await request("stop")
@@ -176,8 +249,13 @@ nonisolated private final class NOLivePeerCallbacks: NSObject, RTCPeerConnection
     private var queue: [String] = []
     private var complete = false
     private var fault = false
+    private var gathering = 0
+    private var ice = 0
+    private var accepted = 0
+    private var skipped = 0
+    var summary: String { lock.withLock { "ICE gathering: \(gathering) · state: \(ice) · Local: \(accepted) / skipped: \(skipped)" } }
     var failed: Bool { lock.withLock { fault } }
-    func reset() { lock.withLock { queue.removeAll(); complete = false; fault = false } }
+    func reset() { lock.withLock { queue.removeAll(); complete = false; fault = false; gathering = 0; ice = 0; accepted = 0; skipped = 0 } }
     func drain() -> (values: [String], complete: Bool) {
         lock.withLock { let values = queue; queue.removeAll(); return (values, complete) }
     }
@@ -190,16 +268,42 @@ nonisolated private final class NOLivePeerCallbacks: NSObject, RTCPeerConnection
         guard ip.count == 4 else { return false }
         return ip[0] == 10 || (ip[0] == 172 && (16...31).contains(ip[1])) || (ip[0] == 192 && ip[1] == 168)
     }
+    static func isMDNSHost(_ value: String) -> Bool {
+        let p = value.split(separator: " ")
+        guard value.utf8.count <= 1024, p.count >= 8, p[0].hasPrefix("candidate:"),
+              p[1] == "1", p[2].lowercased() == "udp", p[6] == "typ", p[7] == "host",
+              let port = UInt16(p[5]), port > 0 else { return false }
+        let host = String(p[4]).lowercased()
+        let name = host.hasSuffix(".local.") ? String(host.dropLast(7)) : host.hasSuffix(".local") ? String(host.dropLast(6)) : ""
+        return UUID(uuidString: name) != nil
+    }
+    static func statisticsSummary(_ report: RTCStatisticsReport) -> String {
+        var packets = 0
+        var frames = 0
+        var dtls = "—"
+        for entry in report.statistics.values {
+            if entry.type == "inbound-rtp",
+               (entry.values["kind"] as? String ?? entry.values["mediaType"] as? String) == "video" {
+                packets += (entry.values["packetsReceived"] as? NSNumber)?.intValue ?? 0
+                frames += (entry.values["framesDecoded"] as? NSNumber)?.intValue ?? 0
+            }
+            if entry.type == "transport", let state = entry.values["dtlsState"] as? String,
+               ["new", "connecting", "connected", "closed", "failed"].contains(state) { dtls = state }
+        }
+        return "RTP packets: \(packets) · SDK decoded: \(frames) · DTLS: \(dtls)"
+    }
     func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
         let value = candidate.sdp
-        guard candidate.sdpMLineIndex == 0, Self.isPrivateHost(value) else { return }
-        lock.withLock { if queue.count < 64 { queue.append(value) } else { fault = true } }
+        guard candidate.sdpMLineIndex == 0, Self.isPrivateHost(value) || Self.isMDNSHost(value) else {
+            lock.withLock { skipped += 1 }; return
+        }
+        lock.withLock { if accepted < 63 { queue.append(value); accepted += 1 } else { fault = true } }
     }
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {
-        if newState == .complete { lock.withLock { complete = true } }
+        lock.withLock { gathering = newState.rawValue; if newState == .complete { complete = true } }
     }
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
-        if newState == .failed || newState == .closed { lock.withLock { fault = true } }
+        lock.withLock { ice = newState.rawValue; if newState == .failed || newState == .closed { fault = true } }
     }
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
