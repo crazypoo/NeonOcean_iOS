@@ -1402,3 +1402,18 @@
 "foodweb.poolResidual.digest" = "Digest reserve residual";
 "foodweb.poolResidual.gut" = "Gut residual";
 "foodweb.poolResidual.mineral" = "Mineral residual";
+
+"foodweb.sixPool" = "Six-pool calibration";
+"foodweb.sixPoolHint" = "Experimental six-pool accounting; five-pool validation remains independent. Historical unclassified flux is not cleared.";
+"foodweb.sixPool.opening" = "Opening";
+"foodweb.sixPool.input" = "External inflow";
+"foodweb.sixPool.output" = "External outflow";
+"foodweb.sixPool.current" = "Current";
+"foodweb.sixPool.residual" = "Residual";
+"foodweb.sixPool.digestFunding" = "Digest funding";
+"foodweb.sixPool.parentTransfer" = "Parental tissue funding";
+"foodweb.sixPool.unfundedBirth" = "Unfunded births";
+"foodweb.sixPool.unclassifiedGrowth" = "Unclassified growth";
+"foodweb.sixPool.unclassifiedShrinkage" = "Unclassified shrinkage";
+"foodweb.sixPool.deathExport" = "Death boundary export";
+"foodweb.sixPool.transferMismatch" = "Transfer mismatch";

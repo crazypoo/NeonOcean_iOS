@@ -1402,3 +1402,18 @@
 "foodweb.poolResidual.digest" = "消化储备残差";
 "foodweb.poolResidual.gut" = "肠道池残差";
 "foodweb.poolResidual.mineral" = "矿物营养残差";
+
+"foodweb.sixPool" = "六池物质校准";
+"foodweb.sixPoolHint" = "试验性六池核算，正式五池仍独立验证；历史未分类通量不自动清零。";
+"foodweb.sixPool.opening" = "期初";
+"foodweb.sixPool.input" = "外部流入";
+"foodweb.sixPool.output" = "外部流出";
+"foodweb.sixPool.current" = "当前";
+"foodweb.sixPool.residual" = "残差";
+"foodweb.sixPool.digestFunding" = "消化储备供给";
+"foodweb.sixPool.parentTransfer" = "父母组织供给";
+"foodweb.sixPool.unfundedBirth" = "未供给出生";
+"foodweb.sixPool.unclassifiedGrowth" = "未分类增长";
+"foodweb.sixPool.unclassifiedShrinkage" = "未分类缩减";
+"foodweb.sixPool.deathExport" = "死亡边界流出";
+"foodweb.sixPool.transferMismatch" = "转移差异";

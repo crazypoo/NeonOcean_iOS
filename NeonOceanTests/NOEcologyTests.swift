@@ -157,6 +157,13 @@ nonisolated final class NOEcologyTests: XCTestCase {
         v["residual"]=0
         XCTAssertThrowsError(try NOEcologicalBalance.validateOxygenFlow(v))
     }
+    func testSixPoolCalibrationDoesNotHideResidual() throws {
+        var v=Dictionary(uniqueKeysWithValues:NOEcologicalBalance.sixPoolKeys.map{($0,0.0)})
+        v["opening"]=20;v["input"]=5;v["output"]=3;v["current"]=23;v["residual"]=1
+        try NOEcologicalBalance.validateSixPool(v)
+        v["residual"]=0
+        XCTAssertThrowsError(try NOEcologicalBalance.validateSixPool(v))
+    }
     func testFivePoolMaterialLedger() throws {
         var v=Dictionary(uniqueKeysWithValues:NOEcologicalBalance.materialKeys.map{($0,0.0)})
         v["digestOpening"]=2; v["digestCurrent"]=2

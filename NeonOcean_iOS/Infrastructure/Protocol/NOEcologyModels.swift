@@ -228,6 +228,7 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
     var parasiteStages: [String:Double]? = nil
     var materialLedger: [String:Double]? = nil
     var bodyShadow:[String:Double]? = nil
+    var sixPoolShadow:[String:Double]? = nil
     var oxygenFlow:[String:Double]? = nil
     var boundaryMode:String? = nil
     var hungerPressure:[String:Int]? = nil
@@ -275,7 +276,15 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
         let residual=v["current",default:0]-(incoming-outgoing)
         guard residual.isFinite,abs(residual-v["residual",default:0])<=max(0.000001,incoming*1e-8) else { throw NOLifeFailure.invalid }
     }
+    static let sixPoolKeys:Set<String>=["opening","input","output","current","residual","digestFunding","parentTransfer","unfundedBirth","unclassifiedGrowth","unclassifiedShrinkage","deathExport","transferMismatch"]
+    static func validateSixPool(_ v:[String:Double]) throws {
+        guard Set(v.keys)==sixPoolKeys,v.values.allSatisfy({$0.isFinite}),
+              ["opening","current","digestFunding","parentTransfer","unfundedBirth"].allSatisfy({v[$0,default:-1]>=0}) else { throw NOLifeFailure.invalid }
+        let expected=v["current",default:0]-(v["opening",default:0]+v["input",default:0]-v["output",default:0])
+        guard expected.isFinite,abs(expected-v["residual",default:0])<=max(0.005,abs(v["input",default:0])*1e-8) else { throw NOLifeFailure.invalid }
+    }
     func validate() throws {
+        if let sixPoolShadow { try Self.validateSixPool(sixPoolShadow) }
         if let oxygenFlow { try Self.validateOxygenFlow(oxygenFlow) }
         if let bodyShadow { try Self.validateBodyShadow(bodyShadow) }
         guard boundaryMode.map({["open","semi_open","closed"].contains($0)}) ?? true,

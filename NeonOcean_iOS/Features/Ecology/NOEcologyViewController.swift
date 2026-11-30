@@ -287,6 +287,16 @@ final class NOEcologyViewController: NODeviceAwareViewController {
             }
             body.addArrangedSubview(NOComponents.card(rows))
         }
+        if let six=value.sixPoolShadow {
+            var rows:[UIView]=[NOComponents.label(NOL10n.text("foodweb.sixPool"),style:.headline),NOComponents.label(NOL10n.text("foodweb.sixPoolHint"),secondary:true)]
+            for key in ["opening","input","output","current","residual","digestFunding","parentTransfer","unfundedBirth","unclassifiedGrowth","unclassifiedShrinkage","deathExport","transferMismatch"] {
+                if let n=six[key] { rows.append(f.field("foodweb.sixPool."+key,String(format:"%.6f",n))) }
+            }
+            if ["residual","transferMismatch","unclassifiedGrowth","unclassifiedShrinkage"].contains(where:{abs(six[$0,default:0])>max(0.005,abs(six["input",default:0])*1e-8)}) {
+                rows.append(NOComponents.label(NOL10n.text("foodweb.shadowWarning"),secondary:true))
+            }
+            body.addArrangedSubview(NOComponents.card(rows))
+        }
         if let shadow=value.bodyShadow {
             var rows:[UIView]=[NOComponents.label(NOL10n.text("foodweb.shadow"),style:.headline),NOComponents.label(NOL10n.text("foodweb.shadowHint"),secondary:true)]
             for key in ["opening","founders","births","growth","shrinkage","deaths","removals","immigration","emigration","predationTransfer","carcassTransfer","current","residual"] {
