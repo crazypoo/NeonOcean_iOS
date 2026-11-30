@@ -28,7 +28,7 @@ info = plistlib.loads((root / "NeonOcean_iOS/Info.plist").read_bytes())
 assert info["NSBluetoothAlwaysUsageDescription"] and info["NSMotionUsageDescription"]
 assert "UISceneStoryboardFile" not in str(info)
 assert info["UIApplicationSceneManifest"]["UIApplicationSupportsMultipleScenes"] is False
-assert "UIBackgroundModes" not in info, "Foreground-only BLE design must not acquire background modes silently"
+assert info.get("UIBackgroundModes") == ["bluetooth-central"], "Only BLE central background connection retention is permitted"
 scheme = ET.parse(root / "NeonOcean_iOS.xcodeproj/xcshareddata/xcschemes/NeonOcean_iOS.xcscheme")
 assert {e.get("BlueprintIdentifier") for e in scheme.iter("BuildableReference")} == {app["id"], test["id"]}
 assert project["localizations"]["supported"] == ["Base", "en", "zh-Hans", "zh-Hant"]
