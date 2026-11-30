@@ -1616,3 +1616,21 @@
 "creator.profile.field.oxygenDemandFactor" = "Water oxygen demand factor (0.5–2)";
 "creator.profile.field.minimumOxygen" = "Minimum suitable oxygen index (20–80)";
 "ota.dynamicRespirationSupported" = "Supports dynamic diving, surface recovery and aquatic oxygen demand (game model)";
+
+"creator.profile.section.ecology" = "Scene ecology and material cycle";
+"creator.profile.field.lightFactor" = "Light factor (0.5–1.5)";
+"creator.profile.field.currentFactor" = "Current factor (0.5–1.5)";
+"creator.profile.field.reefGrowthFactor" = "Reef growth factor (0.25–2)";
+"creator.profile.field.sedimentTrapFactor" = "Sediment trapping factor (0.25–2)";
+"creator.profile.field.vegetationGrowthFactor" = "Vegetation growth factor (0.25–2)";
+"creator.profile.field.erosionFactor" = "Erosion factor (0.25–2)";
+"creator.profile.field.primaryProductionFactor" = "Primary production factor (0.5–1.5)";
+"creator.profile.field.recyclingFactor" = "Recycling factor (0.5–1.5)";
+"creator.profile.field.foodWebFactor" = "Food-web stock transfer factor (0.5–1.5)";
+"creator.profile.section.breedingSchedule" = "Breeding seasons and incubation";
+"creator.profile.field.seasonMask" = "Breeding seasons (spring 1, summer 2, autumn 4, winter 8; add values, 15 is year-round)";
+"creator.profile.field.eggIncubation" = "Incubation at designated nursery";
+"creator.profile.option.independent" = "Independent hatching";
+"creator.profile.option.father" = "Paternal incubation";
+"ota.sceneEcologySupported" = "Supports scene ecology and material transfer factors (substrate requires regional habitat; pools are not reset)";
+"ota.authoredNurseriesSupported" = "Supports authored shore, ice and deep nurseries and seasonal breeding; freshwater requires a freshwater habitat";
