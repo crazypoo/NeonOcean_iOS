@@ -17,9 +17,7 @@ final class NOPreflightViewController: NODeviceAwareViewController {
     private var motionTask: Task<Void, Never>?
     private var motionGeneration: UUID?
 #if DEBUG
-    private var liveTask: Task<Void, Never>?
-    private var liveDisplayTask: Task<Void, Never>?
-    private var livePeer: NOLiveTestPeer?
+    private var liveManager: NOWebRTCManager?
     private var liveLabel: UILabel?
 #endif
 
@@ -49,7 +47,7 @@ final class NOPreflightViewController: NODeviceAwareViewController {
 #if DEBUG
         // Keep the real capture controls above the expanding diagnostic label and
         // other hardware tests. The marker distinguishes this build from SMPTE-only builds.
-        add(NOComponents.label("LiveView PERF-016–020 · DEBUG", style: .headline))
+        add(NOComponents.label("LiveView 041–060 · DEBUG", style: .headline))
         add(NOComponents.button("Aquarium / Software (low)") { [weak self] in
             self?.toggleLiveTest(source: .aquarium, encoder: .software)
         })
@@ -60,11 +58,12 @@ final class NOPreflightViewController: NODeviceAwareViewController {
             self?.toggleLiveTest(source: .aquarium, encoder: .v4l2, profile: .standard)
         })
         add(NOComponents.button("Start / stop H.264 test") { [weak self] in self?.toggleLiveTest() })
-        add(NOComponents.button("Reduce capture load") { [weak self] in self?.livePeer?.reduceCaptureLoad() })
-        let peer = NOLiveTestPeer()
-        livePeer = peer
-        peer.view.heightAnchor.constraint(equalToConstant: 180).isActive = true
-        add(peer.view)
+        add(NOComponents.button("Reduce capture load") { [weak self] in self?.liveManager?.reduceCaptureLoad() })
+        let manager = NOWebRTCManager()
+        liveManager = manager
+        let video = manager.session.view
+        video.heightAnchor.constraint(equalTo: video.widthAnchor, multiplier: 9.0 / 16.0).isActive = true
+        add(video)
         let info = NOComponents.label("WebRTC lab test — LAN only", secondary: true)
         info.numberOfLines = 0
         liveLabel = info
@@ -145,42 +144,23 @@ final class NOPreflightViewController: NODeviceAwareViewController {
     }
 
 #if DEBUG
-    private func toggleLiveTest(source: NOLiveTestPeer.Source = .test,
-                                encoder: NOLiveTestPeer.Encoder = .auto,
-                                profile: NOLiveTestPeer.CaptureProfile = .low) {
-        if let liveTask { liveTask.cancel(); return }
-        guard let peer = livePeer, let generation = deviceSession.snapshot.connectionGeneration,
+    private func toggleLiveTest(source: NOWebRTCSession.Source = .test,
+                                encoder: NOWebRTCSession.Encoder = .auto,
+                                profile: NOWebRTCSession.CaptureProfile = .low) {
+        guard let manager = liveManager else { return }
+        if manager.isRunning { manager.stop(); return }
+        guard let generation = deviceSession.snapshot.connectionGeneration,
               deviceSession.snapshot.lanReadActive else {
             liveLabel?.text = "Verified LAN connection required"; return
         }
-        liveLabel?.text = "Negotiating \(source.rawValue)…"
-        let session = deviceSession
-        liveDisplayTask = Task { [weak self] in
-            while !Task.isCancelled {
-                self?.liveLabel?.text = peer.diagnosticText
-                peer.view.alpha = peer.frameIsStale ? 0.3 : 1
-                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-            }
-        }
-        liveTask = Task { [weak self] in
-            defer {
-                self?.liveDisplayTask?.cancel()
-                self?.liveDisplayTask = nil
-                self?.liveTask = nil
-                peer.view.alpha = 0.3
-            }
-            do {
-                try await peer.run(device: session, generation: generation, source: source, encoder: encoder, profile: profile)
-                self?.liveLabel?.text = "Stopped\n" + peer.diagnosticText
-            } catch {
-                self?.liveLabel?.text = peer.errorText(error) + "\n" + peer.diagnosticText
-            }
+        manager.start(device: deviceSession, generation: generation, source: source, encoder: encoder, profile: profile) { [weak self] _, text in
+            self?.liveLabel?.text = text
         }
     }
 #endif
     func stopLiveTest() {
 #if DEBUG
-        liveTask?.cancel()
+        liveManager?.stop()
 #endif
     }
     func stopHardware() {
