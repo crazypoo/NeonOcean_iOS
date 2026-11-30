@@ -82,6 +82,8 @@ final class NOLiveTestPeer {
         let captureDropped: Int?
         let captureFps: Int?
         let encoderOutputFrames: Int?
+        let captureReadbackUs: Int?
+        let captureFrameAgeMs: Double?
     }
 
     /// Blocks until cancellation/error. Do not call from a detached or background task.
@@ -103,7 +105,7 @@ final class NOLiveTestPeer {
             running = false
         }
         let cap = try await device.liveCapabilities(generation: generation)
-        guard cap.supported, source == .test ? cap.testSource == true : cap.aquariumSource == true else {
+        guard cap.supported, (source == .test ? cap.testSource == true : cap.aquariumSource == true) else {
             mark("capabilities", "requested source unavailable"); throw Failure.unavailable
         }
         if source == .aquarium, encoder == .v4l2, cap.v4l2Available != true {
@@ -148,7 +150,7 @@ final class NOLiveTestPeer {
                 currentWidth = d.width
                 currentEncoder = d.encoder
                 if let source = d.source, let encoder = d.encoder {
-                    mediaText = "\(source) / \(encoder) · \(d.width ?? 0)×\(d.height ?? 0) · \(d.captureFps ?? d.fps ?? 0) fps · \(d.bitrateKbps ?? 0) kbps\nCapture: \(d.captureFrames ?? 0) · Dropped: \(d.captureDropped ?? 0) · Encoder buffers: \(d.encoderOutputFrames ?? 0)"
+                    mediaText = "\(source) / \(encoder) · \(d.width ?? 0)×\(d.height ?? 0) · \(d.captureFps ?? d.fps ?? 0) fps · \(d.bitrateKbps ?? 0) kbps\nCapture: \(d.captureFrames ?? 0) · Dropped: \(d.captureDropped ?? 0) · Encoder buffers: \(d.encoderOutputFrames ?? 0)\nReadback: \(d.captureReadbackUs ?? 0) µs · Frame age: \(d.captureFrameAgeMs ?? 0) ms"
                 }
             }
             return reply
