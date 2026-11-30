@@ -164,10 +164,16 @@ final class NOTransactionLane {
 
     func liveRequest(_ payload: Data) async throws -> Data {
         guard !payload.isEmpty, payload.count <= 16384 else { throw Failure.invalidFrame }
-        guard valid, let client = lan, Date.now < lanExpiry else { throw Failure.unsupported }
+        guard valid, supportsLAN else { throw Failure.unsupported }
         let token = UUID()
         try await acquire(token)
         defer { release(token) }
+        try Task.checkCancellation()
+        // A 540s local ticket lifetime must not interrupt an authorized long
+        // viewing session. Renew through the existing BLE ticket characteristic
+        // before sending the next request; never replay an already sent request.
+        // Detached LAN-only sessions cannot obtain a new ticket.
+        let client = try await openLAN()
         try Task.checkCancellation()
         guard valid, lan === client, Date.now < lanExpiry else { throw Failure.disconnected }
         let receipt = try await client.read(payload, endpoint: "live")
