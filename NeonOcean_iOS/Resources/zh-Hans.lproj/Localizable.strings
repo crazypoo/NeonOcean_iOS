@@ -1286,3 +1286,12 @@
 "companion.care.acclimation" = "观察到模拟风险：适应代价。检查环境并观察恢复。";
 "companion.care.acidification" = "观察到模拟风险：酸化压力。检查环境并观察恢复。";
 "companion.care.age" = "观察到模拟风险：自然衰老。检查环境并观察恢复。";
+
+"companion.album" = "陪伴纪念册";
+"companion.albumHint" = "当前世界的收藏个体和生命纪念，最多100条。";
+"companion.state.living" = "正在生活";
+"companion.state.deceased" = "生命纪念";
+"companion.state.migrated" = "迁往其他世界";
+"companion.state.removed" = "已人工移除";
+"companion.state.unknown" = "暂无状态记录";
+"population.error.favorite_capacity" = "当前世界的100条收藏记录已满。";
