@@ -271,6 +271,9 @@ final class NOLiveViewerController: UIViewController {
     private var exportingPhoto = false
     private var generation: UUID?
     private var landscape = false
+    private var chrome: [UIStackView] = []
+    private var normalVideoConstraints: [NSLayoutConstraint] = []
+    private var fullVideoConstraints: [NSLayoutConstraint] = []
     private var hasAppeared = false
     private var showEcology = true
     private let ci = CIContext(options: [.cacheIntermediates: false])
@@ -330,7 +333,18 @@ final class NOLiveViewerController: UIViewController {
             stack.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(stack)
         }
+        chrome = [top,bottom]
         let safe = view.safeAreaLayoutGuide
+        normalVideoConstraints = [
+            video.topAnchor.constraint(equalTo: top.bottomAnchor),
+            video.bottomAnchor.constraint(equalTo: bottom.topAnchor)
+        ]
+        fullVideoConstraints = [
+            video.topAnchor.constraint(equalTo: view.topAnchor),
+            video.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ]
+        video.isUserInteractionEnabled = true
+        video.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(toggleChrome)))
         NSLayoutConstraint.activate([
             top.topAnchor.constraint(equalTo: safe.topAnchor, constant: 4),
             top.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 12),
@@ -339,10 +353,8 @@ final class NOLiveViewerController: UIViewController {
             bottom.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -12),
             bottom.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -8),
             video.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            video.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            video.topAnchor.constraint(equalTo: top.bottomAnchor),
-            video.bottomAnchor.constraint(equalTo: bottom.topAnchor)
-        ])
+            video.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        ] + normalVideoConstraints)
         NotificationCenter.default.addObserver(self, selector: #selector(suspendViewing),
             name: UIApplication.willResignActiveNotification, object: nil)
     }
@@ -359,13 +371,29 @@ final class NOLiveViewerController: UIViewController {
         }
     }
     @objc private func suspendViewing() { stop() }
+    @objc private func toggleChrome() {
+        guard landscape, !UIAccessibility.isVoiceOverRunning else { return }
+        let hidden = chrome.first?.isHidden == true
+        for stack in chrome { stack.isHidden = !hidden }
+    }
+    private func applyFullscreen() {
+        NSLayoutConstraint.deactivate(normalVideoConstraints + fullVideoConstraints)
+        NSLayoutConstraint.activate(landscape ? fullVideoConstraints : normalVideoConstraints)
+        for stack in chrome { stack.isHidden = false }
+    }
     private func toggleLandscape() {
         landscape.toggle()
+        applyFullscreen()
         setNeedsUpdateOfSupportedInterfaceOrientations()
         setNeedsStatusBarAppearanceUpdate()
         view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: landscape ? .landscape : .portrait)) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.status.text = NOL10n.text("live.rotationUnavailable")
+                guard let self else { return }
+                self.landscape = false
+                self.applyFullscreen()
+                self.setNeedsUpdateOfSupportedInterfaceOrientations()
+                self.setNeedsStatusBarAppearanceUpdate()
+                self.status.text = NOL10n.text("live.rotationUnavailable")
             }
         }
     }
@@ -432,6 +460,7 @@ final class NOLiveViewerController: UIViewController {
             quality.isEnabled = !finishing
         }
         play.configuration?.title = NOL10n.text(manager.isRunning ? "live.stop" : "live.start")
+        play.accessibilityLabel = NOL10n.text(manager.isRunning ? "live.stop" : "live.start")
         photo.isEnabled = playing && !exportingPhoto && session.latestPhotoFrame() != nil
         record.isEnabled = !finishing && (recordTask != nil || (playing && session.latestPhotoFrame() != nil))
         if !playing && recordTask != nil { stopRecording() }
@@ -477,6 +506,7 @@ final class NOLiveViewerController: UIViewController {
         do { try recorder.start(frame) }
         catch { status.text = NOL10n.text("live.exportFailed"); return }
         record.configuration?.title = NOL10n.text("live.endRecord")
+        record.accessibilityLabel = NOL10n.text("live.endRecord")
         recordTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
@@ -492,6 +522,7 @@ final class NOLiveViewerController: UIViewController {
         recordTask = nil
         finishing = true
         record.configuration?.title = NOL10n.text("live.record")
+        record.accessibilityLabel = NOL10n.text("live.record")
         record.isEnabled = false
         let recorder = self.recorder
         Task { @MainActor [weak self, recorder] in
