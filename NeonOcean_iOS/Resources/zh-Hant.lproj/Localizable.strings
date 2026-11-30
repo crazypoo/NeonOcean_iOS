@@ -1664,3 +1664,9 @@
 "live.noSnapshot" = "暫無生態快照";
 "live.exportFailed" = "未能儲存圖片或錄影";
 "live.saved" = "已儲存到相簿";
+
+"live.suspended" = "鎖屏或背景期間已暫停觀看";
+"live.recovering" = "正在恢復海洋館連線…";
+"live.deviceChanged" = "海洋館已切換，請重新開始觀看。";
+"live.unsupported" = "目前裝置韌體暫不支援即時觀看。";
+"live.recoveryExhausted" = "連線尚未恢復，請點擊播放重試。";
