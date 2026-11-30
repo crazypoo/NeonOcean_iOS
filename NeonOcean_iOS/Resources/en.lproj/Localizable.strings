@@ -1496,3 +1496,7 @@
 "population.filterShape" = "Filter body type";
 
 "ota.addInstalled" = "Add installed creature";
+
+"device.exportDiagnostics" = "Share redacted diagnostic report";
+"device.simDropped" = "Lost simulation time";
+"device.simDebt" = "Pending simulation time";
