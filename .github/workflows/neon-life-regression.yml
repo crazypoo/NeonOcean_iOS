@@ -39,6 +39,7 @@ jobs:
         working-directory: raspberry
         run: |
           python3 -m unittest discover -s tests -p 'test_food_web.py'
+          python3 -m unittest discover -s tests -p 'test_diet_edge_audit.py'
           python3 -m unittest discover -s tests -p 'test_species_education.py'
           python3 -m unittest discover -s tests -p 'test_life*.py'
           command -v openssl
