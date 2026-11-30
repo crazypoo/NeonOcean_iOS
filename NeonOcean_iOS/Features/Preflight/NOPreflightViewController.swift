@@ -57,6 +57,16 @@ final class NOPreflightViewController: NODeviceAwareViewController {
         liveLabel = info
         add(info)
         add(NOComponents.button("Start / stop H.264 test") { [weak self] in self?.toggleLiveTest() })
+        add(NOComponents.button("Aquarium / Auto (low)") { [weak self] in
+            self?.toggleLiveTest(source: .aquarium, encoder: .auto)
+        })
+        add(NOComponents.button("Aquarium / V4L2 (standard)") { [weak self] in
+            self?.toggleLiveTest(source: .aquarium, encoder: .v4l2, profile: .standard)
+        })
+        add(NOComponents.button("Aquarium / Software (low)") { [weak self] in
+            self?.toggleLiveTest(source: .aquarium, encoder: .software)
+        })
+        add(NOComponents.button("Reduce capture load") { [weak self] in self?.livePeer?.reduceCaptureLoad() })
 #endif
     }
 
@@ -132,13 +142,15 @@ final class NOPreflightViewController: NODeviceAwareViewController {
     }
 
 #if DEBUG
-    private func toggleLiveTest() {
+    private func toggleLiveTest(source: NOLiveTestPeer.Source = .test,
+                                encoder: NOLiveTestPeer.Encoder = .auto,
+                                profile: NOLiveTestPeer.CaptureProfile = .low) {
         if let liveTask { liveTask.cancel(); return }
         guard let peer = livePeer, let generation = deviceSession.snapshot.connectionGeneration,
               deviceSession.snapshot.lanReadActive else {
             liveLabel?.text = "Verified LAN connection required"; return
         }
-        liveLabel?.text = "Negotiating test pattern…"
+        liveLabel?.text = "Negotiating \(source.rawValue)…"
         let session = deviceSession
         liveDisplayTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -153,7 +165,7 @@ final class NOPreflightViewController: NODeviceAwareViewController {
                 self?.liveTask = nil
             }
             do {
-                try await peer.run(device: session, generation: generation)
+                try await peer.run(device: session, generation: generation, source: source, encoder: encoder, profile: profile)
                 self?.liveLabel?.text = "Stopped\n" + peer.diagnosticText
             } catch {
                 self?.liveLabel?.text = peer.errorText(error) + "\n" + peer.diagnosticText
