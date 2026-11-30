@@ -1670,3 +1670,5 @@
 "live.deviceChanged" = "Aquarium changed. Start a new viewing session.";
 "live.unsupported" = "Live viewing is unavailable on this firmware.";
 "live.recoveryExhausted" = "Connection not restored. Tap Play to retry.";
+
+"live.evidence" = "Evidence";
