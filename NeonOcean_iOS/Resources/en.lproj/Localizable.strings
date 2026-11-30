@@ -1634,3 +1634,33 @@
 "creator.profile.option.father" = "Paternal incubation";
 "ota.sceneEcologySupported" = "Supports scene ecology and material transfer factors (substrate requires regional habitat; pools are not reset)";
 "ota.authoredNurseriesSupported" = "Supports authored shore, ice and deep nurseries and seasonal breeding; freshwater requires a freshwater habitat";
+
+
+/* LiveView 061–080 */
+"live.title" = "Live aquarium";
+"live.auto" = "Auto";
+"live.low" = "Low";
+"live.standard" = "Standard";
+"live.close" = "Close";
+"live.fullscreen" = "Rotate";
+"live.overlay" = "Ecology";
+"live.start" = "Play";
+"live.stop" = "Stop";
+"live.photo" = "Photo";
+"live.record" = "Record";
+"live.endRecord" = "End recording";
+"live.quality" = "Video quality";
+"live.idle" = "Ready to play";
+"live.rotationUnavailable" = "Screen rotation unavailable";
+"live.lanRequired" = "Connect to your aquarium over the local network";
+"live.stopping" = "Stopping playback";
+"live.playing" = "Live video";
+"live.stalled" = "Video stalled";
+"live.connecting" = "Connecting…";
+"live.failed" = "Playback failed";
+"live.shared" = "Shared encoder";
+"live.protection" = "Resource protection";
+"live.snapshot" = "Saved snapshot";
+"live.noSnapshot" = "Ecology snapshot unavailable";
+"live.exportFailed" = "Could not save video or photo";
+"live.saved" = "Saved to Photos";
