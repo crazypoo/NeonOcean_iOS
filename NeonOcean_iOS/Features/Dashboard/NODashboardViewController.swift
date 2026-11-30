@@ -329,7 +329,8 @@ final class NOLiveViewerController: UIViewController {
         status.text = NOL10n.text("live.idle")
         status.accessibilityTraits.insert(.updatesFrequently)
         overlay.accessibilityLabel = NOL10n.text("live.overlay")
-        let top = UIStackView(arrangedSubviews: [close,info,rotate])
+        let evidence = button("live.evidence", symbol: "doc.text") { [weak self] in self?.exportEvidence() }
+        let top = UIStackView(arrangedSubviews: [close,info,rotate,evidence])
         top.axis = .horizontal; top.distribution = .fillEqually; top.spacing = 6
         let actions = UIStackView(arrangedSubviews: [play,photo,record])
         actions.axis = .horizontal; actions.distribution = .fillEqually; actions.spacing = 6
@@ -604,6 +605,13 @@ final class NOLiveViewerController: UIViewController {
                 NOL10n.text("live.snapshot") + " " + NOL10n.text("device.freshness." + d.freshness().rawValue)
         } else { overlay.text = NOL10n.text("live.noSnapshot") }
         overlay.isHidden = !showEcology
+    }
+    private func exportEvidence() {
+        guard let report = manager.evidenceReport(), presentedViewController == nil else { return }
+        let sheet = UIActivityViewController(activityItems: [report], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.safeAreaInsets.top + 24, width: 1, height: 1)
+        present(sheet, animated: true)
     }
     private func savePhoto() {
         guard !exportingPhoto, let frame = manager.session.latestPhotoFrame() else { return }
