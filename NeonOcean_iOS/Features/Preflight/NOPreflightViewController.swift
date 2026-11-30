@@ -46,8 +46,21 @@ final class NOPreflightViewController: NODeviceAwareViewController {
             self?.stopHardware()
             self?.dismiss(animated: true)
         }
-        for item in [title, statusLabel, testButton, motionLabel, motionButton, close] as [UIView] { add(item) }
 #if DEBUG
+        // Keep the real capture controls above the expanding diagnostic label and
+        // other hardware tests. The marker distinguishes this build from SMPTE-only builds.
+        add(NOComponents.label("LiveView 021–040 · DEBUG", style: .headline))
+        add(NOComponents.button("Aquarium / Software (low)") { [weak self] in
+            self?.toggleLiveTest(source: .aquarium, encoder: .software)
+        })
+        add(NOComponents.button("Aquarium / Auto (low)") { [weak self] in
+            self?.toggleLiveTest(source: .aquarium, encoder: .auto)
+        })
+        add(NOComponents.button("Aquarium / V4L2 (standard)") { [weak self] in
+            self?.toggleLiveTest(source: .aquarium, encoder: .v4l2, profile: .standard)
+        })
+        add(NOComponents.button("Start / stop H.264 test") { [weak self] in self?.toggleLiveTest() })
+        add(NOComponents.button("Reduce capture load") { [weak self] in self?.livePeer?.reduceCaptureLoad() })
         let peer = NOLiveTestPeer()
         livePeer = peer
         peer.view.heightAnchor.constraint(equalToConstant: 180).isActive = true
@@ -56,18 +69,8 @@ final class NOPreflightViewController: NODeviceAwareViewController {
         info.numberOfLines = 0
         liveLabel = info
         add(info)
-        add(NOComponents.button("Start / stop H.264 test") { [weak self] in self?.toggleLiveTest() })
-        add(NOComponents.button("Aquarium / Auto (low)") { [weak self] in
-            self?.toggleLiveTest(source: .aquarium, encoder: .auto)
-        })
-        add(NOComponents.button("Aquarium / V4L2 (standard)") { [weak self] in
-            self?.toggleLiveTest(source: .aquarium, encoder: .v4l2, profile: .standard)
-        })
-        add(NOComponents.button("Aquarium / Software (low)") { [weak self] in
-            self?.toggleLiveTest(source: .aquarium, encoder: .software)
-        })
-        add(NOComponents.button("Reduce capture load") { [weak self] in self?.livePeer?.reduceCaptureLoad() })
 #endif
+        for item in [title, statusLabel, testButton, motionLabel, motionButton, close] as [UIView] { add(item) }
     }
 
     private func configure(_ button: PTBaseButton, title: String, action: Selector) {
