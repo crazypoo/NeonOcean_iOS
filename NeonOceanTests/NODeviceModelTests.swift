@@ -56,6 +56,23 @@ nonisolated final class NODeviceModelTests: XCTestCase {
         XCTAssertNil(value.diskFreeBytes)
     }
 
+    func testDiagnosticReportAllowlistAndStaleFence() throws {
+        let bytes = Data(#"{"architecture":"private-device","world":{"snapshotId":45},"engine":{"scene":"private-scene"},"performance":{"stale":false,"fps":27,"droppedSimSeconds":0.5,"completedSimSteps":180,"token":"secret","worldId":"private-world"}}"#.utf8)
+        let value = try NODeviceDecoder.decode(NODeviceDiagnostics.self, from: bytes)
+        let report = try value.redactedReport()
+        let result = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(report.utf8)) as? [String:Any])
+        XCTAssertEqual(result["fps"] as? Double, 27)
+        XCTAssertEqual(result["droppedSimSeconds"] as? Double, 0.5)
+        XCTAssertEqual(result["completedSimSteps"] as? Double, 180)
+        XCTAssertFalse(report.contains("private"))
+        XCTAssertFalse(report.contains("secret"))
+        XCTAssertNil(result["snapshotId"])
+        let stale = try NODeviceDecoder.decode(NODeviceDiagnostics.self, from: Data(#"{"performance":{"stale":true,"fps":100}}"#.utf8))
+        let staleReport = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try stale.redactedReport().utf8)) as? [String:Any])
+        XCTAssertEqual(staleReport["sampleStale"] as? Bool, true)
+        XCTAssertNil(staleReport["fps"])
+    }
+
     func testInfoAndDuplicateKeys() throws {
         let data = Data(#"{"device":"NeonOcean","protocol":1,"architecture":"aarch64","resourceEngine":"1.2.0","databaseSchema":2,"capabilities":["status","diagnostics"]}"#.utf8)
         let value = try NODeviceDecoder.decode(NODeviceInfo.self, from: data)
