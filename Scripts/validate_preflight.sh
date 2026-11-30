@@ -29,6 +29,15 @@ assert info["NSBluetoothAlwaysUsageDescription"] and info["NSMotionUsageDescript
 assert "UISceneStoryboardFile" not in str(info)
 assert info["UIApplicationSceneManifest"]["UIApplicationSupportsMultipleScenes"] is False
 assert info.get("UIBackgroundModes") == ["bluetooth-central"], "Only BLE central background connection retention is permitted"
+scene = (root / "NeonOcean_iOS/Application/SceneDelegate.swift").read_text()
+session = (root / "NeonOcean_iOS/Infrastructure/Bluetooth/NODeviceSession.swift").read_text()
+assert "func sceneDidEnterBackground(_ scene: UIScene) { coordinator?.pauseForBackground() }" in scene
+assert "coordinator?.stopHardware()" in scene.split("func sceneDidDisconnect",1)[1]
+pause = session.split("func pauseForBackground()",1)[1].split("func suspend()",1)[0]
+assert "snapshot.active=false" in pause and "stopLANEvents()" in pause and "stopFeeding()" in pause
+assert "if snapshot.phase != .ready,snapshot.phase != .stopping,operation != nil { disconnectLink() }" in pause
+assert "transactionLane?.invalidate()" not in pause and "link = nil" not in pause
+
 scheme = ET.parse(root / "NeonOcean_iOS.xcodeproj/xcshareddata/xcschemes/NeonOcean_iOS.xcscheme")
 assert {e.get("BlueprintIdentifier") for e in scheme.iter("BuildableReference")} == {app["id"], test["id"]}
 assert project["localizations"]["supported"] == ["Base", "en", "zh-Hans", "zh-Hant"]
