@@ -1496,3 +1496,7 @@
 "population.filterShape" = "篩選生物類型";
 
 "ota.addInstalled" = "新增已安裝生物";
+
+"device.exportDiagnostics" = "分享去識別化診斷報告";
+"device.simDropped" = "遺失模擬時間";
+"device.simDebt" = "待處理模擬時間";
