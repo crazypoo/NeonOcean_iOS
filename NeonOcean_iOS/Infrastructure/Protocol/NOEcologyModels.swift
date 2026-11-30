@@ -452,7 +452,54 @@ nonisolated struct NORegionalEnvironment: Decodable, Equatable, Sendable {
     var recoveryKind:String? = nil
     var recoveryUntil:Double? = nil
     var environmentPhases:[String:String]? = nil
+    struct Vent: Decodable, Equatable, Sendable {
+        let enabled:Bool
+        let fuel:Double
+        let used:Double
+        let imported:Double
+        let production:Double
+        let reagents:[String:Double]?
+        var valid:Bool {
+            guard [fuel,used,imported,production].allSatisfy({$0.isFinite && $0>=0}),
+                  fuel<=24,abs(used-4*production)<=max(0.00001,used*1e-10),
+                  abs((enabled ? 24.0 : 0.0)+imported-used-fuel)<=max(0.00001,used*1e-10) else { return false }
+            if !enabled { return fuel+used+imported+production==0 && (reagents?.isEmpty ?? true) }
+            guard let r=reagents else { return true }
+            let keys=["baselineProduction","carbonOpening","oxygenOpening","carbon","oxygen","carbonImported","oxygenImported","extent","sulfurProduct","waterProduct","organicEquivalent"]
+            guard r.count==12,r["revision"]==1,keys.allSatisfy({r[$0].map{$0.isFinite && $0>=0} ?? false}),
+                  r["carbonOpening"]==6,r["oxygenOpening"]==6,
+                  let carbon=r["carbon"],let oxygen=r["oxygen"],carbon<=6,oxygen<=6,
+                  let extent=r["extent"],let baseline=r["baselineProduction"],
+                  let carbonImport=r["carbonImported"],let oxygenImport=r["oxygenImported"],
+                  let sulfur=r["sulfurProduct"],let water=r["waterProduct"],let organic=r["organicEquivalent"] else { return false }
+            let errors=[baseline+extent-production,6+carbonImport-extent-carbon,6+oxygenImport-extent-oxygen,sulfur-4*extent,water-3*extent,organic-extent]
+            return errors.allSatisfy{ $0.isFinite && abs($0)<=max(0.00001,extent*1e-10) }
+        }
+    }
+    struct BiogenicBed: Decodable, Equatable, Sendable {
+        let revision:Int
+        let cellCount:Int
+        let reef:Double
+        let sediment:Double
+        let grassCover:Double
+        let algaeCover:Double
+        let carbonate:Double
+        let suspended:Double
+        let accreted:Double
+        let dissolved:Double
+        let deposited:Double
+        let resuspended:Double
+        var valid:Bool {
+            guard revision==1,(0...48).contains(cellCount),(0...1).contains(grassCover),(0...1).contains(algaeCover),
+                  [reef,sediment,carbonate,suspended,accreted,dissolved,deposited,resuspended].allSatisfy({$0.isFinite && $0>=0}) else { return false }
+            return [carbonate+reef-24,suspended+sediment-24,accreted-dissolved-reef,deposited-resuspended-sediment].allSatisfy{ $0.isFinite && abs($0)<=0.00001 }
+        }
+    }
+    var vent:Vent? = nil
+    var biogenicBed:BiogenicBed? = nil
     func validate() throws {
+        guard vent.map({$0.valid && (!$0.enabled || (!surfaceAccess && ["pacific_deep","atlantic_deep","indian_deep"].contains(biomeId)))}) ?? true,
+              biogenicBed.map({$0.valid}) ?? true else { throw NOTransactionV1.Failure.invalidModel }
         guard revision==1,model=="provisional_game_environment",biomeId != "legacy",NOFoodWebPage.biomes.contains(biomeId),
               [clock,eventUntil,nextEvent,snowImported,snowRecycled ?? 0].allSatisfy({$0.isFinite && $0>=0}),
               eventCount>=0,migrationWindows>=0,["","heatwave","cold_snap","storm","low_oxygen","algal_bloom","snow_pulse"].contains(event),

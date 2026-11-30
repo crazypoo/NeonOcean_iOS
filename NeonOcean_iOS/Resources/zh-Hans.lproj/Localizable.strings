@@ -1458,3 +1458,14 @@
 "setup.ventField" = "实验性热液喷口（有限化学能量，可选管虫）";
 
 "companion.reproductionEvidence" = "繁殖证据等级";
+
+"habitat.ventModel" = "热液喷口模型";
+"habitat.ventFuel" = "剩余化学能量";
+"habitat.ventProduction" = "累计营养转移";
+"habitat.ventReagents" = "碳源／氧化剂储备";
+"habitat.bedModel" = "底栖生境结构";
+"habitat.reefMass" = "礁体矿物结构";
+"habitat.sedimentMass" = "保留沉积物";
+"habitat.grassCover" = "投影海草覆盖";
+"habitat.algaeCover" = "投影海藻覆盖";
+"habitat.structureHint" = "数值为模拟单位与投影覆盖率，并非真实海洋化学浓度或面积。";

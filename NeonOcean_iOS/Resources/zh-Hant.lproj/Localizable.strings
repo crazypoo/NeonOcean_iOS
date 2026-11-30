@@ -1458,3 +1458,14 @@
 "setup.ventField" = "實驗性熱液噴口（有限化學能量，可選管蟲）";
 
 "companion.reproductionEvidence" = "繁殖證據等級";
+
+"habitat.ventModel" = "熱液噴口模型";
+"habitat.ventFuel" = "剩餘化學能量";
+"habitat.ventProduction" = "累計營養轉移";
+"habitat.ventReagents" = "碳源／氧化劑儲備";
+"habitat.bedModel" = "底棲生境結構";
+"habitat.reefMass" = "礁體礦物結構";
+"habitat.sedimentMass" = "保留沉積物";
+"habitat.grassCover" = "投影海草覆蓋";
+"habitat.algaeCover" = "投影海藻覆蓋";
+"habitat.structureHint" = "數值為模擬單位與投影覆蓋率，並非真實海洋化學濃度或面積。";

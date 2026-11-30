@@ -220,6 +220,23 @@ final class NOEcologyViewController: NODeviceAwareViewController {
             rows.append(f.field("habitat.migrationRouteCount",String(count)))
             rows.append(NOComponents.label(NOL10n.text("habitat.migrationOffline"),secondary:true))
         }
+        if let vent=value.vent,vent.enabled {
+            rows.append(NOComponents.label(NOL10n.text("habitat.ventModel"),style:.headline))
+            rows.append(f.field("habitat.ventFuel",f.number(vent.fuel)))
+            rows.append(f.field("habitat.ventProduction",f.number(vent.production)))
+            if let reagents=vent.reagents,let carbon=reagents["carbon"],let oxygen=reagents["oxygen"] {
+                rows.append(f.field("habitat.ventReagents",f.number(carbon)+" / "+f.number(oxygen)))
+            }
+            rows.append(NOComponents.label(NOL10n.text("habitat.structureHint"),secondary:true))
+        }
+        if let bed=value.biogenicBed {
+            rows.append(NOComponents.label(NOL10n.text("habitat.bedModel"),style:.headline))
+            rows.append(f.field("habitat.reefMass",f.number(bed.reef)))
+            rows.append(f.field("habitat.sedimentMass",f.number(bed.sediment)))
+            rows.append(f.field("habitat.grassCover",f.number(bed.grassCover*100)+"%"))
+            rows.append(f.field("habitat.algaeCover",f.number(bed.algaeCover*100)+"%"))
+            rows.append(NOComponents.label(NOL10n.text("habitat.structureHint"),secondary:true))
+        }
         for layer in value.layers {
             rows.append(f.field("habitat.layer."+layer.id,f.number(layer.minDepth)+"–"+f.number(layer.maxDepth)+" m · "+f.number(layer.pressureBar)+" bar"))
             if let row=value.waterColumn?.first(where:{$0.id==layer.id}) { rows.append(f.field("habitat.layerNutrients",f.number(row.nutrients))) }

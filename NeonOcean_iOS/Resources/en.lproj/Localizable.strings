@@ -1458,3 +1458,14 @@
 "setup.ventField" = "Experimental hydrothermal vent (finite chemical energy; optional tube worms)";
 
 "companion.reproductionEvidence" = "Reproduction evidence";
+
+"habitat.ventModel" = "Hydrothermal vent model";
+"habitat.ventFuel" = "Remaining chemical fuel";
+"habitat.ventProduction" = "Cumulative nutrition transfer";
+"habitat.ventReagents" = "Carbon / oxidant reserve";
+"habitat.bedModel" = "Benthic habitat structure";
+"habitat.reefMass" = "Reef mineral structure";
+"habitat.sedimentMass" = "Retained sediment";
+"habitat.grassCover" = "Projected seagrass cover";
+"habitat.algaeCover" = "Projected algae cover";
+"habitat.structureHint" = "Normalized game units and projected cover, not measured ocean chemistry or physical area.";

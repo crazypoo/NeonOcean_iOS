@@ -267,6 +267,16 @@ nonisolated final class NOEcologyTests: XCTestCase {
         let json=#"{"revision":1,"biomeId":"pacific_deep","model":"provisional_game_environment","clock":10,"event":"snow_pulse","eventUntil":1800,"eventCount":1,"nextEvent":21600,"seaIce":0,"daylight":0.5,"seasonal":0,"snowImported":0.25,"snowRecycled":0.2,"migrationWindows":0,"migrationWindow":false,"surfaceAccess":false,"depthMin":200,"depthMax":4000,"layers":[{"id":"twilight","minDepth":200,"maxDepth":1000,"pressureBar":61},{"id":"deep","minDepth":1000,"maxDepth":4000,"pressureBar":251}],"temperature":5,"salinity":34.5,"light":0.01}"#
         let v=try JSONDecoder().decode(NORegionalEnvironment.self,from:Data(json.utf8))
         try v.validate()
+        XCTAssertNil(v.vent)
+        XCTAssertNil(v.biogenicBed)
+        let extensionJSON=json.dropLast()+#","vent":{"enabled":true,"fuel":20,"used":4,"imported":0,"production":1,"reagents":{"revision":1,"baselineProduction":0,"carbonOpening":6,"oxygenOpening":6,"carbon":5,"oxygen":5,"carbonImported":0,"oxygenImported":0,"extent":1,"sulfurProduct":4,"waterProduct":3,"organicEquivalent":1}},"biogenicBed":{"revision":1,"cellCount":1,"reef":2,"sediment":3,"grassCover":0.02,"algaeCover":0,"carbonate":22,"suspended":21,"accreted":2,"dissolved":0,"deposited":3,"resuspended":0}}"#
+        let extended=try JSONDecoder().decode(NORegionalEnvironment.self,from:Data(extensionJSON.utf8))
+        try extended.validate()
+        XCTAssertEqual(extended.biogenicBed?.reef,2)
+        let broken=String(extensionJSON).replacingOccurrences(of:#""sulfurProduct":4"#,with:#""sulfurProduct":5"#)
+        XCTAssertThrowsError(try JSONDecoder().decode(NORegionalEnvironment.self,from:Data(broken.utf8)).validate())
+        let brokenBed=String(extensionJSON).replacingOccurrences(of:#""carbonate":22"#,with:#""carbonate":23"#)
+        XCTAssertThrowsError(try JSONDecoder().decode(NORegionalEnvironment.self,from:Data(brokenBed.utf8)).validate())
         let history=json.dropLast()+#","environmentHistory":[{"kind":"snow_pulse","state":"start","clock":1},{"kind":"snow_pulse","state":"end","clock":10}],"recoveryKind":"snow_pulse","recoveryUntil":610,"environmentPhases":{"day":"night","season":"winter","ice":"ice_clear"}}"#
         let modern=try JSONDecoder().decode(NORegionalEnvironment.self,from:Data(history.utf8))
         try modern.validate()
