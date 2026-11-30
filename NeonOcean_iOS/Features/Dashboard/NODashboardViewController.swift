@@ -1,5 +1,9 @@
 import UIKit
 import PToolsTheme
+import CoreImage
+import CoreVideo
+@preconcurrency import AVFoundation
+@preconcurrency import Photos
 
 @MainActor
 final class NODashboardViewController: NODeviceAwareViewController {
@@ -11,6 +15,12 @@ final class NODashboardViewController: NODeviceAwareViewController {
         self?.deviceSession.refreshDashboard()
     }
     private let progress = UIActivityIndicatorView(style: .medium)
+    private lazy var liveButton = NOComponents.button(NOL10n.text("live.title"), symbol: "video") { [weak self] in
+        guard let self, self.deviceSession.snapshot.lanReadActive, self.presentedViewController == nil else { return }
+        let player = NOLiveViewerController(device: self.deviceSession)
+        player.modalPresentationStyle = .fullScreen
+        self.present(player, animated: true)
+    }
     private var freshnessTask: Task<Void, Never>?
     private var lastSnapshot: NODeviceSnapshot?
     private var renderedDashboard: NODashboardSnapshot?
@@ -32,6 +42,7 @@ final class NODashboardViewController: NODeviceAwareViewController {
         titleSet(NOL10n.text("tab.dashboard"))
         heading("NeonOcean", detail: NOL10n.text("dashboard.subtitle"))
         addDeviceStatus()
+        add(liveButton)
         add(NOComponents.button(NOL10n.text("eco.title"),symbol:"waveform.path") { [weak self] in
             guard let self else { return }
             self.navigationController?.pushViewController(NOEcologyViewController(deviceSession:self.deviceSession),animated:true)
@@ -98,6 +109,7 @@ final class NODashboardViewController: NODeviceAwareViewController {
         super.renderDevice(snapshot)
         lastSnapshot = snapshot
         guard built else { return }
+        liveButton.isEnabled = snapshot.lanReadActive && snapshot.connectionGeneration != nil
         setupButton.isHidden = !snapshot.bootstrapSupported || snapshot.dashboard.status?.available == true
         setupButton.isEnabled = snapshot.canQueryScene && snapshot.canQueryLife
         worldsButton.isHidden = !snapshot.worldsSupported || snapshot.dashboard.status?.available != true
@@ -234,5 +246,337 @@ final class NODashboardViewController: NODeviceAwareViewController {
     private func stamp(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds > 0, seconds < 253402300800 else { return "—" }
         return Date(timeIntervalSince1970: seconds).formatted(date: .abbreviated, time: .standard)
+    }
+}
+
+
+/// Formal foreground viewer. All video comes from the same authenticated device
+/// session, with one native renderer. No ReplayKit, desktop capture or microphone.
+@MainActor
+final class NOLiveViewerController: UIViewController {
+    private let device: NODeviceSession
+    private let manager = NOWebRTCManager()
+    private let status = UILabel()
+    private let overlay = UILabel()
+    private let metrics = UILabel()
+    private let quality = UISegmentedControl(items: [
+        NOL10n.text("live.auto"), NOL10n.text("live.low"), NOL10n.text("live.standard")
+    ])
+    private let play = UIButton(type: .system)
+    private let photo = UIButton(type: .system)
+    private let record = UIButton(type: .system)
+    private let recorder = NOLiveRecorder()
+    private var recordTask: Task<Void, Never>?
+    private var finishing = false
+    private var exportingPhoto = false
+    private var generation: UUID?
+    private var landscape = false
+    private var hasAppeared = false
+    private var showEcology = true
+    private let ci = CIContext(options: [.cacheIntermediates: false])
+
+    init(device: NODeviceSession) {
+        self.device = device
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { nil }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { landscape ? .landscape : .allButUpsideDown }
+    override var prefersStatusBarHidden: Bool { landscape }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        let video = manager.session.view
+        video.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(video)
+        let close = button("live.close", symbol: "xmark") { [weak self] in
+            self?.stop()
+            self?.dismiss(animated: true)
+        }
+        let rotate = button("live.fullscreen", symbol: "arrow.up.left.and.arrow.down.right") { [weak self] in self?.toggleLandscape() }
+        let info = button("live.overlay", symbol: "info.circle") { [weak self] in
+            guard let self else { return }
+            self.showEcology.toggle()
+            self.overlay.isHidden = !self.showEcology
+        }
+        configure(play, "live.start", "play.fill") { [weak self] in self?.togglePlayback() }
+        configure(photo, "live.photo", "camera") { [weak self] in self?.savePhoto() }
+        configure(record, "live.record", "record.circle") { [weak self] in self?.toggleRecording() }
+        photo.isEnabled = false; record.isEnabled = false
+        quality.selectedSegmentIndex = 0
+        quality.accessibilityLabel = NOL10n.text("live.quality")
+        quality.backgroundColor = .systemGray5
+        quality.selectedSegmentTintColor = .systemGray3
+        quality.setTitleTextAttributes([.foregroundColor: UIColor.black], for: .normal)
+        quality.setTitleTextAttributes([.foregroundColor: UIColor.black], for: .selected)
+        for label in [status,overlay,metrics] {
+            label.textColor = .white
+            label.font = .preferredFont(forTextStyle: .caption1)
+            label.adjustsFontForContentSizeCategory = true
+            label.numberOfLines = 2
+            label.textAlignment = .center
+            label.backgroundColor = UIColor.black.withAlphaComponent(0.65)
+        }
+        status.text = NOL10n.text("live.idle")
+        status.accessibilityTraits.insert(.updatesFrequently)
+        overlay.accessibilityLabel = NOL10n.text("live.overlay")
+        let top = UIStackView(arrangedSubviews: [close,info,rotate])
+        top.axis = .horizontal; top.distribution = .fillEqually; top.spacing = 6
+        let actions = UIStackView(arrangedSubviews: [play,photo,record])
+        actions.axis = .horizontal; actions.distribution = .fillEqually; actions.spacing = 6
+        let bottom = UIStackView(arrangedSubviews: [status,metrics,overlay,quality,actions])
+        bottom.axis = .vertical; bottom.spacing = 6
+        for stack in [top,bottom] {
+            stack.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(stack)
+        }
+        let safe = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            top.topAnchor.constraint(equalTo: safe.topAnchor, constant: 4),
+            top.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 12),
+            top.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -12),
+            bottom.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 12),
+            bottom.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -12),
+            bottom.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -8),
+            video.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            video.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            video.topAnchor.constraint(equalTo: top.bottomAnchor),
+            video.bottomAnchor.constraint(equalTo: bottom.topAnchor)
+        ])
+        NotificationCenter.default.addObserver(self, selector: #selector(suspendViewing),
+            name: UIApplication.willResignActiveNotification, object: nil)
+    }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if !hasAppeared { hasAppeared = true; start() }
+    }
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        stop()
+        if landscape {
+            landscape = false
+            setNeedsUpdateOfSupportedInterfaceOrientations()
+        }
+    }
+    @objc private func suspendViewing() { stop() }
+    private func toggleLandscape() {
+        landscape.toggle()
+        setNeedsUpdateOfSupportedInterfaceOrientations()
+        setNeedsStatusBarAppearanceUpdate()
+        view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: landscape ? .landscape : .portrait)) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.status.text = NOL10n.text("live.rotationUnavailable")
+            }
+        }
+    }
+    private func configure(_ b: UIButton, _ key: String, _ symbol: String, _ action: @escaping @MainActor () -> Void) {
+        var c = UIButton.Configuration.filled()
+        c.title = NOL10n.text(key)
+        c.image = UIImage(systemName: symbol)
+        c.imagePadding = 4
+        c.baseBackgroundColor = .darkGray
+        c.baseForegroundColor = .white
+        b.configuration = c
+        b.accessibilityLabel = NOL10n.text(key)
+        b.titleLabel?.adjustsFontSizeToFitWidth = true
+        b.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        b.addAction(UIAction { _ in action() }, for: .touchUpInside)
+    }
+    private func button(_ key: String, symbol: String, action: @escaping @MainActor () -> Void) -> UIButton {
+        let b = UIButton(type: .system)
+        configure(b,key,symbol,action)
+        return b
+    }
+    private func togglePlayback() {
+        if manager.isRunning { stop() } else { start() }
+    }
+    private func start() {
+        guard !manager.isRunning, !finishing, device.snapshot.lanReadActive,
+              let current = device.snapshot.connectionGeneration else {
+            status.text = NOL10n.text("live.lanRequired"); return
+        }
+        generation = current
+        let index = quality.selectedSegmentIndex
+        let encoder: NOWebRTCSession.Encoder = index == 1 ? .software : index == 2 ? .v4l2 : .auto
+        let profile: NOWebRTCSession.CaptureProfile = index == 2 ? .standard : .low
+        quality.isEnabled = false
+        manager.start(device: device, generation: current, encoder: encoder, profile: profile) { [weak self] state, diagnostic in
+            self?.update(state, diagnostic)
+        }
+    }
+    private func stop() {
+        stopRecording()
+        manager.stop()
+        photo.isEnabled = false
+        record.isEnabled = false
+        status.text = NOL10n.text("live.stopping")
+    }
+    private func update(_ state: NOWebRTCManager.State, _ diagnostic: String) {
+        let session = manager.session
+        let snapshot = device.snapshot
+        if manager.isRunning && (snapshot.connectionGeneration != generation || !snapshot.lanReadActive) {
+            stop()
+            return
+        }
+        let playing = state == .playing && !session.frameIsStale
+        switch state {
+        case .playing: status.text = NOL10n.text("live.playing")
+        case .connecting: status.text = NOL10n.text(session.decodedFrames > 0 ? "live.stalled" : "live.connecting")
+        case .stopping: status.text = NOL10n.text("live.stopping")
+        case .idle: status.text = NOL10n.text("live.idle")
+        case .failed(let error):
+            status.text = NOL10n.text("live.failed") + ": " + error
+            status.accessibilityHint = diagnostic
+        }
+        if state == .idle || !manager.isRunning {
+            quality.isEnabled = !finishing
+        }
+        play.configuration?.title = NOL10n.text(manager.isRunning ? "live.stop" : "live.start")
+        photo.isEnabled = playing && !exportingPhoto && session.latestPhotoFrame() != nil
+        record.isEnabled = !finishing && (recordTask != nil || (playing && session.latestPhotoFrame() != nil))
+        if !playing && recordTask != nil { stopRecording() }
+        let size = session.videoSize
+        let budget = session.mediaBudget
+        let tier = budget?.tier ?? 0
+        let fps = session.activeFPS.map { String($0) } ?? "—"
+        metrics.text = "\(Int(size.width))×\(Int(size.height)) · \(fps) FPS · \(session.activeEncoder ?? "—")" +
+            (session.isSharedPlayback ? " · " + NOL10n.text("live.shared") : "") +
+            (tier > 0 ? " · " + NOL10n.text("live.protection") : "")
+        if let d = snapshot.dashboard.status, d.available {
+            let population = d.population.map { String($0) } ?? "—"
+            let oxygen = d.oxygen.map { String(format: "%.1f", $0) } ?? "—"
+            overlay.text = NOL10n.text("device.population") + ": " + population + " · " +
+                NOL10n.text("device.oxygen") + ": " + oxygen + " · " +
+                NOL10n.text("live.snapshot") + " " + NOL10n.text("device.freshness." + d.freshness().rawValue)
+        } else { overlay.text = NOL10n.text("live.noSnapshot") }
+        overlay.isHidden = !showEcology
+    }
+    private func savePhoto() {
+        guard !exportingPhoto, let frame = manager.session.latestPhotoFrame() else { return }
+        exportingPhoto = true
+        photo.isEnabled = false
+        let image = frame.image()
+        guard let cg = ci.createCGImage(image, from: image.extent),
+              let data = UIImage(cgImage: cg).jpegData(compressionQuality: 0.92) else {
+            exportingPhoto = false; status.text = NOL10n.text("live.exportFailed"); return
+        }
+        Task { @MainActor [weak self] in
+            defer { self?.exportingPhoto = false }
+            do {
+                try await NOLiveRecorder.authorizePhotos()
+                try await PHPhotoLibrary.shared().performChanges {
+                    PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
+                }
+                self?.status.text = NOL10n.text("live.saved")
+            } catch { self?.status.text = NOL10n.text("live.exportFailed") }
+        }
+    }
+    private func toggleRecording() {
+        if recordTask != nil { stopRecording(); return }
+        guard !finishing, let frame = manager.session.latestPhotoFrame() else { return }
+        do { try recorder.start(frame) }
+        catch { status.text = NOL10n.text("live.exportFailed"); return }
+        record.configuration?.title = NOL10n.text("live.endRecord")
+        recordTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                guard let frame = self.manager.session.latestPhotoFrame() else { self.stopRecording(); return }
+                if !self.recorder.append(frame) { self.stopRecording(); return }
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            }
+        }
+    }
+    private func stopRecording() {
+        guard recordTask != nil else { return }
+        recordTask?.cancel()
+        recordTask = nil
+        finishing = true
+        record.configuration?.title = NOL10n.text("live.record")
+        record.isEnabled = false
+        let recorder = self.recorder
+        Task { @MainActor [weak self, recorder] in
+            defer { self?.finishing = false; self?.quality.isEnabled = self?.manager.isRunning == false }
+            do { try await recorder.finishAndSave(); self?.status.text = NOL10n.text("live.saved") }
+            catch { self?.status.text = NOL10n.text("live.exportFailed") }
+        }
+    }
+}
+
+/// Bounded, video-only local recording of native decoded frames. No microphone,
+/// no app UI captured. Fixed dimensions per file, 120 seconds maximum.
+@MainActor
+private final class NOLiveRecorder {
+    private var writer: AVAssetWriter?
+    private var input: AVAssetWriterInput?
+    private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
+    private var url: URL?
+    private var size = CGSize.zero
+    private var started: TimeInterval = 0
+    private var lastSequence = 0
+    private var lastPTS: Int64 = -1
+    private var count = 0
+    private let ci = CIContext(options: [.cacheIntermediates: false])
+    enum Failure: Error { case invalid, denied }
+    static func authorizePhotos() async throws {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else { throw Failure.denied }
+    }
+    func start(_ frame: NOWebRTCPhotoFrame) throws {
+        guard writer == nil else { throw Failure.invalid }
+        let extent = frame.image().extent
+        let w = Int(extent.width) & ~1, h = Int(extent.height) & ~1
+        guard w > 0, h > 0, w <= 1280, h <= 1280 else { throw Failure.invalid }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("neon-live-" + UUID().uuidString + ".mp4")
+        let writer = try AVAssetWriter(outputURL: file, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h,
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 1_000_000]
+        ])
+        input.expectsMediaDataInRealTime = true
+        guard writer.canAdd(input) else { throw Failure.invalid }
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h,
+            kCVPixelBufferIOSurfacePropertiesKey as String: [:]
+        ])
+        writer.add(input)
+        guard writer.startWriting() else { try? FileManager.default.removeItem(at: file); throw Failure.invalid }
+        writer.startSession(atSourceTime: .zero)
+        self.writer = writer; self.input = input; self.adaptor = adaptor; url = file
+        size = CGSize(width: w, height: h); started = frame.arrival
+        lastSequence = 0; lastPTS = -1; count = 0
+    }
+    func append(_ frame: NOWebRTCPhotoFrame) -> Bool {
+        guard let writer, let input, let adaptor, writer.status == .writing else { return false }
+        if ProcessInfo.processInfo.systemUptime - started >= 120 { return false }
+        guard frame.sequence > lastSequence, input.isReadyForMoreMediaData else { return true }
+        let image = frame.image()
+        guard abs(image.extent.width-size.width) <= 1, abs(image.extent.height-size.height) <= 1,
+              let pool = adaptor.pixelBufferPool else { return false }
+        var buffer: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault,pool,&buffer) == kCVReturnSuccess,
+              let buffer else { return true }
+        let normalized = image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
+        ci.render(normalized, to: buffer, bounds: CGRect(origin: .zero, size: size), colorSpace: CGColorSpaceCreateDeviceRGB())
+        let pts = Int64(max(0,frame.arrival-started)*1000)
+        guard pts > lastPTS else { return true }
+        guard adaptor.append(buffer, withPresentationTime: CMTime(value: pts,timescale: 1000)) else { return false }
+        lastSequence = frame.sequence; lastPTS = pts; count += 1
+        return true
+    }
+    func finishAndSave() async throws {
+        guard let writer, let file = url else { throw Failure.invalid }
+        defer {
+            self.writer = nil; input = nil; adaptor = nil; url = nil
+            try? FileManager.default.removeItem(at: file)
+        }
+        guard count >= 2, writer.status == .writing else { writer.cancelWriting(); throw Failure.invalid }
+        input?.markAsFinished()
+        await writer.finishWriting()
+        guard writer.status == .completed else { throw Failure.invalid }
+        try await Self.authorizePhotos()
+        try await PHPhotoLibrary.shared().performChanges {
+            PHAssetCreationRequest.forAsset().addResource(with: .video,fileURL: file,options: nil)
+        }
     }
 }
