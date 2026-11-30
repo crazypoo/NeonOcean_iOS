@@ -568,7 +568,7 @@ final class NOLiveViewerController: UIViewController {
             status.text = NOL10n.text(suspended ? "live.suspended" : "live.idle")
             if wantsPlayback && !suspended { scheduleRecovery() }
         case .failed(let error):
-            status.text = NOL10n.text("live.failed") + ": " + error
+            status.text = manager.lastFailureUnsupported ? NOL10n.text("live.unsupported") : NOL10n.text("live.failed") + ": " + error
             status.accessibilityHint = diagnostic
             if wantsPlayback && manager.lastFailureRecoverable && recoveryAttempts < NOWebRTCRecoveryPolicy.maxAttempts {
                 scheduleRecovery()
@@ -580,7 +580,8 @@ final class NOLiveViewerController: UIViewController {
         if !manager.isRunning {
             quality.isEnabled = !finishing && !wantsPlayback
         }
-        if playing && recoveryAttempts > 0 && session.decodedFrames >= 20 {
+        // Reset outage retry budget only after a sustained playback interval.
+        if playing && recoveryAttempts > 0 && session.decodedFrames >= 300 {
             recoveryAttempts = 0
         }
         play.configuration?.title = NOL10n.text(wantsPlayback || manager.isRunning ? "live.stop" : "live.start")
