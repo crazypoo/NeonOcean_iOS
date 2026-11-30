@@ -615,6 +615,10 @@ private final class NOLANClient {
         request.setValue(contentType,forHTTPHeaderField:"Content-Type")
         request.setValue("Bearer " + ticket.token,forHTTPHeaderField:"Authorization")
         let (bytes,response) = try await session.data(for:request)
+        if endpoint == "live", let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            let body = bytes.count <= 1024 ? (try? JSONDecoder().decode(NOLiveHTTPError.Body.self, from: bytes)) : nil
+            throw NOLiveHTTPError(status: http.statusCode, phase: body?.phase, code: body?.error)
+        }
         guard let http = response as? HTTPURLResponse,http.statusCode == 200,
               bytes.count <= NOTransactionV1.maxReply,
               let object = try JSONSerialization.jsonObject(with:bytes) as? [String:Any] else { throw NOTransactionV1.Failure.invalidFrame }
@@ -642,4 +646,19 @@ nonisolated struct NOLiveCapabilitiesV1: Decodable, Sendable {
         }
         return value
     }
+}
+
+
+/// Fixed diagnostic tokens only; never expose raw HTTP bodies, SDP, or credentials.
+nonisolated struct NOLiveHTTPError: Error, Sendable, CustomStringConvertible {
+    struct Body: Decodable, Sendable { let error: String; let phase: String }
+    let status: Int
+    let phase: String?
+    let code: String?
+    private func safe(_ value: String?) -> String {
+        guard let value, value.utf8.count <= 64,
+              !value.isEmpty, value.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 95 }) else { return "unknown" }
+        return value
+    }
+    var description: String { "HTTP \(status) [\(safe(phase))] \(safe(code))" }
 }
