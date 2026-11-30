@@ -1295,3 +1295,13 @@
 "companion.state.removed" = "Removed by owner";
 "companion.state.unknown" = "Status not recorded";
 "population.error.favorite_capacity" = "This world's 100 favorite records are full.";
+
+"companion.ageEvidence" = "Age reference evidence";
+"companion.temperatureEvidence" = "Temperature model evidence";
+"companion.dietEvidence" = "Stage diet evidence";
+"companion.evidence.source_context" = "Public scientific reference; game estimate";
+"companion.evidence.game_approximation" = "Game approximation, not a measured limit";
+"companion.evidence.stage_proxy" = "Simplified stage-specific food proxy";
+"companion.evidence.adult_proxy" = "Adult stock proxy; early diet not modeled";
+"companion.evidence.standard" = "Standard game food web";
+"companion.evidence.unknown" = "Not reported by this version";
