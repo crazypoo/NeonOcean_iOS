@@ -601,6 +601,17 @@ final class NODeviceSession {
         scheduleReconnect()
     }
 
+    /// Discover media support without creating a separate device connection.
+    func liveCapabilities(generation: UUID) async throws -> NOLiveCapabilitiesV1 {
+        guard snapshot.active, snapshot.lanReadActive, linkID == generation,
+              let lane = transactionLane else { throw NOTransactionV1.Failure.disconnected }
+        let result = try await lane.liveCapabilities()
+        try Task.checkCancellation()
+        guard snapshot.active, snapshot.lanReadActive, linkID == generation,
+              transactionLane === lane else { throw NOTransactionV1.Failure.disconnected }
+        return result
+    }
+
     private func stopLANEvents() {
         lanEventsID=nil
         lanEventsTask?.cancel(); lanEventsTask=nil
