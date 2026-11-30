@@ -264,10 +264,27 @@ final class NOEcologyViewController: NODeviceAwareViewController {
         }
         if let material=value.materialLedger {
             var rows:[UIView]=[NOComponents.label(NOL10n.text("foodweb.material"),style:.headline),NOComponents.label(NOL10n.text("foodweb.materialHint"),secondary:true)]
-            for key in ["digestCurrent","gutCurrent","mineralCurrent","totalOpening","externalInput","externalOutput","totalCurrent","residual","respired","mineralExport","gutExport","bodyInput","removedReserve"] {
+            for key in ["digestOpening","digestIn","digestOut","digestCurrent","gutOpening","gutIn","gutOut","gutCurrent","mineralOpening","mineralIn","mineralOut","mineralCurrent","totalOpening","externalInput","externalOutput","totalCurrent","residual","respired","mineralExport","gutExport","bodyInput","removedReserve"] {
                 if let n=material[key] { rows.append(f.field("foodweb.material."+key,f.number(n))) }
             }
             body.addArrangedSubview(NOComponents.card(rows))
+        }
+        if let shadow=value.bodyShadow {
+            var rows:[UIView]=[NOComponents.label(NOL10n.text("foodweb.shadow"),style:.headline),NOComponents.label(NOL10n.text("foodweb.shadowHint"),secondary:true)]
+            for key in ["opening","founders","births","growth","shrinkage","deaths","removals","immigration","emigration","predationTransfer","carcassTransfer","current","residual"] {
+                if let n=shadow[key] { rows.append(f.field("foodweb.shadow."+key,f.number(n))) }
+            }
+            let incoming=["founders","births","growth","immigration"].reduce(0.0){$0+shadow[$1,default:0]}
+            if abs(shadow["residual",default:0])>max(0.005,incoming*1e-8) {
+                rows.append(NOComponents.label(NOL10n.text("foodweb.shadowWarning"),secondary:true))
+            }
+            body.addArrangedSubview(NOComponents.card(rows))
+        }
+        if let mode=value.boundaryMode {
+            body.addArrangedSubview(f.field("foodweb.boundary",NOL10n.text("foodweb.boundary."+mode)))
+        }
+        if let pressure=value.hungerPressure {
+            body.addArrangedSubview(f.field("foodweb.hunger",String(pressure["hungry",default:0])+" / "+String(pressure["consumers",default:0])))
         }
         var population: [UIView] = [NOComponents.label(NOL10n.text("balance.population"),style:.headline)]
         for key in value.speciesCounts.keys.sorted() {
@@ -286,6 +303,10 @@ final class NOEcologyViewController: NODeviceAwareViewController {
             var history: [UIView] = [NOComponents.label(NOL10n.text("balance.history"),style:.headline)]
             for sample in value.history.suffix(12) {
                 history.append(NOComponents.label(f.number(sample.clock/3600) + "h · " + String(sample.population) + " · +" + String(sample.births) + " / −" + String(sample.deaths),secondary:true))
+                if let n=sample.nutrients,let o=sample.oxygen {
+                    history.append(NOComponents.label(NOL10n.text("habitat.oxygenIndex")+" "+f.number(o)+" · "+NOL10n.text("foodweb.nutrientIndex")+" "+f.number(n),secondary:true))
+                }
+                if let h=sample.hungry,let c=sample.consumers { history.append(f.field("foodweb.hunger",String(h)+" / "+String(c))) }
                 let bar = UIProgressView(progressViewStyle:.default)
                 bar.progress = Float(sample.population)/100
                 history.append(bar)
@@ -601,6 +622,8 @@ private final class NOFoodWebViewController: NODeviceAwareViewController {
     private var biome: String
     private var generation: UUID?
     private var page: NOFoodWebPage?
+    private var currentPage:NOCurrentFoodWebPage?
+    private var currentMode=false
     private var token: UUID?
     private var built = false
     private var attempted = false
@@ -629,7 +652,8 @@ private final class NOFoodWebViewController: NODeviceAwareViewController {
         guard built else { return }
         if generation != snapshot.connectionGeneration {
             generation = snapshot.connectionGeneration
-            page = nil; token = nil; attempted = false; biome = initialBiome
+            page = nil; currentPage=nil; token = nil; attempted = false; biome = initialBiome
+            currentMode=snapshot.dashboard.info?.capabilities.contains("food_web_current")==true
             status.text = ""
         }
         draw()
@@ -650,10 +674,16 @@ private final class NOFoodWebViewController: NODeviceAwareViewController {
     private func chooseRegion() {
         guard canRun else { return }
         let menu = UIAlertController(title:NOL10n.text("foodweb.region"),message:nil,preferredStyle:.alert)
+        if deviceSession.snapshot.dashboard.info?.capabilities.contains("food_web_current")==true {
+            menu.addAction(UIAlertAction(title:NOL10n.text("foodweb.current"),style:.default) { [weak self] _ in
+                guard let self,self.canRun else { return }
+                self.currentMode=true;self.currentPage=nil;self.page=nil;self.load(0)
+            })
+        }
         for id in NOFoodWebPage.biomes.sorted() {
             menu.addAction(UIAlertAction(title:regionName(id),style:.default) { [weak self] _ in
                 guard let self,self.canRun else { return }
-                self.biome = id; self.page = nil; self.load(0)
+                self.currentMode=false;self.currentPage=nil;self.biome = id; self.page = nil; self.load(0)
             })
         }
         menu.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
@@ -662,6 +692,25 @@ private final class NOFoodWebViewController: NODeviceAwareViewController {
     private func draw() {
         region.isEnabled = canRun; refreshButton.isEnabled = canRun
         NOLifePresentation.clear(body)
+        if currentMode {
+            body.addArrangedSubview(NOComponents.label(NOL10n.text("foodweb.current"),style:.headline))
+            guard let page=currentPage else { return }
+            body.addArrangedSubview(NOComponents.label(regionName(page.biomeId)+" · "+NOL10n.text("habitat.policy."+page.policy)+" · #"+String(page.snapshotId),secondary:true))
+            body.addArrangedSubview(NOComponents.label(NOL10n.text("foodweb.currentHint"),secondary:true))
+            for edge in page.items {
+                body.addArrangedSubview(NOComponents.card([
+                    NOComponents.label(name(edge.source)+" → "+name(edge.target),style:.headline),
+                    NOComponents.label(NOL10n.text("foodweb.kind."+edge.kind),secondary:true),
+                    NOLifePresentation.field("foodweb.coResident",NOL10n.text(edge.coResident ? "habitat.yes":"habitat.no")),
+                    NOLifePresentation.field("foodweb.candidate",NOL10n.text(edge.policyCandidate ? "habitat.yes":"habitat.no")),
+                    NOLifePresentation.field("foodweb.observed",String(edge.observedContacts))
+                ]))
+            }
+            body.addArrangedSubview(NOComponents.label(String(page.items.isEmpty ? 0 : page.offset+1)+"–"+String(page.offset+page.items.count)+" / "+String(page.total),secondary:true))
+            if page.offset>0 { let prev=NOComponents.button(NOL10n.text("foodweb.previous")) { [weak self] in self?.load(max(0,page.offset-20)) };prev.isEnabled=canRun;body.addArrangedSubview(prev) }
+            if page.offset+page.items.count<page.total { let next=NOComponents.button(NOL10n.text("eco.nextLocal")) { [weak self] in self?.load(page.offset+page.items.count) };next.isEnabled=canRun;body.addArrangedSubview(next) }
+            return
+        }
         body.addArrangedSubview(NOComponents.label(regionName(biome),style:.headline))
         guard let page else { return }
         let lower = page.items.isEmpty ? 0 : page.offset+1
@@ -683,19 +732,31 @@ private final class NOFoodWebViewController: NODeviceAwareViewController {
     private func load(_ offset: Int) {
         guard canRun,let generation else { return }
         let id=UUID(),session=deviceSession,selected=biome
+        let useCurrent=currentMode
+        let stamp=offset==0 ? nil : currentPage?.stamp
         let extended=session.snapshot.dashboard.info?.capabilities.contains("food_web_extended")==true
-        let command:NODeviceCommand=extended ? .foodWebExtended(biome:selected,offset:offset,limit:20) : .foodWeb(biome:selected,offset:offset,limit:20)
+        let command:NODeviceCommand=useCurrent ? .foodWebCurrent(offset:offset,limit:20,stamp:stamp) : (extended ? .foodWebExtended(biome:selected,offset:offset,limit:20) : .foodWeb(biome:selected,offset:offset,limit:20))
         attempted=true; token=id; status.text=NOL10n.text("state.loading"); draw()
         Task { [weak self] in
             do {
                 let raw=try await session.queryLife(command,generation:generation)
-                let value=try NODeviceDecoder.decode(NOFoodWebPage.self,from:raw)
-                try value.validate(biome:selected,offset:offset,limit:20,expectedRevision:extended ? 2 : 1)
-                guard let self,self.token==id,self.generation==generation,session.snapshot.connectionGeneration==generation,self.biome==selected else { return }
-                self.page=value; self.status.text=""
+                if useCurrent {
+                    let value=try NODeviceDecoder.decode(NOCurrentFoodWebPage.self,from:raw)
+                    try value.validate(offset:offset,limit:20,expected:stamp)
+                    guard let self,self.token==id,self.generation==generation,session.snapshot.connectionGeneration==generation,self.currentMode else { return }
+                    self.currentPage=value;self.status.text=""
+                } else {
+                    let value=try NODeviceDecoder.decode(NOFoodWebPage.self,from:raw)
+                    try value.validate(biome:selected,offset:offset,limit:20,expectedRevision:extended ? 2 : 1)
+                    guard let self,self.token==id,self.generation==generation,session.snapshot.connectionGeneration==generation,self.biome==selected,!self.currentMode else { return }
+                    self.page=value;self.status.text=""
+                }
             } catch {
                 guard let self,self.token==id,self.generation==generation else { return }
-                self.status.text=NOL10n.text(NOLifePresentation.error(error))
+                if useCurrent {
+                    self.currentPage=nil
+                    self.status.text=NOL10n.text("foodweb.currentRefresh")
+                } else { self.status.text=NOL10n.text(NOLifePresentation.error(error)) }
             }
             guard let self,self.token==id,self.generation==generation else { return }
             self.token=nil;self.draw()

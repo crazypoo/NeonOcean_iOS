@@ -201,6 +201,10 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
         let births: Int
         let deaths: Int
         let immigrants: Int
+        var nutrients:Double? = nil
+        var oxygen:Double? = nil
+        var hungry:Int? = nil
+        var consumers:Int? = nil
     }
     let stocks: [String:Double]
     let clock: Double
@@ -223,6 +227,9 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
     var parasiteLoad: Double? = nil
     var parasiteStages: [String:Double]? = nil
     var materialLedger: [String:Double]? = nil
+    var bodyShadow:[String:Double]? = nil
+    var boundaryMode:String? = nil
+    var hungerPressure:[String:Int]? = nil
     var stockImported: Double? = nil
     var hazardKind: String? = nil
     var hazardCount: Int? = nil
@@ -249,7 +256,26 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
         let tolerance=max(0.005,v("externalInput")*0.00000001)
         guard total.isFinite,abs(v("totalCurrent")-total)<=tolerance,abs(residual)<=tolerance,abs(v("residual")-residual)<=tolerance,v("gutCurrent")<=2500.001,v("mineralCurrent")<=100/0.014+0.001 else { throw NOTransactionV1.Failure.invalidModel }
     }
+    static let bodyShadowKeys:Set<String>=["opening","founders","births","growth","shrinkage","deaths","removals","immigration","emigration","predationTransfer","carcassTransfer","current","residual"]
+    static func validateBodyShadow(_ v:[String:Double]) throws {
+        guard Set(v.keys)==bodyShadowKeys,v.allSatisfy({$0.value.isFinite && ($0.key=="residual" || $0.value>=0)}) else { throw NOLifeFailure.invalid }
+        let inputs=["opening","founders","births","growth","immigration"].reduce(0.0){$0+v[$1,default:0]}
+        let outputs=["shrinkage","deaths","removals","emigration"].reduce(0.0){$0+v[$1,default:0]}
+        let residual=v["current",default:0]-(inputs-outputs)
+        guard residual.isFinite,abs(residual-v["residual",default:0])<=max(0.005,inputs*1e-8) else { throw NOLifeFailure.invalid }
+        // A non-zero shadow residual is deliberately displayed, not rejected.
+    }
     func validate() throws {
+        if let bodyShadow { try Self.validateBodyShadow(bodyShadow) }
+        guard boundaryMode.map({["open","semi_open","closed"].contains($0)}) ?? true,
+              hungerPressure.map({ Set($0.keys)==Set(["hungry","consumers"]) && (0...100).contains($0["consumers",default:-1]) && ($0["hungry",default:-1]>=0 && $0["hungry",default:-1]<=$0["consumers",default:0]) }) ?? true,
+              history.allSatisfy({ row in
+                  (row.nutrients.map({(0...100).contains($0)}) ?? true) &&
+                  (row.oxygen.map({(0...100).contains($0)}) ?? true) &&
+                  ((row.hungry==nil)==(row.consumers==nil)) &&
+                  (row.consumers.map({(0...100).contains($0)}) ?? true) &&
+                  (row.hungry.map({$0>=0 && $0<=(row.consumers ?? 0)}) ?? true)
+              }) else { throw NOLifeFailure.invalid }
         if let material=materialLedger {
             guard let waste=detritusCurrent else { throw NOTransactionV1.Failure.invalidModel }
             try Self.validateMaterial(material,stocks:stocks.values.reduce(0,+),waste:waste)
@@ -409,5 +435,57 @@ nonisolated struct NORegionalEnvironment: Decodable, Equatable, Sendable {
                   abs(layer.pressureBar-(1+(layer.minDepth+layer.maxDepth)*0.05))<0.001 else { throw NOTransactionV1.Failure.invalidModel }
             previous=layer.maxDepth
         }
+    }
+}
+
+
+/// V3 pages are bound to one committed world snapshot. V1/V2 remain independent.
+nonisolated struct NOCurrentFoodWebPage: Decodable, Sendable {
+    struct Stamp: Equatable, Sendable {
+        let worldId:String
+        let worldEpoch:Int
+        let snapshotId:Int64
+        var valid:Bool { NOPopulationWorld(id:worldId,epoch:worldEpoch).valid && snapshotId>0 }
+    }
+    struct Edge: Decodable, Sendable {
+        let source:String
+        let target:String
+        let kind:String
+        let coResident:Bool
+        let policyCandidate:Bool
+        let observedContacts:Int
+    }
+    let available:Bool
+    let schemaVersion:Int
+    let revision:Int
+    let graphRevision:Int
+    let sourceBlob:String
+    let worldId:String
+    let worldEpoch:Int
+    let snapshotId:Int64
+    let policy:String
+    let biomeId:String
+    let speciesIds:[String]
+    let total:Int
+    let offset:Int
+    let items:[Edge]
+    let model:String
+    var stamp:Stamp { .init(worldId:worldId,worldEpoch:worldEpoch,snapshotId:snapshotId) }
+    func validate(offset requested:Int,limit:Int,expected:Stamp?) throws {
+        guard available,schemaVersion==1,revision==3,graphRevision==1,stamp.valid,
+              expected.map({$0==stamp}) ?? true,
+              sourceBlob.range(of:"^[0-9a-f]{40}$",options:.regularExpression) != nil,
+              ["strict","free","fantasy"].contains(policy),NOFoodWebPage.biomes.contains(biomeId),
+              model=="snapshot_policy_candidates",
+              speciesIds.count<=100,Set(speciesIds).count==speciesIds.count,speciesIds.allSatisfy(NOFoodWebPage.identifier),
+              (0...10000).contains(total),offset==requested,(0...10000).contains(offset),(1...20).contains(limit),
+              items.count==min(limit,max(0,total-offset)),
+              Set(items.map{$0.source+"|"+$0.target+"|"+$0.kind}).count==items.count,
+              items.allSatisfy({ e in
+                  NOFoodWebPage.identifier(e.source) && NOFoodWebPage.identifier(e.target) && e.source != e.target &&
+                  ["predation","filter","grazing"].contains(e.kind) && (0...512).contains(e.observedContacts) &&
+                  e.coResident==(speciesIds.contains(e.source) && speciesIds.contains(e.target)) &&
+                  (!e.policyCandidate || e.coResident) && (e.coResident || e.observedContacts>0)
+              }) else { throw NOLifeFailure.invalid }
     }
 }

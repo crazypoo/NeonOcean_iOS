@@ -6,6 +6,7 @@ nonisolated enum NODeviceCommand: Sendable {
     case bootstrapStatus, oceanCatalog, oceanBiomes(String), worldList
     case foodWeb(biome: String, offset: Int, limit: Int)
     case foodWebExtended(biome: String, offset: Int, limit: Int)
+    case foodWebCurrent(offset:Int,limit:Int,stamp:NOCurrentFoodWebPage.Stamp?)
     case creatures(offset: Int, limit: Int)
     case companions(offset:Int,limit:Int)
     case events(offset: Int, limit: Int)
@@ -17,6 +18,7 @@ nonisolated enum NODeviceCommand: Sendable {
         switch self {
         case .foodWeb: "food_web"
         case .foodWebExtended: "food_web_extended"
+        case .foodWebCurrent: "food_web_current"
         case .worldList: "world_list"
         case .bootstrapStatus: "bootstrap_status"
         case .oceanCatalog: "ocean_catalog"
@@ -41,6 +43,9 @@ nonisolated enum NODeviceCommand: Sendable {
             var uuid: String? = nil
             var oceanId: String? = nil
             var biomeId: String? = nil
+            var snapshotId:Int64? = nil
+            var worldId:String? = nil
+            var worldEpoch:Int? = nil
         }
         var request = Request(op: rawValue)
         switch self {
@@ -59,6 +64,10 @@ nonisolated enum NODeviceCommand: Sendable {
         case .foodWeb(let biome, let offset, let limit), .foodWebExtended(let biome, let offset, let limit):
             guard NOFoodWebPage.biomes.contains(biome), (0...10000).contains(offset), (1...20).contains(limit) else { throw NOLifeFailure.invalid }
             request.biomeId = biome; request.offset = offset; request.limit = limit
+        case .foodWebCurrent(let offset,let limit,let stamp):
+            guard (0...10000).contains(offset),(1...20).contains(limit),stamp.map({$0.valid}) ?? (offset==0) else { throw NOLifeFailure.invalid }
+            request.offset=offset;request.limit=limit
+            request.snapshotId=stamp?.snapshotId;request.worldId=stamp?.worldId;request.worldEpoch=stamp?.worldEpoch
         case .oceanBiomes(let id):
             guard NOOceanBootstrap.oceans.contains(id) else { throw NOLifeFailure.invalid }
             request.oceanId = id

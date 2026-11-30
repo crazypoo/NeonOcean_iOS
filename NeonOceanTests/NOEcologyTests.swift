@@ -136,6 +136,20 @@ nonisolated final class NOEcologyTests: XCTestCase {
         XCTAssertThrowsError(try NOEcologicalBalance.validateLedger(ledger,stockCurrent:111,detritusCurrent:6))
     }
 
+    func testCurrentFoodWebAndShadowLedger() throws {
+        let raw = #"{"available":true,"schemaVersion":1,"revision":3,"graphRevision":1,"sourceBlob":"0123456789012345678901234567890123456789","worldId":"legacy","worldEpoch":0,"snapshotId":9,"policy":"strict","biomeId":"pacific_reef","speciesIds":["orca","shark"],"total":1,"offset":0,"items":[{"source":"shark","target":"orca","kind":"predation","coResident":true,"policyCandidate":false,"observedContacts":1}],"model":"snapshot_policy_candidates"}"#
+        let page=try JSONDecoder().decode(NOCurrentFoodWebPage.self,from:Data(raw.utf8))
+        try page.validate(offset:0,limit:20,expected:nil)
+        XCTAssertThrowsError(try page.validate(offset:0,limit:20,expected:.init(worldId:"legacy",worldEpoch:0,snapshotId:10)))
+        let wire=try XCTUnwrap(JSONSerialization.jsonObject(with:NODeviceCommand.foodWebCurrent(offset:20,limit:20,stamp:page.stamp).encoded()) as? [String:Any])
+        XCTAssertEqual(wire["snapshotId"] as? Int,9)
+        XCTAssertEqual(wire["op"] as? String,"food_web_current")
+        var shadow=Dictionary(uniqueKeysWithValues:NOEcologicalBalance.bodyShadowKeys.map{($0,0.0)})
+        shadow["opening"]=10;shadow["current"]=11;shadow["residual"]=1
+        try NOEcologicalBalance.validateBodyShadow(shadow)
+        shadow["residual"]=0
+        XCTAssertThrowsError(try NOEcologicalBalance.validateBodyShadow(shadow))
+    }
     func testFivePoolMaterialLedger() throws {
         var v=Dictionary(uniqueKeysWithValues:NOEcologicalBalance.materialKeys.map{($0,0.0)})
         v["digestOpening"]=2; v["digestCurrent"]=2
