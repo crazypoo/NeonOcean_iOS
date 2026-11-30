@@ -225,6 +225,22 @@ nonisolated final class NOEcologyTests: XCTestCase {
         let widened=try JSONDecoder().decode(NOSixPoolGate.self,from:Data(raw.replacingOccurrences(of:#""stock":{"residual":0.002,"tolerance":0.001}"#,with:#""stock":{"residual":0.002,"tolerance":0.003}"#).replacingOccurrences(of:"false",with:"true").utf8))
         XCTAssertThrowsError(try NOEcologicalBalance.validateLedger(resource,stockCurrent:100.002,detritusCurrent:0,diagnosticGate:widened))
     }
+    func testIndependentStructuralPoolTolerance() throws {
+        let raw = #"{"opening":100,"input":0,"output":0,"current":100.003,"residual":0.003,"tolerance":0.005,"poolTolerance":0.002,"bodyTolerance":0.002,"poolMaxResidual":0,"stockResidual":0,"detritusResidual":0,"fiveResidual":0,"bodyResidual":0.003,"transferMismatch":0,"unclassifiedGrowth":0,"unclassifiedShrinkage":0,"passed":false,"mode":"parallel_calibration"}"#
+        let gate=try JSONDecoder().decode(NOSixPoolGate.self,from:Data(raw.utf8))
+        try gate.validate()
+        var body=Dictionary(uniqueKeysWithValues:NOEcologicalBalance.bodyShadowKeys.map{($0,0.0)})
+        body["opening"]=10; body["current"]=10.003; body["residual"]=0.003
+        try gate.validateCompanionLedgers(shadow:nil,body:body,material:nil)
+        let forged=try JSONDecoder().decode(NOSixPoolGate.self,from:Data(raw.replacingOccurrences(of:"false",with:"true").utf8))
+        XCTAssertThrowsError(try forged.validate())
+        let widened=try JSONDecoder().decode(NOSixPoolGate.self,from:Data(raw.replacingOccurrences(of:#""bodyTolerance":0.002"#,with:#""bodyTolerance":0.004"#).replacingOccurrences(of:"false",with:"true").utf8))
+        try widened.validate()
+        XCTAssertThrowsError(try widened.validateCompanionLedgers(shadow:nil,body:body,material:nil))
+        let legacy=try JSONDecoder().decode(NOSixPoolGate.self,from:Data(raw.replacingOccurrences(of:#""bodyTolerance":0.002,"#,with:"").replacingOccurrences(of:"false",with:"true").utf8))
+        try legacy.validate()
+    }
+
     func testFivePoolMaterialLedger() throws {
         var v=Dictionary(uniqueKeysWithValues:NOEcologicalBalance.materialKeys.map{($0,0.0)})
         v["digestOpening"]=2; v["digestCurrent"]=2
