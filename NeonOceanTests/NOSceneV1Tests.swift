@@ -12,6 +12,20 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
     private func object(_ command: NOSceneCommand) throws -> [String:Any] {
         try XCTUnwrap(JSONSerialization.jsonObject(with:command.encoded()) as? [String:Any])
     }
+    func testCompanionCommandWire() throws {
+        let world=NOPopulationWorld(id:"legacy",epoch:5)
+        let uid=UUID(),request=UUID()
+        let command=NOPopulationCommand.companion(species:"blue_whale",uuid:uid,name:"蓝鲸",favorite:true,protected:false,revision:3,request:request,world:world)
+        let value=try object(.population(command))
+        XCTAssertTrue(command.isMutation)
+        XCTAssertEqual(value["op"] as? String,"population_companion")
+        XCTAssertEqual(value["name"] as? String,"蓝鲸")
+        XCTAssertEqual(value["favorite"] as? Bool,true)
+        XCTAssertEqual(value["protected"] as? Bool,false)
+        XCTAssertEqual(value["worldEpoch"] as? Int,5)
+        XCTAssertEqual(command.requestID,request)
+        XCTAssertThrowsError(try NOPopulationCommand.companion(species:"blue_whale",uuid:uid,name:String(repeating:"a",count:33),favorite:true,protected:false,revision:3,request:request,world:world).encoded())
+    }
     func testScopedSettingsWireAndRecoveryIntent() throws {
         let world=NOPopulationWorld(id:"legacy",epoch:19)
         let read=NOSceneCommand.worldSetting(kind:"mode",frame:nil,world:nil)
