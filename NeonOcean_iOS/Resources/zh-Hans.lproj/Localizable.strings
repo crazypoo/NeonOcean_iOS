@@ -1664,3 +1664,9 @@
 "live.noSnapshot" = "暂无生态快照";
 "live.exportFailed" = "未能保存图片或录像";
 "live.saved" = "已保存到相册";
+
+"live.suspended" = "锁屏或后台期间已暂停观看";
+"live.recovering" = "正在恢复海洋馆连接…";
+"live.deviceChanged" = "海洋馆已切换，请重新开始观看。";
+"live.unsupported" = "当前设备固件暂不支持实时观看。";
+"live.recoveryExhausted" = "连接尚未恢复，请点击播放重试。";
