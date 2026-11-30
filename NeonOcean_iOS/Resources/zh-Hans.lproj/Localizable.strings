@@ -1607,3 +1607,12 @@
 "creator.profile.option.reef" = "礁体";
 "creator.profile.option.grass" = "海草";
 "creator.profile.option.algae" = "海藻";
+
+"creator.profile.section.respiration" = "动态潜水与换气";
+"creator.profile.field.recoverySeconds" = "换气恢复（1–30 秒）";
+"creator.profile.field.activityMultiplier" = "剧烈运动耗氧倍率（1–3）";
+"creator.profile.field.juvenileCapacity" = "幼年潜水容量系数（0.5–1）";
+"creator.profile.field.elderCapacity" = "老年潜水容量系数（0.5–1）";
+"creator.profile.field.oxygenDemandFactor" = "水中耗氧系数（0.5–2）";
+"creator.profile.field.minimumOxygen" = "最低适宜溶氧指数（20–80）";
+"ota.dynamicRespirationSupported" = "支持动态潜水、换气恢复和水中耗氧配置（游戏模型）";
