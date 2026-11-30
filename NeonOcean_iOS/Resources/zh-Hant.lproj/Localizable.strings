@@ -1500,3 +1500,13 @@
 "device.exportDiagnostics" = "分享去識別化診斷報告";
 "device.simDropped" = "遺失模擬時間";
 "device.simDebt" = "待處理模擬時間";
+
+/* Scene descriptions */
+"scene.description.mixed_ocean" = "深藍色海景，點綴海草、貝殼和洞穴，適合觀察多樣的海洋生物。";
+"scene.description.classic" = "明亮的水族箱風格，配有水草、氣泡和岩石裝飾。";
+"scene.description.coral_reef" = "以珊瑚和岩洞為背景，呈現色彩豐富的熱帶礁區。";
+"scene.description.open_ocean" = "寬闊的藍色水域，減少海底裝飾，突出魚群與大型海洋生物。";
+"scene.description.deep_ocean" = "幽暗的深藍紫色海景，微光與沉船營造深海氛圍。";
+"scene.description.polar_ocean" = "冷色調海景與岩石裝飾，呈現寒冷海域的氛圍。";
+"scene.description.seabed" = "以洞穴、貝殼和沉底寶箱裝飾海床，適合觀察底棲生物。";
+"scene.description.custom" = "由你建立或透過資源包安裝的個人化海洋場景。";
