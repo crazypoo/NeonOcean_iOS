@@ -29,6 +29,10 @@ final class NOLiveTestPeer {
     private struct ProbeReply: Decodable {
         let state: String
         let reason: String?
+        let requestedLevel: String?
+        let minimumLevel: String?
+        let actualLevel: String?
+        let profileLevelId: String?
     }
     func reduceCaptureLoad() { if running { reducePending = true } }
     private static let factory: RTCPeerConnectionFactory = {
@@ -97,6 +101,11 @@ final class NOLiveTestPeer {
         let encoderProgressAgeMs: Int?
         let rtpProgressAgeMs: Int?
         let encoderFallback: Bool?
+        let h264Level: String?
+        let h264MinimumLevel: String?
+        let h264OfferedLevel: String?
+        let h264AnswerLevel: String?
+        let h264ActualLevel: String?
     }
 
     /// Blocks until cancellation/error. Do not call from a detached or background task.
@@ -120,7 +129,9 @@ final class NOLiveTestPeer {
                     "live_ended_live_rtp_output_timeout", "live_ended_live_answer_timeout",
                     "live_ended_live_h264_caps_missing", "live_ended_live_h264_profile_or_level_mismatch",
                     "live_ended_live_answer_codec_or_direction", "live_ended_negotiation_callback_failed",
-                    "live_ended_live_appsrc_push", "live_v4l2_probe_required"
+                    "live_ended_live_appsrc_push", "live_v4l2_probe_required",
+                    "live_h264_level_unsupported", "live_ended_live_answer_level_missing",
+                    "live_ended_live_answer_level_invalid", "live_ended_live_answer_level_mismatch"
                 ]
                 hardwareError = codes.contains(http.code ?? "")
             } else {
@@ -175,8 +186,14 @@ final class NOLiveTestPeer {
                     try Task.checkCancellation()
                     let response = try await device.liveSignal(generation: generation, payload: bytes)
                     let result = try JSONDecoder().decode(ProbeReply.self, from: response)
-                    if result.state == "verified" { verified = true; break }
-                    if ["failed","unavailable"].contains(result.state) { break }
+                    if result.state == "verified" {
+                        mark("hardware qualified", "H264 requested \(result.requestedLevel ?? "—") · actual \(result.actualLevel ?? "—")")
+                        verified = true; break
+                    }
+                    if ["failed","unavailable"].contains(result.state) {
+                        mark("hardware probe failed", result.reason ?? "unknown")
+                        break
+                    }
                     if result.state == "busy" { throw Failure.busy }
                     guard result.state == "probing" else { throw Failure.invalidReply }
                     try await Task.sleep(for: .milliseconds(500))
@@ -186,7 +203,7 @@ final class NOLiveTestPeer {
                     let latest = try await device.liveCapabilities(generation: generation)
                     guard latest.mediaBusy == false else { throw Failure.busy }
                     selectedEncoder = .software
-                    fallbackText = "V4L2 not qualified — software low"
+                    fallbackText = "V4L2 not qualified (\(detail)) — software low"
                 } else {
                     hardwareAttempt = true
                 }
@@ -239,7 +256,7 @@ final class NOLiveTestPeer {
                     fallbackText = "Pi selected software low instead of hardware"
                 }
                 if let source = d.source, let encoder = d.encoder {
-                    mediaText = "\(source) / \(encoder) · \(d.width ?? 0)×\(d.height ?? 0) · \(d.captureFps ?? d.fps ?? 0) fps · \(d.bitrateKbps ?? 0) kbps\nCapture: \(d.captureFrames ?? 0) · Dropped: \(d.captureDropped ?? 0) · Encoder buffers: \(d.encoderOutputFrames ?? 0)\nReadback: \(d.captureReadbackUs ?? 0) µs · Frame age: \(d.captureFrameAgeMs ?? 0) ms\nPi RTP buffers: \(d.rtpOutputPackets ?? 0) · Ages (ms) C/E/R: \(d.captureProgressAgeMs ?? 0)/\(d.encoderProgressAgeMs ?? 0)/\(d.rtpProgressAgeMs ?? 0)"
+                    mediaText = "\(source) / \(encoder) · \(d.width ?? 0)×\(d.height ?? 0) · \(d.captureFps ?? d.fps ?? 0) fps · \(d.bitrateKbps ?? 0) kbps\nCapture: \(d.captureFrames ?? 0) · Dropped: \(d.captureDropped ?? 0) · Encoder buffers: \(d.encoderOutputFrames ?? 0)\nReadback: \(d.captureReadbackUs ?? 0) µs · Frame age: \(d.captureFrameAgeMs ?? 0) ms\nPi RTP buffers: \(d.rtpOutputPackets ?? 0) · Ages (ms) C/E/R: \(d.captureProgressAgeMs ?? 0)/\(d.encoderProgressAgeMs ?? 0)/\(d.rtpProgressAgeMs ?? 0)\nH264 level min/offer/set/answer/actual: \(d.h264MinimumLevel ?? "—") / \(d.h264OfferedLevel ?? "—") / \(d.h264Level ?? "—") / \(d.h264AnswerLevel ?? "—") / \(d.h264ActualLevel ?? "—")"
                 }
             }
             return reply
