@@ -1435,3 +1435,6 @@
 "foodweb.sixPoolGate.transferMismatch" = "Transfer mismatch";
 "foodweb.sixPoolGate.unclassifiedGrowth" = "Unclassified growth";
 "foodweb.sixPoolGate.unclassifiedShrinkage" = "Unclassified shrinkage";
+
+"foodweb.sixPoolGate.unclassifiedDeath" = "Unclassified death mass";
+"foodweb.sixPoolGate.explicitDeathExport" = "Explicit death export";

@@ -1435,3 +1435,6 @@
 "foodweb.sixPoolGate.transferMismatch" = "转移差异";
 "foodweb.sixPoolGate.unclassifiedGrowth" = "未分类增长";
 "foodweb.sixPoolGate.unclassifiedShrinkage" = "未分类缩减";
+
+"foodweb.sixPoolGate.unclassifiedDeath" = "未分类死亡质量";
+"foodweb.sixPoolGate.explicitDeathExport" = "明确死亡流出";

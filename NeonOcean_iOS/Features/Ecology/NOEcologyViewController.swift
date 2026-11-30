@@ -289,7 +289,7 @@ final class NOEcologyViewController: NODeviceAwareViewController {
         }
         if let gate=value.sixPoolGate {
             var rows:[UIView]=[NOComponents.label(NOL10n.text("foodweb.sixPoolGate"),style:.headline),NOComponents.label(NOL10n.text("foodweb.sixPoolGateHint"),secondary:true),f.field("foodweb.sixPoolGate.result",NOL10n.text(gate.passed ? "foodweb.sixPoolGate.pass":"foodweb.sixPoolGate.fail"))]
-            for (key,n) in [("residual",gate.residual),("tolerance",gate.tolerance),("poolMaxResidual",gate.poolMaxResidual),("poolTolerance",gate.poolTolerance),("stockResidual",gate.stockResidual),("detritusResidual",gate.detritusResidual),("fiveResidual",gate.fiveResidual),("bodyResidual",gate.bodyResidual),("transferMismatch",gate.transferMismatch),("unclassifiedGrowth",gate.unclassifiedGrowth),("unclassifiedShrinkage",gate.unclassifiedShrinkage)] {
+            for (key,n) in [("residual",gate.residual),("tolerance",gate.tolerance),("poolMaxResidual",gate.poolMaxResidual),("poolTolerance",gate.poolTolerance),("stockResidual",gate.stockResidual),("detritusResidual",gate.detritusResidual),("fiveResidual",gate.fiveResidual),("bodyResidual",gate.bodyResidual),("transferMismatch",gate.transferMismatch),("unclassifiedGrowth",gate.unclassifiedGrowth),("unclassifiedShrinkage",gate.unclassifiedShrinkage),("unclassifiedDeath",gate.unclassifiedDeath ?? 0),("explicitDeathExport",gate.explicitDeathExport ?? 0)] {
                 rows.append(f.field("foodweb.sixPoolGate."+key,String(format:"%.8f",n)))
             }
             body.addArrangedSubview(NOComponents.card(rows))
@@ -773,6 +773,7 @@ private final class NOFoodWebViewController: NODeviceAwareViewController {
         let useCurrent=currentMode
         let interactions=session.snapshot.dashboard.info?.capabilities.contains("food_web_current_interactions")==true
         let stamp=currentPage?.stamp
+        let graphBlob=currentPage?.currentGraphBlob
         let extended=session.snapshot.dashboard.info?.capabilities.contains("food_web_extended")==true
         let command:NODeviceCommand=useCurrent ? .foodWebCurrent(offset:offset,limit:20,stamp:stamp,includeInteractions:interactions) : (extended ? .foodWebExtended(biome:selected,offset:offset,limit:20) : .foodWeb(biome:selected,offset:offset,limit:20))
         attempted=true; token=id; status.text=NOL10n.text("state.loading"); draw()
@@ -781,7 +782,7 @@ private final class NOFoodWebViewController: NODeviceAwareViewController {
                 let raw=try await session.queryLife(command,generation:generation)
                 if useCurrent {
                     let value=try NODeviceDecoder.decode(NOCurrentFoodWebPage.self,from:raw)
-                    try value.validate(offset:offset,limit:20,expected:stamp,expectedInteractions:interactions)
+                    try value.validate(offset:offset,limit:20,expected:stamp,expectedInteractions:interactions,expectedGraphBlob:graphBlob)
                     guard let self,self.token==id,self.generation==generation,session.snapshot.connectionGeneration==generation,self.currentMode else { return }
                     self.currentPage=value;self.status.text=""
                 } else {

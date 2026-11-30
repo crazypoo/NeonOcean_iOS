@@ -175,6 +175,7 @@ nonisolated final class NOEcologyTests: XCTestCase {
         let raw = #"{"available":true,"schemaVersion":1,"revision":3,"graphRevision":1,"sourceBlob":"0123456789012345678901234567890123456789","worldId":"legacy","worldEpoch":0,"snapshotId":9,"policy":"strict","biomeId":"pacific_reef","speciesIds":["clownfish","sea_anemone"],"total":1,"offset":0,"items":[{"source":"clownfish","target":"sea_anemone","kind":"mutualism","coResident":true,"policyCandidate":true,"observedContacts":1}],"model":"snapshot_policy_candidates","includeInteractions":true}"#
         let page=try JSONDecoder().decode(NOCurrentFoodWebPage.self,from:Data(raw.utf8))
         try page.validate(offset:0,limit:20,expected:nil,expectedInteractions:true)
+        XCTAssertThrowsError(try page.validate(offset:0,limit:20,expected:nil,expectedInteractions:true,expectedGraphBlob:String(repeating:"a",count:64)))
         XCTAssertThrowsError(try page.validate(offset:0,limit:20,expected:nil))
         let wire=try XCTUnwrap(JSONSerialization.jsonObject(with:NODeviceCommand.foodWebCurrent(offset:0,limit:20,stamp:nil,includeInteractions:true).encoded()) as? [String:Any])
         XCTAssertEqual(wire["includeInteractions"] as? Bool,true)

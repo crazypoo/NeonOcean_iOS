@@ -493,9 +493,12 @@ nonisolated struct NOCurrentFoodWebPage: Decodable, Sendable {
     let items:[Edge]
     let model:String
     var includeInteractions:Bool? = nil
+    var currentGraphBlob:String? = nil
     var stamp:Stamp { .init(worldId:worldId,worldEpoch:worldEpoch,snapshotId:snapshotId) }
-    func validate(offset requested:Int,limit:Int,expected:Stamp?,expectedInteractions:Bool=false) throws {
+    func validate(offset requested:Int,limit:Int,expected:Stamp?,expectedInteractions:Bool=false,expectedGraphBlob:String?=nil) throws {
         guard available,schemaVersion==1,revision==3,graphRevision==1,stamp.valid,(includeInteractions ?? false)==expectedInteractions,
+              currentGraphBlob.map({expectedInteractions && $0.range(of:"^[0-9a-f]{64}$",options:.regularExpression) != nil}) ?? true,
+              expectedGraphBlob.map({$0==currentGraphBlob}) ?? true,
               expected.map({$0==stamp}) ?? true,
               sourceBlob.range(of:"^[0-9a-f]{40}$",options:.regularExpression) != nil,
               ["strict","free","fantasy"].contains(policy),NOFoodWebPage.biomes.contains(biomeId),
@@ -530,12 +533,14 @@ nonisolated struct NOSixPoolGate: Decodable, Sendable {
     let transferMismatch:Double
     let unclassifiedGrowth:Double
     let unclassifiedShrinkage:Double
+    var unclassifiedDeath:Double? = nil
+    var explicitDeathExport:Double? = nil
     let passed:Bool
     let mode:String
     func validate() throws {
-        let errors=[residual,stockResidual,detritusResidual,fiveResidual,bodyResidual,transferMismatch,unclassifiedGrowth,unclassifiedShrinkage]
-        let values=errors+[opening,input,output,current,tolerance,poolTolerance,poolMaxResidual]
-        guard values.allSatisfy({$0.isFinite}),opening>=0,current>=0,poolMaxResidual>=0,mode=="parallel_calibration",
+        let errors=[residual,stockResidual,detritusResidual,fiveResidual,bodyResidual,transferMismatch,unclassifiedGrowth,unclassifiedShrinkage,unclassifiedDeath ?? 0]
+        let values=errors+[opening,input,output,current,tolerance,poolTolerance,poolMaxResidual,explicitDeathExport ?? 0]
+        guard values.allSatisfy({$0.isFinite}),opening>=0,current>=0,poolMaxResidual>=0,(explicitDeathExport ?? 0)>=0,mode=="parallel_calibration",
               abs(tolerance-max(0.005,max(abs(input),abs(output))*1e-8))<=max(1e-9,tolerance*1e-8),
               poolTolerance>=0.002,
               abs(residual-(current-(opening+input-output)))<=max(1e-8,tolerance*1e-4) else { throw NOLifeFailure.invalid }
