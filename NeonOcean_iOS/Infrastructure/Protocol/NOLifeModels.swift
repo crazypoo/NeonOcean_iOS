@@ -231,11 +231,17 @@ nonisolated struct NOLifeSummary: Decodable, Sendable {
     let remainingHigh:Double
     let referenceKind:String
     let dietStage:String
+    var ageEvidence:String? = nil
+    var dietEvidence:String? = nil
+    var temperatureEvidence:String? = nil
     func validate() throws {
         guard ["juvenile","subadult","adult","elder"].contains(stage),(1...365).contains(ageScale),
               reproductionScale==Double(min(30,ageScale)),remainingLow.isFinite,remainingHigh.isFinite,
               remainingLow>=0,remainingLow<=remainingHigh,remainingHigh<=1e15,
-              ["representative","species_model"].contains(referenceKind),["juvenile_mixed","standard"].contains(dietStage) else { throw NOLifeFailure.invalid }
+              ["representative","species_model"].contains(referenceKind),["juvenile_mixed","standard"].contains(dietStage),
+              ageEvidence.map({["source_context","game_approximation"].contains($0)}) ?? true,
+              dietEvidence.map({["stage_proxy","adult_proxy","standard"].contains($0)}) ?? true,
+              temperatureEvidence.map({$0=="game_approximation"}) ?? true else { throw NOLifeFailure.invalid }
     }
 }
 nonisolated struct NOIndividual: Decodable, Sendable {
