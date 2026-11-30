@@ -18,6 +18,7 @@ final class NOPreflightViewController: NODeviceAwareViewController {
     private var motionGeneration: UUID?
 #if DEBUG
     private var liveTask: Task<Void, Never>?
+    private var liveDisplayTask: Task<Void, Never>?
     private var livePeer: NOLiveTestPeer?
     private var liveLabel: UILabel?
 #endif
@@ -52,6 +53,7 @@ final class NOPreflightViewController: NODeviceAwareViewController {
         peer.view.heightAnchor.constraint(equalToConstant: 180).isActive = true
         add(peer.view)
         let info = NOComponents.label("WebRTC lab test — LAN only", secondary: true)
+        info.numberOfLines = 0
         liveLabel = info
         add(info)
         add(NOComponents.button("Start / stop H.264 test") { [weak self] in self?.toggleLiveTest() })
@@ -138,13 +140,23 @@ final class NOPreflightViewController: NODeviceAwareViewController {
         }
         liveLabel?.text = "Negotiating test pattern…"
         let session = deviceSession
+        liveDisplayTask = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.liveLabel?.text = peer.diagnosticText
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            }
+        }
         liveTask = Task { [weak self] in
-            defer { self?.liveTask = nil }
+            defer {
+                self?.liveDisplayTask?.cancel()
+                self?.liveDisplayTask = nil
+                self?.liveTask = nil
+            }
             do {
                 try await peer.run(device: session, generation: generation)
-                self?.liveLabel?.text = "Stopped — decoded frames: \(peer.decodedFrames)"
+                self?.liveLabel?.text = "Stopped\n" + peer.diagnosticText
             } catch {
-                self?.liveLabel?.text = "Ended — decoded frames: \(peer.decodedFrames)"
+                self?.liveLabel?.text = peer.errorText(error) + "\n" + peer.diagnosticText
             }
         }
     }
