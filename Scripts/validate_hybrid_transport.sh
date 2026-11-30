@@ -24,6 +24,15 @@ import XCTest
 @testable import NeonOcean_iOS
 
 nonisolated final class TransportCompileSmokeTests: XCTestCase {
+    func testLiveCapabilityContract() throws {
+        let raw = Data(#"{"protocolVersion":1,"supported":false,"transport":"webrtc","scope":"lan","codecs":["h264"],"audioSupported":false,"remoteAccess":false,"reason":"media_backend_unavailable"}"#.utf8)
+        let cap = try NOLiveCapabilitiesV1.decode(raw)
+        XCTAssertFalse(cap.supported)
+        XCTAssertEqual(cap.reason,"media_backend_unavailable")
+        let remote = Data(#"{"protocolVersion":1,"supported":true,"transport":"webrtc","scope":"lan","codecs":["h264"],"audioSupported":false,"remoteAccess":true}"#.utf8)
+        XCTAssertThrowsError(try NOLiveCapabilitiesV1.decode(remote))
+        XCTAssertThrowsError(try NOLiveCapabilitiesV1.decode(Data("{}".utf8)))
+    }
     func testExactTicketPinAndMalformedLength() throws {
         let wire = Data([1,192,168,1,9,0x12,0x34] + Array(repeating:UInt8(0xAB),count:32) + Array(repeating:UInt8(0xCD),count:32))
         let ticket = try NOLANTicket.decode(wire)
