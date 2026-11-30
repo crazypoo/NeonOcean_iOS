@@ -243,8 +243,22 @@ nonisolated enum NOResourceProfilesV2 {
         let protogyny: Bool
     }
     struct Social: Decodable, Sendable {
+        struct Organization: Decodable, Sendable {
+            let groupStyle: String
+            let groupRadius: Double
+            let careMode: String
+            let careRadius: Double
+            let careStressRelief: Double
+            func validate(school: Bool,shape: String) throws {
+                guard ["loose","leader","family"].contains(groupStyle),
+                      groupStyle == "loose" || (school && !["phyto","seaweed","zoo","krill","coral","anemone"].contains(shape)),
+                      (80...260).contains(groupRadius),["none","follow","guard","both"].contains(careMode),
+                      (60...240).contains(careRadius),(0...0.4).contains(careStressRelief) else { throw NOOTAError.invalid }
+            }
+        }
         let mutualists: [String]
         let cooperativeHunt: Bool
+        let organization: Organization?
     }
     struct Migration: Decodable, Sendable {
         let localSeasonal: Bool
@@ -284,7 +298,15 @@ nonisolated enum NOResourceProfilesV2 {
                 guard shape == "fish",rep?.kind == "egg",rep?.protandry == false else { throw NOOTAError.invalid }
             }
         }
-        if let p = try decode(Social.self,"social",["mutualists","cooperativeHunt"]) {
+        let socialRaw = object["social"] as? [String:Any]
+        let socialKeys: Set<String> = socialRaw?["organization"] == nil ? ["mutualists","cooperativeHunt"] : ["mutualists","cooperativeHunt","organization"]
+        if let p = try decode(Social.self,"social",socialKeys) {
+            if socialRaw?["organization"] != nil {
+                guard let org = socialRaw?["organization"] as? [String:Any],
+                      Set(org.keys) == ["groupStyle","groupRadius","careMode","careRadius","careStressRelief"],
+                      let policy = p.organization else { throw NOOTAError.invalid }
+                try policy.validate(school:object["school"] as? Bool == true,shape:shape)
+            }
             let trophic = object["trophic"] as? [String:Any]
             let prey = trophic?["prey"] as? [String] ?? []
             let id = object["id"] as? String
@@ -355,6 +377,9 @@ nonisolated struct NOResourceCatalog: Decodable, Sendable {
               let capabilities,capabilities.packSchemas.contains(2) else { return false }
         return Set(["authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval"]).isSubset(of:Set(capabilities.features))
     }
+    var supportsGroupOrganization: Bool {
+        supportsAuthoredProfiles && capabilities?.features.contains("authoredGroupOrganization") == true
+    }
     var supportsExtendedProfiles: Bool {
         supportsAuthoredProfiles && NOResourceProfilesV2.extensionFeatures.isSubset(of:Set(capabilities?.features ?? []))
     }
@@ -368,6 +393,7 @@ nonisolated struct NOResourceCatalog: Decodable, Sendable {
             if capabilities.features.contains("regionalFoodWeb") && !supportsRegionalFoodWeb { throw NOOTAError.invalid }
             if capabilities.features.contains(where: { ["authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval"].contains($0) }) && !supportsAuthoredProfiles { throw NOOTAError.invalid }
             if !NOResourceProfilesV2.extensionFeatures.isDisjoint(with:Set(capabilities.features)) && !supportsAuthoredProfiles { throw NOOTAError.invalid }
+            if capabilities.features.contains("authoredGroupOrganization") && (!supportsGroupOrganization || !capabilities.features.contains("authoredSocial")) { throw NOOTAError.invalid }
         }
         let groups = [species,scenes ?? []]
         for group in groups {
