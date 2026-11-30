@@ -190,6 +190,68 @@ nonisolated struct NORegionalResourceTrophic: Codable, Equatable, Sendable {
         }
     }
 }
+/// Authored gameplay profiles, not measured species facts. Device repeats all checks.
+nonisolated enum NOResourceProfilesV2 {
+    static let fields: Set<String> = ["lifecycle","reproduction","behavior","physiology"]
+    struct Lifecycle: Decodable, Sendable {
+        let maturityDays: Double
+        let lifespanDays: Double
+        let gestationDays: Double
+        let interBirthDays: Double
+        func validate() throws {
+            guard (2...73050).contains(lifespanDays),(0.25...(lifespanDays*0.6)).contains(maturityDays),
+                  (0.01...(lifespanDays*0.4)).contains(gestationDays),
+                  (gestationDays...lifespanDays).contains(interBirthDays) else { throw NOOTAError.invalid }
+        }
+    }
+    struct Reproduction: Decodable, Sendable {
+        let kind: String
+        let habitat: String
+        let offspring: [Int]
+        let parentalCare: Double
+        let singleEpisode: Bool
+        let protandry: Bool
+        func validate(shape: String) throws {
+            guard ["egg","live","bud","male_brood"].contains(kind),
+                  ["water","shore","ice","freshwater","deep"].contains(habitat),
+                  (kind == "bud") == ["phyto","seaweed","coral","anemone"].contains(shape),
+                  (kind == "male_brood") == (shape == "seahorse"),
+                  habitat == "water" || kind == "egg",
+                  !protandry || (kind == "egg" && ["fish","clownfish"].contains(shape)),
+                  offspring.count == 2,offspring.allSatisfy({ (1...5).contains($0) }),
+                  offspring[0] <= offspring[1],(0...1).contains(parentalCare) else { throw NOOTAError.invalid }
+        }
+    }
+    struct Behavior: Decodable, Sendable {
+        let aggression: Double
+        let territoriality: Double
+        func validate() throws {
+            guard (0...1).contains(aggression),(0...1).contains(territoriality) else { throw NOOTAError.invalid }
+        }
+    }
+    struct Physiology: Decodable, Sendable {
+        let diveSeconds: Double
+        func validate(shape: String) throws {
+            guard ["orca","whale","dolphin","seal","turtle","humpback","pilot","sperm"].contains(shape),
+                  (10...600).contains(diveSeconds) else { throw NOOTAError.invalid }
+        }
+    }
+    static func validate(_ object: [String:Any], shape: String) throws {
+        func decode<T: Decodable>(_ type: T.Type, _ field: String, _ keys: Set<String>) throws -> T? {
+            guard let raw = object[field] else { return nil }
+            guard let value = raw as? [String:Any],Set(value.keys) == keys else { throw NOOTAError.invalid }
+            return try JSONDecoder().decode(type,from:JSONSerialization.data(withJSONObject:value))
+        }
+        let life = try decode(Lifecycle.self,"lifecycle",["maturityDays","lifespanDays","gestationDays","interBirthDays"])
+        try life?.validate()
+        if let reproduction = try decode(Reproduction.self,"reproduction",["kind","habitat","offspring","parentalCare","singleEpisode","protandry"]) {
+            guard life != nil else { throw NOOTAError.invalid }
+            try reproduction.validate(shape:shape)
+        }
+        try decode(Behavior.self,"behavior",["aggression","territoriality"])?.validate()
+        try decode(Physiology.self,"physiology",["diveSeconds"])?.validate(shape:shape)
+    }
+}
 nonisolated struct NOResourceCapabilities: Decodable, Equatable, Sendable {
     let revision: Int
     let packSchemas: [Int]
@@ -231,6 +293,12 @@ nonisolated struct NOResourceCatalog: Decodable, Sendable {
               let capabilities else { return false }
         return capabilities.features.contains("regionalFoodWeb")
     }
+    var supportsAuthoredProfiles: Bool {
+        guard let engineVersion,let version = try? NOResourceVersion(engineVersion),
+              let minimum = try? NOResourceVersion("2.0.0"),version >= minimum,
+              let capabilities,capabilities.packSchemas.contains(2) else { return false }
+        return Set(["authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval"]).isSubset(of:Set(capabilities.features))
+    }
     func validate() throws {
         try creatorAuthorization?.validate()
         if let engineVersion { _ = try NOResourceVersion(engineVersion) }
@@ -239,6 +307,7 @@ nonisolated struct NOResourceCatalog: Decodable, Sendable {
             guard engineVersion != nil else { throw NOOTAError.invalid }
             if capabilities.features.contains("regionalHabitat") && !supportsRegionalHabitat { throw NOOTAError.invalid }
             if capabilities.features.contains("regionalFoodWeb") && !supportsRegionalFoodWeb { throw NOOTAError.invalid }
+            if capabilities.features.contains(where: { ["authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval"].contains($0) }) && !supportsAuthoredProfiles { throw NOOTAError.invalid }
         }
         let groups = [species,scenes ?? []]
         for group in groups {
