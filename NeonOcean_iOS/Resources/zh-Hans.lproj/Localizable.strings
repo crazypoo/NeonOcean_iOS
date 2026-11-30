@@ -1616,3 +1616,21 @@
 "creator.profile.field.oxygenDemandFactor" = "水中耗氧系数（0.5–2）";
 "creator.profile.field.minimumOxygen" = "最低适宜溶氧指数（20–80）";
 "ota.dynamicRespirationSupported" = "支持动态潜水、换气恢复和水中耗氧配置（游戏模型）";
+
+"creator.profile.section.ecology" = "场景生态与物质循环";
+"creator.profile.field.lightFactor" = "光照倍率（0.5–1.5）";
+"creator.profile.field.currentFactor" = "水流倍率（0.5–1.5）";
+"creator.profile.field.reefGrowthFactor" = "礁体生长倍率（0.25–2）";
+"creator.profile.field.sedimentTrapFactor" = "沉积捕获倍率（0.25–2）";
+"creator.profile.field.vegetationGrowthFactor" = "海草与海藻覆盖倍率（0.25–2）";
+"creator.profile.field.erosionFactor" = "海床侵蚀倍率（0.25–2）";
+"creator.profile.field.primaryProductionFactor" = "初级生产倍率（0.5–1.5）";
+"creator.profile.field.recyclingFactor" = "营养回收倍率（0.5–1.5）";
+"creator.profile.field.foodWebFactor" = "食物网资源流转倍率（0.5–1.5）";
+"creator.profile.section.breedingSchedule" = "繁殖季节与孵化";
+"creator.profile.field.seasonMask" = "繁殖季节（春1、夏2、秋4、冬8，相加选择；15为全年）";
+"creator.profile.field.eggIncubation" = "指定育幼环境的孵化方式";
+"creator.profile.option.independent" = "独立孵化";
+"creator.profile.option.father" = "雄性亲代孵化";
+"ota.sceneEcologySupported" = "支持场景生态与物质循环倍率（海床需要区域生境；不重置资源池）";
+"ota.authoredNurseriesSupported" = "支持自定义岸边、冰面及深水育幼、季节繁殖；淡水需要真实淡水生境";
