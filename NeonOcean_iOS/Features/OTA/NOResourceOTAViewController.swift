@@ -405,6 +405,12 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         if let authorization = catalog.creatorAuthorization {
             body.addArrangedSubview(NOComponents.label(NOL10n.text(authorization.fingerprint == nil ? "ota.creatorNotAuthorized" : "ota.creatorAuthorized"),secondary:true))
         }
+        if catalog.supportsSceneEcology {
+            body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.sceneEcologySupported"),secondary:true))
+        }
+        if catalog.supportsAuthoredNurseries {
+            body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.authoredNurseriesSupported"),secondary:true))
+        }
         if catalog.supportsDynamicRespiration {
             body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.dynamicRespirationSupported"),secondary:true))
         }
@@ -593,9 +599,9 @@ enum NOResourceCreator {
             ["id","shape","color","scale","speed","food","count","school","min_y","max_y"]
         let actual = Set(object.keys)
         let extended = !scene && (object["displayName"] != nil || object["appearance"] != nil)
-        let v2 = !scene && !actual.isDisjoint(with:NOResourceProfilesV2.fields)
-        guard fields.isSubset(of:actual),actual.isSubset(of:scene ? fields : fields.union(["displayName","appearance","habitat","trophic"]).union(NOResourceProfilesV2.fields)) else { throw NOOTAError.invalid }
-        if v2 {
+        let v2 = scene ? object["schemaVersion"] as? Int == 2 : !actual.isDisjoint(with:NOResourceProfilesV2.fields)
+        guard fields.isSubset(of:actual),actual.isSubset(of:scene ? fields.union(["ecology"]) : fields.union(["displayName","appearance","habitat","trophic"]).union(NOResourceProfilesV2.fields)) else { throw NOOTAError.invalid }
+        if v2 && !scene {
             guard let shape = object["shape"] as? String else { throw NOOTAError.invalid }
             try NOResourceProfilesV2.validate(object,shape:shape)
         }
@@ -989,9 +995,9 @@ private final class NOResourceCreatorViewController: UIViewController {
     }
     private func openProfileEditor() {
         do {
-            guard mode.selectedSegmentIndex == 1,kind.selectedSegmentIndex == 0,
+            guard mode.selectedSegmentIndex == 1,
                   let object = try JSONSerialization.jsonObject(with:Data((payload.text ?? "").utf8)) as? [String:Any],
-                  object["shape"] is String else { throw NOOTAError.invalid }
+                  (kind.selectedSegmentIndex == 0 ? object["shape"] is String : object["schemaVersion"] != nil) else { throw NOOTAError.invalid }
             let deps = try JSONSerialization.jsonObject(with:Data((dependencies.text ?? "{}").utf8)) as? [String:String]
             guard let deps else { throw NOOTAError.invalid }
             let editor = NOResourceProfileFormController(object:object,dependencies:deps) { [weak self] result in
@@ -1275,6 +1281,9 @@ private final class NOResourceProfileFormController: UIViewController {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
     private func definitions() -> [Section] {
+        if source["shape"] == nil {
+            return [Section("ecology",[Field("lightFactor",.decimal,1.0),Field("currentFactor",.decimal,1.0),Field("reefGrowthFactor",.decimal,1.0),Field("sedimentTrapFactor",.decimal,1.0),Field("vegetationGrowthFactor",.decimal,1.0),Field("erosionFactor",.decimal,1.0)])]
+        }
         let shape = source["shape"] as? String ?? "fish"
         let producer = ["phyto","seaweed"].contains(shape)
         let air = NOResourceProfilesV2.Physiology.airShapes.contains(shape)
@@ -1413,6 +1422,15 @@ private final class NOResourceProfileFormController: UIViewController {
                 if section.enabled.isOn {
                     result[section.key]=try Dictionary(uniqueKeysWithValues:section.readers.map{($0.0,try $0.1())})
                 } else { result.removeValue(forKey:section.key) }
+            }
+            if source["shape"] == nil {
+                result["schemaVersion"]=result["ecology"] == nil ? 1 : 2
+                let data=try JSONSerialization.data(withJSONObject:result,options:[.prettyPrinted,.sortedKeys])
+                try NOSceneConfig.validateShape(data)
+                try JSONDecoder().decode(NOSceneConfig.self,from:data).validate()
+                apply(String(decoding:data,as:UTF8.self))
+                navigationController?.popViewController(animated:true)
+                return
             }
             if let dynamicRespiration {
                 guard var physiology=result["physiology"] as? [String:Any],physiology["diveSeconds"] != nil else { throw NOOTAError.invalid }
