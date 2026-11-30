@@ -197,6 +197,22 @@ nonisolated final class NOEcologyTests: XCTestCase {
         resource["stockAdded"]=2
         XCTAssertThrowsError(try NOEcologicalBalance.validateLedger(resource,stockCurrent:100,detritusCurrent:0,diagnosticGate:gate))
     }
+    func testSixPoolCompanionLedgersRejectContradictions() throws {
+        let raw = #"{"opening":100,"input":0,"output":0,"current":100.2,"residual":0.2,"tolerance":0.005,"poolTolerance":0.002,"poolMaxResidual":0,"stockResidual":0,"detritusResidual":0,"fiveResidual":0,"bodyResidual":0,"transferMismatch":0,"unclassifiedGrowth":0.2,"unclassifiedShrinkage":0,"unclassifiedDeath":0,"explicitDeathExport":0,"passed":false,"mode":"parallel_calibration"}"#
+        let gate=try JSONDecoder().decode(NOSixPoolGate.self,from:Data(raw.utf8))
+        try gate.validate()
+        var shadow:[String:Double]=["opening":100,"input":0.2,"output":0,"current":100.2,"residual":0,"digestFunding":0,"parentTransfer":0,"unfundedBirth":0,"unclassifiedGrowth":0.2,"unclassifiedShrinkage":0,"deathExport":0,"transferMismatch":0]
+        var body=Dictionary(uniqueKeysWithValues:NOEcologicalBalance.bodyShadowKeys.map{($0,0.0)})
+        body["opening"]=10; body["growth"]=0.2; body["current"]=10.2
+        let material:[String:Double]=["totalOpening":90,"totalCurrent":90]
+        try gate.validateCompanionLedgers(shadow:shadow,body:body,material:material)
+        try gate.validateCompanionLedgers(shadow:nil,body:nil,material:nil)
+        shadow["input"]=0.3; shadow["current"]=100.3
+        XCTAssertThrowsError(try gate.validateCompanionLedgers(shadow:shadow,body:body,material:material))
+        body["current"]=10.3; body["residual"]=0.1
+        XCTAssertThrowsError(try gate.validateCompanionLedgers(shadow:nil,body:body,material:material))
+        XCTAssertThrowsError(try gate.validateCompanionLedgers(shadow:nil,body:body,material:nil))
+    }
     func testIndividualPoolFailureBelowGlobalTolerance() throws {
         let raw = #"{"opening":100,"input":0,"output":0,"current":100.002,"residual":0.002,"tolerance":0.005,"poolTolerance":0.002,"poolMaxResidual":0,"stockResidual":0.002,"detritusResidual":0,"fiveResidual":0.002,"bodyResidual":0,"transferMismatch":0,"unclassifiedGrowth":0,"unclassifiedShrinkage":0,"passed":false,"mode":"parallel_calibration","poolChecks":{"stock":{"residual":0.002,"tolerance":0.001},"detritus":{"residual":0,"tolerance":0.001},"digest":{"residual":0,"tolerance":0.002},"gut":{"residual":0,"tolerance":0.002},"mineral":{"residual":0,"tolerance":0.002},"five":{"residual":0.002,"tolerance":0.005}}}"#
         let gate=try JSONDecoder().decode(NOSixPoolGate.self,from:Data(raw.utf8))
