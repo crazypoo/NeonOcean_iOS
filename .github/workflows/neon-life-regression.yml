@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: crazypoo/NeonOcean_Raspberry
-          ref: 96b7f009bda9f4c2bf73f9e66e99ee18c677b078
+          ref: 7445c6c17c50a6d72fc5a7823c28b032e792bdb9
           path: raspberry
       - name: Record pinned input commits
         run: |

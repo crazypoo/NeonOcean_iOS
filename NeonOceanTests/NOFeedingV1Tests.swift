@@ -95,6 +95,19 @@ nonisolated final class NOFeedingV1Tests: XCTestCase {
 
 
 extension NOFeedingV1Tests {
+    func testExpiredProximityRequiresThreeFreshSamples() {
+        let now=ContinuousClock().now
+        var policy=NOFeedingProximity()
+        for n in 0..<3 { policy.ingest(-60,now:now.advanced(by:.seconds(n))) }
+        XCTAssertTrue(policy.isNear(now:now.advanced(by:.seconds(2))))
+        policy.ingest(-60,now:now.advanced(by:.seconds(9)))
+        XCTAssertFalse(policy.isNear(now:now.advanced(by:.seconds(9))))
+        policy.ingest(-60,now:now.advanced(by:.seconds(10)))
+        XCTAssertFalse(policy.isNear(now:now.advanced(by:.seconds(10))))
+        policy.ingest(-60,now:now.advanced(by:.seconds(11)))
+        XCTAssertTrue(policy.isNear(now:now.advanced(by:.seconds(11))))
+        XCTAssertFalse(policy.permits(lanOnly:true,hybrid:true,now:now.advanced(by:.seconds(11))))
+    }
     func testHybridProximityPolicyAcrossModesAndStaleness() {
         let now = ContinuousClock().now
         var policy = NOFeedingProximity()

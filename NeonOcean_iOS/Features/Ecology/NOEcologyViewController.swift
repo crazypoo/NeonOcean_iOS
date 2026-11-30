@@ -528,7 +528,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
     private func loadFiltered() {
         guard canRun else { return }
         if !supportsFilters { appliedFilter=nil;run(.catalog);return }
-        let query=searchText.trimmingCharacters(in:.whitespacesAndNewlines)
+        let query=String(searchText.trimmingCharacters(in:.whitespacesAndNewlines).unicodeScalars.prefix(64))
         let ids=(NOEducationLibrary.catalog?.entries.keys.sorted() ?? []).filter {
             !query.isEmpty && NOLifePresentation.species($0).localizedCaseInsensitiveContains(query)
         }
@@ -599,6 +599,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
         refreshButton.isEnabled = canRun
         backButton.isHidden = selected == nil; backButton.isEnabled = canRun
         catalogSearch.isHidden=selected != nil
+        catalogSearch.placeholder=NOL10n.text(supportsFilters ? "population.searchAll":"population.searchLoaded")
         NOLifePresentation.clear(body)
         if uncertainCommand != nil || pendingFault {
             if let pending=uncertainCommand {
