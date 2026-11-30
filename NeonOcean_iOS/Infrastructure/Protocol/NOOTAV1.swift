@@ -231,10 +231,31 @@ nonisolated enum NOResourceProfilesV2 {
         }
     }
     struct Physiology: Decodable, Sendable {
-        let diveSeconds: Double
-        func validate(shape: String) throws {
-            guard ["orca","whale","dolphin","seal","turtle","humpback","pilot","sperm"].contains(shape),
-                  (10...600).contains(diveSeconds) else { throw NOOTAError.invalid }
+        let diveSeconds: Double?
+        let recoverySeconds: Double?
+        let activityMultiplier: Double?
+        let juvenileCapacity: Double?
+        let elderCapacity: Double?
+        let oxygenDemandFactor: Double?
+        let minimumOxygen: Double?
+        static let airShapes: Set<String> = ["orca","whale","dolphin","seal","turtle","humpback","pilot","sperm"]
+        static let legacyKeys: Set<String> = ["diveSeconds"]
+        static let dynamicKeys: Set<String> = ["diveSeconds","recoverySeconds","activityMultiplier","juvenileCapacity","elderCapacity"]
+        static let waterKeys: Set<String> = ["oxygenDemandFactor","minimumOxygen"]
+        func validate(shape: String, keys: Set<String>) throws {
+            if Self.airShapes.contains(shape) {
+                guard let diveSeconds,(10...600).contains(diveSeconds) else { throw NOOTAError.invalid }
+                if keys == Self.legacyKeys { return }
+                guard keys == Self.dynamicKeys,
+                      let recoverySeconds,(1...30).contains(recoverySeconds),
+                      let activityMultiplier,(1...3).contains(activityMultiplier),
+                      let juvenileCapacity,(0.5...1).contains(juvenileCapacity),
+                      let elderCapacity,(0.5...1).contains(elderCapacity) else { throw NOOTAError.invalid }
+            } else {
+                guard keys == Self.waterKeys,!["phyto","seaweed","zoo","krill"].contains(shape),
+                      let oxygenDemandFactor,(0.5...2).contains(oxygenDemandFactor),
+                      let minimumOxygen,(20...80).contains(minimumOxygen) else { throw NOOTAError.invalid }
+            }
         }
     }
     struct Genetics: Decodable, Sendable {
@@ -290,7 +311,12 @@ nonisolated enum NOResourceProfilesV2 {
             try reproduction.validate(shape:shape)
         }
         try decode(Behavior.self,"behavior",["aggression","territoriality"])?.validate()
-        try decode(Physiology.self,"physiology",["diveSeconds"])?.validate(shape:shape)
+        if let raw = object["physiology"] {
+            guard let physiology = raw as? [String:Any] else { throw NOOTAError.invalid }
+            let keys=Set(physiology.keys)
+            let model=try JSONDecoder().decode(Physiology.self,from:JSONSerialization.data(withJSONObject:physiology))
+            try model.validate(shape:shape,keys:keys)
+        }
         if let p = try decode(Genetics.self,"genetics",["mutationRate","mutationStrength","protogyny"]) {
             guard (0...0.25).contains(p.mutationRate),(0.25...1).contains(p.mutationStrength) else { throw NOOTAError.invalid }
             if p.protogyny {
@@ -377,6 +403,9 @@ nonisolated struct NOResourceCatalog: Decodable, Sendable {
               let capabilities,capabilities.packSchemas.contains(2) else { return false }
         return Set(["authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval"]).isSubset(of:Set(capabilities.features))
     }
+    var supportsDynamicRespiration: Bool {
+        supportsAuthoredProfiles && capabilities?.features.contains("authoredRespiration") == true
+    }
     var supportsGroupOrganization: Bool {
         supportsAuthoredProfiles && capabilities?.features.contains("authoredGroupOrganization") == true
     }
@@ -393,6 +422,7 @@ nonisolated struct NOResourceCatalog: Decodable, Sendable {
             if capabilities.features.contains("regionalFoodWeb") && !supportsRegionalFoodWeb { throw NOOTAError.invalid }
             if capabilities.features.contains(where: { ["authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval"].contains($0) }) && !supportsAuthoredProfiles { throw NOOTAError.invalid }
             if !NOResourceProfilesV2.extensionFeatures.isDisjoint(with:Set(capabilities.features)) && !supportsAuthoredProfiles { throw NOOTAError.invalid }
+            if capabilities.features.contains("authoredRespiration") && !supportsDynamicRespiration { throw NOOTAError.invalid }
             if capabilities.features.contains("authoredGroupOrganization") && (!supportsGroupOrganization || !capabilities.features.contains("authoredSocial")) { throw NOOTAError.invalid }
         }
         let groups = [species,scenes ?? []]
