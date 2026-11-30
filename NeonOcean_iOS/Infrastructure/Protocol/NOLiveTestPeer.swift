@@ -862,6 +862,10 @@ nonisolated struct NOWebRTCPlaybackEvidence: Codable, Sendable {
     var finished = false
     var failed = false
     private var lastObservation: Double?
+    init(source: String, requestedEncoder: String, profile: String, appVersion: String, appBuild: String) {
+        self.source = source; self.requestedEncoder = requestedEncoder; self.profile = profile
+        self.appVersion = appVersion; self.appBuild = appBuild
+    }
     mutating func observe(frames: Int, age: Double, nativeFrames: Int?, encoder: String?,
                           now: Double = ProcessInfo.processInfo.systemUptime) {
         guard now.isFinite, now >= startedUptime, age.isFinite, age >= 0 else { return }
