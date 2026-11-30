@@ -144,6 +144,9 @@ extension NODeviceContractTests {
         XCTAssertNil(NOSceneCommand.population(command).expectedRevision)
         XCTAssertTrue(NOSceneCommand.population(command).isMutation)
         XCTAssertThrowsError(try NOPopulationCommand.add(species:"sea_turtle",count:13,revision:3,request:req).encoded())
+        let direct=try NOPopulationCommand.catalogSpecies("orca").encoded()
+        XCTAssertEqual((try JSONSerialization.jsonObject(with:direct) as? [String:Any])?["speciesId"] as? String,"orca")
+        XCTAssertFalse(NOPopulationCommand.catalogSpecies("orca").isMutation)
         let page = try NOPopulationCommand.catalogPage("orca").encoded()
         XCTAssertEqual((try JSONSerialization.jsonObject(with:page) as? [String:Any])?["after"] as? String,"orca")
     }

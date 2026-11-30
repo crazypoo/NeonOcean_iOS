@@ -395,10 +395,14 @@ final class NOEcologyViewController: NODeviceAwareViewController {
 
 
 @MainActor
-private final class NOPopulationViewController: NODeviceAwareViewController {
+private final class NOPopulationViewController: NODeviceAwareViewController, UISearchBarDelegate {
     private let body = UIStackView()
     private let status = NOComponents.label("",secondary:true)
     private var catalog: NOPopulationReply?
+    private var catalogRows:[NOPopulationSpecies]=[]
+    private var searchText=""
+    private var availableOnly=false
+    private let catalogSearch=UISearchBar()
     private var selected: String?
     private var detail: NOPopulationReply?
     private var generation: UUID?
@@ -413,13 +417,17 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
     }
     private lazy var backButton = NOComponents.button(NOL10n.text("population.catalog")) { [weak self] in
         guard let self,!self.busy else { return }
-        self.selected = nil; self.detail = nil; self.run(.catalog)
+        self.selected = nil; self.detail = nil
+        if self.catalog != nil { self.draw() } else { self.run(.catalog) }
     }
     override func viewDidLoad() {
         super.viewDidLoad()
         titleSet(NOL10n.text("population.title"))
         heading(NOL10n.text("population.title"),detail:NOL10n.text("population.hint"))
-        addDeviceStatus(); add(status); add(refreshButton); add(backButton)
+        catalogSearch.placeholder=NOL10n.text("population.searchLoaded")
+        catalogSearch.delegate=self
+        catalogSearch.autocapitalizationType = .none
+        addDeviceStatus(); add(status); add(refreshButton); add(backButton); add(catalogSearch)
         body.axis = .vertical; body.spacing = 12; add(body)
         built = true; renderDevice(deviceSession.snapshot)
         run(.catalog)
@@ -430,7 +438,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
         if generation != snapshot.connectionGeneration {
             if busy { status.text = NOL10n.text("scene.uncertain") }
             generation = snapshot.connectionGeneration
-            token = nil; catalog = nil; detail = nil; selected = nil
+            token = nil; catalog = nil; catalogRows.removeAll(); detail = nil; selected = nil
         }
         draw()
     }
@@ -458,8 +466,14 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                     self.draw(); return
                 }
                 switch command {
-                case .catalog,.catalogPage:
-                    if case .catalog = command { self.speciesNames.removeAll() }
+                case .catalog,.catalogPage,.catalogSpecies:
+                    if case .catalogPage = command {
+                        guard self.catalog?.world==result.world,self.catalog?.revision==result.revision else {
+                            self.catalogRows.removeAll();self.catalog=nil;self.run(.catalog);return
+                        }
+                    } else { self.catalogRows.removeAll();self.speciesNames.removeAll() }
+                    let existing=Set(self.catalogRows.map(\.id))
+                    self.catalogRows.append(contentsOf:(result.species ?? []).filter{!existing.contains($0.id)})
                     for item in result.species ?? [] { self.speciesNames[item.id] = item.displayName }
                     self.catalog = result; self.selected = nil; self.detail = nil
                 case .list(let sid),.listPage(let sid,_): self.selected = sid; self.detail = result
@@ -483,6 +497,9 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                 self.draw()
             }
         }
+    }
+    func searchBar(_ searchBar:UISearchBar,textDidChange searchText:String) {
+        self.searchText=searchText;draw()
     }
     private var speciesNames: [String:String] = [:]
     private func regionName(_ id: String) -> String {
@@ -532,6 +549,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
     private func draw() {
         refreshButton.isEnabled = canRun
         backButton.isHidden = selected == nil; backButton.isEnabled = canRun
+        catalogSearch.isHidden=selected != nil
         NOLifePresentation.clear(body)
         if uncertainCommand != nil || pendingFault {
             if let pending=uncertainCommand {
@@ -587,7 +605,15 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
                 let temperature = catalog.habitatTemperature.map { " · " + NOLifePresentation.number($0) + " °C" } ?? ""
                 body.addArrangedSubview(NOComponents.label(NOL10n.text("habitat.current") + ": " + regionName(biome) + temperature,secondary:true))
             }
-            for item in catalog.species ?? [] {
+            let filter=NOComponents.button(NOL10n.text(availableOnly ? "population.showAll":"population.availableOnly")) { [weak self] in
+                guard let self else { return };self.availableOnly.toggle();self.draw()
+            }
+            body.addArrangedSubview(filter)
+            let matches=catalogRows.filter { item in
+                (!availableOnly || item.available) && (searchText.isEmpty || item.id.localizedCaseInsensitiveContains(searchText) || (item.displayName ?? NOLifePresentation.species(item.id)).localizedCaseInsensitiveContains(searchText))
+            }
+            if matches.isEmpty { body.addArrangedSubview(NOComponents.label(NOL10n.text("population.noLoadedMatch"),secondary:true)) }
+            for item in matches {
                 let open = NOComponents.button("\(item.displayName ?? NOLifePresentation.species(item.id)) · \(item.count)") { [weak self] in self?.run(.list(item.id)) }
                 open.isEnabled = canRun
                 let add = NOComponents.button(NOL10n.text("population.add"),symbol:"plus.circle") { [weak self] in
@@ -640,7 +666,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController {
         dialog.addTextField { field in field.text = "1"; field.keyboardType = .numberPad }
         dialog.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
         dialog.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.default) { [weak self,weak dialog] _ in
-            guard let self,self.canRun,let count = Int(dialog?.textFields?.first?.text ?? ""), (1...min(12,capacity)).contains(count) else { return }
+            guard let self,self.canRun,self.catalog?.revision==revision,self.catalog?.world==world,capacity>0,let count = Int(dialog?.textFields?.first?.text ?? ""), (1...min(12,capacity)).contains(count) else { return }
             self.run(.add(species:species,count:count,revision:revision,request:UUID(),world:world))
         })
         present(dialog,animated:true)

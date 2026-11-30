@@ -1469,3 +1469,12 @@
 "habitat.grassCover" = "投影海草覆盖";
 "habitat.algaeCover" = "投影海藻覆盖";
 "habitat.structureHint" = "数值为模拟单位与投影覆盖率，并非真实海洋化学浓度或面积。";
+
+"creator.installedLegacy" = "旧固件可能自动生成生物，请检查种群目录。";
+"creator.engineNotLoaded" = "资源已安装，引擎尚未加载。";
+"creator.installedSeparate" = "资源已安装；添加生物是独立操作。";
+"population.searchLoaded" = "搜索已加载物种";
+"population.availableOnly" = "只显示可添加物种";
+"population.showAll" = "显示全部已加载物种";
+"population.noLoadedMatch" = "已加载物种中没有匹配项，可继续加载。";
+"life.staleSnapshot" = "当前显示的存档可能已过期。";

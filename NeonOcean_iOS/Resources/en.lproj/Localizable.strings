@@ -1469,3 +1469,12 @@
 "habitat.grassCover" = "Projected seagrass cover";
 "habitat.algaeCover" = "Projected algae cover";
 "habitat.structureHint" = "Normalized game units and projected cover, not measured ocean chemistry or physical area.";
+
+"creator.installedLegacy" = "Legacy firmware may populate automatically; check the population catalog.";
+"creator.engineNotLoaded" = "Installed but not yet loaded by the aquarium engine.";
+"creator.installedSeparate" = "Resource installed; adding a resident is a separate operation.";
+"population.searchLoaded" = "Search loaded species";
+"population.availableOnly" = "Only eligible species";
+"population.showAll" = "Show all loaded species";
+"population.noLoadedMatch" = "No matching loaded species. Load more to continue searching.";
+"life.staleSnapshot" = "Saved snapshot may be stale.";

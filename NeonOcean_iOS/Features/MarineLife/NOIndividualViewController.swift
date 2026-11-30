@@ -18,6 +18,8 @@ final class NOIndividualViewController: NODeviceAwareViewController {
     private var previewVisual: NOCreatureVisual?
     private var previewSpecies: String?
     private var previewVisible = false
+    private var freshnessTask:Task<Void,Never>?
+    private var expectedWorld:NOPopulationWorld?
     private lazy var refresh = NOComponents.button(NOL10n.text("life.refresh")) { [weak self] in self?.load() }
     private lazy var lineage = NOComponents.button(NOL10n.text("life.lineage"), symbol: "point.3.connected.trianglepath.dotted") { [weak self] in
         guard let self, self.deviceSession.snapshot.connectionGeneration == self.generation else { return }
@@ -42,12 +44,22 @@ final class NOIndividualViewController: NODeviceAwareViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         previewVisible = true
+        if attempted && !loading { load() }
+        freshnessTask?.cancel()
+        freshnessTask=Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for:.seconds(15)) } catch { return }
+                guard let self,self.previewVisible else { return }
+                self.load()
+            }
+        }
         creaturePreview?.previewEnabled = true
         creaturePreview?.updateAnimation()
     }
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         previewVisible = false
+        freshnessTask?.cancel();freshnessTask=nil
         creaturePreview?.previewEnabled = false
         creaturePreview?.stopPreview()
     }
@@ -67,9 +79,10 @@ final class NOIndividualViewController: NODeviceAwareViewController {
     }
     private func load() {
         guard !loading, deviceSession.snapshot.canQueryLife, generation == deviceSession.snapshot.connectionGeneration else { return }
-        attempted = true; loading = true; errorKey = nil; value = nil; stamp = nil; available = nil
+        attempted = true; loading = true; errorKey = nil
+        expectedWorld=deviceSession.snapshot.dashboard.status?.world
         renderDevice(deviceSession.snapshot)
-        let session = deviceSession, generation = generation, uuid = uuid
+        let session = deviceSession, generation = generation, uuid = uuid, world=expectedWorld
         Task { [weak self] in
             do {
                 let raw = try await session.queryLife(.individual(uuid: uuid), generation: generation)
@@ -77,6 +90,7 @@ final class NOIndividualViewController: NODeviceAwareViewController {
                 let stamp = try envelope.stamp()
                 if envelope.available { try envelope.record?.validate(id: uuid) }
                 guard let self, session.snapshot.connectionGeneration == generation else { return }
+                if let world,stamp?.world != world || session.snapshot.dashboard.status?.world != world { throw NOLifeFailure.invalid }
                 self.value = envelope.available ? envelope.record : nil
                 self.stamp = stamp; self.available = envelope.available
             } catch {
@@ -92,8 +106,9 @@ final class NOIndividualViewController: NODeviceAwareViewController {
         NOLifePresentation.clear(body)
         func message(_ key: String) { body.addArrangedSubview(NOComponents.label(NOL10n.text(key), secondary: true)) }
         guard valid else { message("life.connectionChanged"); return }
-        if loading { message("state.loading"); return }
-        if let errorKey { message(errorKey); return }
+        if loading { message("state.loading"); if value==nil { return } }
+        if let errorKey { message(errorKey); if value==nil { return } }
+        if let stamp,Date().timeIntervalSince1970-stamp.savedAt>30 { message("life.staleSnapshot") }
         if let stamp { body.addArrangedSubview(NOComponents.label(NOLifePresentation.stamp(stamp), secondary: true)) }
         guard let v = value else { message(available == false ? "device.noSnapshot" : available == true ? "life.individualMissing" : "life.loadHint"); return }
         let f = NOLifePresentation.self

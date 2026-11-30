@@ -208,6 +208,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         token = id; message.text = NOL10n.text("state.loading")
         task = Task { @MainActor [weak self] in
             var installed = false
+            var admissionMessage:String?
             do {
                 @MainActor func check() throws {
                     try Task.checkCancellation()
@@ -229,29 +230,43 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
                     // Installation is durable. Query authoritative population before one explicit add.
                     // Never retry a mutation, including after a disconnect or revision conflict.
                     try check()
-                    var command = NOPopulationCommand.catalog
-                    var added = false
-                    var seen = Set<String>()
-                    for _ in 0..<100 {
-                        let receipt = try await session.queryScene(.population(command),generation:generation)
-                        let reply = try NODeviceDecoder.decode(NOPopulationReply.self,from:receipt.bytes)
-                        try reply.validate(for:command)
-                        guard !scoped || (targetWorld != nil && reply.world == targetWorld) else { throw NOOTAError.uncertain }
-                        guard reply.ok,let revision = reply.revision,let capacity = reply.capacity else { throw NOOTAError.uncertain }
-                        if let item = reply.species?.first(where:{$0.id == entry.resourceID}) {
-                            guard item.available,capacity>0 else { break }
-                            try check()
-                            let add = NOPopulationCommand.add(species:entry.resourceID,count:1,revision:revision,request:UUID(),world:reply.world)
-                            let response = try await session.queryScene(.population(add),generation:generation)
-                            let result = try NODeviceDecoder.decode(NOPopulationReply.self,from:response.bytes)
-                            try result.validate(for:add)
-                            guard result.ok,result.affected?.count == 1 else { throw NOOTAError.uncertain }
-                            added = true; break
-                        }
-                        guard let next = reply.next,seen.insert(next).inserted else { break }
-                        command = .catalogPage(next)
+                    // Older firmware may auto-spawn on installation. Never
+                    // silently add another animal when that capability is absent.
+                    guard session.snapshot.dashboard.info?.capabilities.contains("population_exact_v1") == true else {
+                        admissionMessage="creator.installedLegacy"
+                        throw NOOTAError.uncertain
                     }
-                    guard added else { throw NOOTAError.uncertain }
+                    let command=NOPopulationCommand.catalogSpecies(entry.resourceID)
+                    var reply:NOPopulationReply?
+                    // Registry poll is asynchronous. Retry only the read, at
+                    // most three times; the mutation is sent once.
+                    for attempt in 0..<3 {
+                        try check()
+                        let receipt=try await session.queryScene(.population(command),generation:generation)
+                        let result=try NODeviceDecoder.decode(NOPopulationReply.self,from:receipt.bytes)
+                        try result.validate(for:command)
+                        guard !scoped || (targetWorld != nil && result.world==targetWorld) else { throw NOOTAError.uncertain }
+                        guard result.ok else { throw NOOTAError.uncertain }
+                        reply=result
+                        if result.species?.first?.engineLoaded==true { break }
+                        if attempt<2 { try await Task.sleep(for:.seconds(1)) }
+                    }
+                    guard let reply,let item=reply.species?.first,item.engineLoaded==true,
+                          let revision=reply.revision,let capacity=reply.capacity else {
+                        admissionMessage="creator.engineNotLoaded"
+                        throw NOOTAError.uncertain
+                    }
+                    guard capacity>0 else { admissionMessage="population.error.capacity_full";throw NOOTAError.uncertain }
+                    guard item.available else { admissionMessage="population.error."+(item.habitatReason ?? "invalid");throw NOOTAError.uncertain }
+                    try check()
+                    let add=NOPopulationCommand.add(species:entry.resourceID,count:1,revision:revision,request:UUID(),world:reply.world)
+                    let response=try await session.queryScene(.population(add),generation:generation)
+                    let result=try NODeviceDecoder.decode(NOPopulationReply.self,from:response.bytes)
+                    try result.validate(for:add)
+                    guard result.ok,result.affected?.count==1 else {
+                        if let reason=result.error,reason != "engine_uncertain" { admissionMessage="population.error."+reason }
+                        throw NOOTAError.uncertain
+                    }
                 }
                 guard let self,self.token == id else { return }
                 self.message.text = NOL10n.text(entry.scene ? "creator.sceneInstalled" : "creator.swimming")
@@ -259,7 +274,10 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
                 UIView.animate(withDuration:0.8) { self.transferLabel.alpha = 1 }
             } catch {
                 guard let self,self.token == id else { return }
-                self.message.text = NOL10n.text(installed ? "creator.installedCheck" : NOOTAPresentation.error(error))
+                if installed,let key=admissionMessage {
+                    let reason=NOL10n.text(key)
+                    self.message.text=NOL10n.text("creator.installedSeparate")+" · "+(reason==key ? NOL10n.text("creator.installedCheck") : reason)
+                } else { self.message.text = NOL10n.text(installed ? "creator.installedCheck" : NOOTAPresentation.error(error)) }
             }
             guard let self,self.token == id else { return }
             self.task = nil; self.token = nil; self.catalog = nil; self.catalogRenderKey = nil

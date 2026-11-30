@@ -346,7 +346,7 @@ nonisolated enum NOPopulationCommand: Sendable {
     static func validCompanionName(_ name:String)->Bool {
         name.unicodeScalars.count<=32 && name==name.trimmingCharacters(in:.whitespacesAndNewlines) && name.rangeOfCharacter(from:.controlCharacters)==nil
     }
-    case catalog, catalogPage(String), list(String), listPage(String, UUID)
+    case catalog, catalogPage(String), catalogSpecies(String), list(String), listPage(String, UUID)
     case add(species: String,count: Int,revision: Int,request: UUID,world: NOPopulationWorld? = nil)
     case remove(species: String,uuid: UUID,revision: Int,request: UUID,world: NOPopulationWorld? = nil)
     case habitatPolicy(String,revision: Int,request: UUID,world: NOPopulationWorld? = nil)
@@ -390,6 +390,7 @@ nonisolated enum NOPopulationCommand: Sendable {
         case .catalogPage(let after):
             guard NOSceneSchema.id(after) else { throw NOSceneFailure.invalid }
             value = .init(op:"population_catalog",after:after)
+        case .catalogSpecies(let id): value = .init(op:"population_catalog",speciesId:id)
         case .list(let id): value = .init(op:"population_list",speciesId:id)
         case .listPage(let id,let after): value = .init(op:"population_list",speciesId:id,after:after.uuidString.lowercased())
         case .add(let id,let count,let rev,let req,_):
@@ -435,6 +436,7 @@ nonisolated struct NOPopulationSpecies: Decodable, Sendable {
     var habitatWarning: String? = nil
     var recommendedBiomes: [String]? = nil
     var habitatDiagnostic: NOHabitatDiagnostic? = nil
+    var engineLoaded: Bool? = nil
 }
 nonisolated struct NOPopulationIndividual: Decodable, Sendable {
     let uuid: UUID
@@ -478,7 +480,10 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
         if let expected = command.world,world != expected { throw NOSceneFailure.uncertain }
         guard let revision,(0..<2147483647).contains(revision) else { throw NOSceneFailure.invalid }
         switch command {
-        case .catalog,.catalogPage:
+        case .catalog,.catalogPage,.catalogSpecies:
+            if case .catalogSpecies(let id)=command {
+                guard next==nil,(species?.count ?? 0)<=1,species?.allSatisfy({$0.id==id}) == true else { throw NOSceneFailure.invalid }
+            }
             guard habitatPolicy.map(Self.policies.contains) ?? true,
                   habitatBiome.map(NOFoodWebPage.biomes.contains) ?? true,
                   habitatTemperature.map({$0.isFinite && (-2...40).contains($0)}) ?? true,
