@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Compression)
+import Compression
+#endif
 
 nonisolated enum NOOTAError: Error, Equatable, Sendable {
     case invalid, busy, unavailable, disconnected, uncertain, timeout, storage
@@ -476,4 +479,80 @@ nonisolated enum NOSoftwareV1 {
         }
     }
     enum Outcome: String, Sendable { case installed, rolledBack, failed, waiting, uncertain }
+}
+
+
+/// Bounded advisory metadata inspection only. The device still authenticates
+/// the complete ZIP, signature, digest, dependencies and world admission.
+/// Unsupported ZIP framing is deliberately left to the existing server verifier.
+nonisolated struct NOResourcePackageRequirements: Sendable {
+    let schema: Int
+    let minimum: String
+    let features: Set<String>
+    static func inspect(_ archive: Data) -> Self? {
+        guard (1...NOResourceV1.maxArchive).contains(archive.count) else { return nil }
+        let bytes=Array(archive)
+        func u16(_ i:Int)->Int { Int(bytes[i]) | (Int(bytes[i+1]) << 8) }
+        func u32(_ i:Int)->Int { u16(i) | (u16(i+2) << 16) }
+        var offset=0
+        var entries:[String:Data]=[:]
+        while offset+4<=bytes.count && u32(offset)==0x04034b50 {
+            guard entries.count<3,offset+30<=bytes.count else { return nil }
+            let flags=u16(offset+6),method=u16(offset+8)
+            let compressed=u32(offset+18),size=u32(offset+22)
+            let nameLength=u16(offset+26),extraLength=u16(offset+28)
+            let start=offset+30+nameLength+extraLength
+            guard flags & ~0x0800 == 0,(method==0 || method==8),(1...16384).contains(size),
+                  compressed>0,start<=bytes.count,compressed<=bytes.count-start,
+                  (1...64).contains(nameLength),
+                  let name=String(bytes:bytes[(offset+30)..<(offset+30+nameLength)],encoding:.utf8),
+                  ["manifest.json","creature.json","scene.json","signature.bin"].contains(name),entries[name]==nil else { return nil }
+            let payload=Array(bytes[start..<(start+compressed)])
+            if method==0 {
+                guard compressed==size else { return nil }
+                entries[name]=Data(payload)
+            } else {
+                #if canImport(Compression)
+                var output=[UInt8](repeating:0,count:size+1)
+                let decoded=output.withUnsafeMutableBufferPointer { dest in
+                    payload.withUnsafeBufferPointer { src in
+                        compression_decode_buffer(dest.baseAddress!,dest.count,src.baseAddress!,src.count,nil,COMPRESSION_ZLIB)
+                    }
+                }
+                guard decoded==size else { return nil }
+                entries[name]=Data(output.prefix(size))
+                #else
+                return nil
+                #endif
+            }
+            offset=start+compressed
+        }
+        guard offset+4<=bytes.count,u32(offset)==0x02014b50,entries.count==3,
+              entries["signature.bin"]?.count==64,
+              let manifest=entries["manifest.json"],
+              let object=(try? JSONSerialization.jsonObject(with:manifest)) as? [String:Any],
+              let schema=object["schemaVersion"] as? Int,schema>0,
+              let minimum=object["minEngineVersion"] as? String,(try? NOResourceVersion(minimum)) != nil,
+              let type=object["packageType"] as? String ?? (entries["creature.json"] != nil ? "creature" : nil),
+              ["creature","scene"].contains(type),
+              let data=entries[type=="scene" ? "scene.json" : "creature.json"],
+              let spec=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any] else { return nil }
+        let mapping=["habitat":"regionalHabitat","trophic":"regionalFoodWeb","lifecycle":"authoredLifecycle",
+                     "reproduction":"authoredReproduction","behavior":"authoredBehavior","physiology":"authoredDiveInterval",
+                     "genetics":"authoredGenetics","social":"authoredSocial","combat":"authoredCombat",
+                     "migration":"authoredLocalMigration","substrate":"authoredSubstrate","metabolism":"authoredMetabolism"]
+        var features=Set(mapping.compactMap { key,value in spec[key] != nil ? value : nil })
+        if (spec["social"] as? [String:Any])?["organization"] != nil { features.insert("authoredGroupOrganization") }
+        if let physiology=spec["physiology"] as? [String:Any],Set(physiology.keys) != ["diveSeconds"] { features.insert("authoredRespiration") }
+        return Self(schema:schema,minimum:minimum,features:features)
+    }
+    func blockKey(catalog: NOResourceCatalog?) -> String? {
+        guard let catalog else { return schema>=2 ? "ota.refreshCompatibility" : nil }
+        if let version=catalog.engineVersion,let installed=try? NOResourceVersion(version),let required=try? NOResourceVersion(minimum),installed<required { return "ota.incompatibleEngine" }
+        if schema>=2 && (catalog.engineVersion==nil || catalog.capabilities==nil) { return "ota.incompatibleEngine" }
+        if let capabilities=catalog.capabilities {
+            if !capabilities.packSchemas.contains(schema) || !features.isSubset(of:Set(capabilities.features)) { return "ota.incompatibleEngine" }
+        }
+        return nil
+    }
 }
