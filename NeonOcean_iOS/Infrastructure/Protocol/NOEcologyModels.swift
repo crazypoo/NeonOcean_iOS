@@ -239,25 +239,48 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
     var fecalMass: Double? = nil
     var excretions: Int? = nil
     static let ledgerKeys: Set<String> = ["stockOpening","stockAdded","stockRemoved","detritusOpening","detritusAdded","detritusScavenged","detritusMineralized","detritusOverflow","gutOverflow","foodConsumed","foodExpired"]
-    static func validateLedger(_ ledger:[String:Double], stockCurrent:Double,detritusCurrent:Double?) throws {
+    static func validateLedger(_ ledger:[String:Double], stockCurrent:Double,detritusCurrent:Double?, diagnosticGate:NOSixPoolGate?=nil) throws {
         guard Set(ledger.keys)==ledgerKeys,ledger.values.allSatisfy({$0.isFinite && $0>=0}),stockCurrent.isFinite,let waste=detritusCurrent,waste.isFinite,(0...2400).contains(waste) else { throw NOTransactionV1.Failure.invalidModel }
         let opening=ledger["stockOpening",default:0], added=ledger["stockAdded",default:0], removed=ledger["stockRemoved",default:0]
         let wasteOpening=ledger["detritusOpening",default:0], wasteAdded=ledger["detritusAdded",default:0]
         let wasteRemoved=ledger["detritusScavenged",default:0]+ledger["detritusMineralized",default:0]+ledger["detritusOverflow",default:0]
-        guard abs(stockCurrent-(opening+added-removed))<=max(0.001,added*0.00000001),abs(waste-(wasteOpening+wasteAdded-wasteRemoved))<=max(0.001,wasteAdded*0.00000001) else { throw NOTransactionV1.Failure.invalidModel }
+        let stockResidual=stockCurrent-(opening+added-removed)
+        let detritusResidual=waste-(wasteOpening+wasteAdded-wasteRemoved)
+        guard stockResidual.isFinite,detritusResidual.isFinite else { throw NOTransactionV1.Failure.invalidModel }
+        if let gate=diagnosticGate {
+            try gate.validate()
+            guard abs(stockResidual-gate.stockResidual)<=max(1e-8,gate.tolerance*1e-4),
+                  abs(detritusResidual-gate.detritusResidual)<=max(1e-8,gate.tolerance*1e-4) else { throw NOTransactionV1.Failure.invalidModel }
+            if !gate.passed { return } // coherent failing snapshot is inspectable
+        }
+        guard abs(stockResidual)<=max(0.001,added*0.00000001),abs(detritusResidual)<=max(0.001,wasteAdded*0.00000001) else { throw NOTransactionV1.Failure.invalidModel }
     }
     static let materialKeys: Set<String> = ["digestOpening","digestIn","digestOut","gutOpening","gutIn","gutOut","mineralOpening","mineralIn","mineralOut","respired","gutExport","mineralExport","removedReserve","bodyInput","totalOpening","externalInput","externalOutput","digestCurrent","gutCurrent","mineralCurrent","totalCurrent","residual"]
-    static func validateMaterial(_ ledger:[String:Double],stocks:Double,waste:Double) throws {
+    static func validateMaterial(_ ledger:[String:Double],stocks:Double,waste:Double,diagnosticGate:NOSixPoolGate?=nil) throws {
         guard Set(ledger.keys)==materialKeys,stocks.isFinite,waste.isFinite,stocks>=0,waste>=0,ledger.allSatisfy({ $0.value.isFinite && ($0.key=="residual" || $0.value>=0) }) else { throw NOTransactionV1.Failure.invalidModel }
         func v(_ key:String)->Double { ledger[key,default:0] }
+        var poolMax=0.0
+        var poolsPass=true
         for pool in ["digest","gut","mineral"] {
             let current=v(pool+"Current"), added=v(pool+"In")
-            guard abs(current-(v(pool+"Opening")+added-v(pool+"Out")))<=max(0.002,added*0.00000001) else { throw NOTransactionV1.Failure.invalidModel }
+            let residual=current-(v(pool+"Opening")+added-v(pool+"Out"))
+            guard residual.isFinite else { throw NOTransactionV1.Failure.invalidModel }
+            poolMax=max(poolMax,abs(residual))
+            poolsPass=poolsPass && abs(residual)<=max(0.002,added*1e-8)
         }
         let total=stocks+waste+v("digestCurrent")+v("gutCurrent")+v("mineralCurrent")
         let residual=total-(v("totalOpening")+v("externalInput")-v("externalOutput"))
         let tolerance=max(0.005,v("externalInput")*0.00000001)
-        guard total.isFinite,abs(v("totalCurrent")-total)<=tolerance,abs(residual)<=tolerance,abs(v("residual")-residual)<=tolerance,v("gutCurrent")<=2500.001,v("mineralCurrent")<=100/0.014+0.001 else { throw NOTransactionV1.Failure.invalidModel }
+        guard total.isFinite,residual.isFinite,abs(v("totalCurrent")-total)<=tolerance,
+              abs(v("residual")-residual)<=max(1e-8,tolerance*1e-4),
+              v("gutCurrent")<=2500.001,v("mineralCurrent")<=100/0.014+0.001 else { throw NOTransactionV1.Failure.invalidModel }
+        if let gate=diagnosticGate {
+            try gate.validate()
+            guard abs(gate.fiveResidual-residual)<=max(1e-8,gate.tolerance*1e-4),
+                  abs(gate.poolMaxResidual-poolMax)<=max(1e-8,gate.poolTolerance*1e-4) else { throw NOTransactionV1.Failure.invalidModel }
+            if !gate.passed { return }
+        }
+        guard poolsPass,abs(residual)<=tolerance else { throw NOTransactionV1.Failure.invalidModel }
     }
     static let bodyShadowKeys:Set<String>=["opening","founders","births","growth","shrinkage","deaths","removals","immigration","emigration","predationTransfer","carcassTransfer","current","residual"]
     static func validateBodyShadow(_ v:[String:Double]) throws {
@@ -300,13 +323,13 @@ nonisolated struct NOEcologicalBalance: Decodable, Equatable, Sendable {
               }) else { throw NOLifeFailure.invalid }
         if let material=materialLedger {
             guard let waste=detritusCurrent else { throw NOTransactionV1.Failure.invalidModel }
-            try Self.validateMaterial(material,stocks:stocks.values.reduce(0,+),waste:waste)
+            try Self.validateMaterial(material,stocks:stocks.values.reduce(0,+),waste:waste,diagnosticGate:sixPoolGate)
         }
         if let stages=parasiteStages {
             guard Set(stages.keys)==Set(["eggs","larvae","attached","cleaned","juvenile","mature"]),stages.values.allSatisfy({$0.isFinite && $0>=0}),stages["eggs",default:0]<=10,stages["larvae",default:0]<=10,let load=parasiteLoad,abs(stages["juvenile",default:0]+stages["mature",default:0]-load)<=0.001 else { throw NOTransactionV1.Failure.invalidModel }
         }
         if let ledger = resourceLedger {
-            try Self.validateLedger(ledger,stockCurrent:stocks.values.reduce(0,+),detritusCurrent:detritusCurrent)
+            try Self.validateLedger(ledger,stockCurrent:stocks.values.reduce(0,+),detritusCurrent:detritusCurrent,diagnosticGate:sixPoolGate)
             guard let hosts=parasiteHosts, (0...100).contains(hosts), let load=parasiteLoad,load.isFinite,(0...Double(hosts)).contains(load) else { throw NOTransactionV1.Failure.invalidModel }
         } else if detritusCurrent != nil || parasiteHosts != nil || parasiteLoad != nil { throw NOTransactionV1.Failure.invalidModel }
         let base = Set(["phyto","zoo","krill","seaweed"])
@@ -517,7 +540,7 @@ nonisolated struct NOCurrentFoodWebPage: Decodable, Sendable {
 }
 
 
-nonisolated struct NOSixPoolGate: Decodable, Sendable {
+nonisolated struct NOSixPoolGate: Decodable, Equatable, Sendable {
     let opening:Double
     let input:Double
     let output:Double

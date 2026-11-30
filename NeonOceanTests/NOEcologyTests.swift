@@ -180,6 +180,23 @@ nonisolated final class NOEcologyTests: XCTestCase {
         let wire=try XCTUnwrap(JSONSerialization.jsonObject(with:NODeviceCommand.foodWebCurrent(offset:0,limit:20,stamp:nil,includeInteractions:true).encoded()) as? [String:Any])
         XCTAssertEqual(wire["includeInteractions"] as? Bool,true)
     }
+    func testCoherentFailingLedgerRemainsInspectable() throws {
+        let raw = #"{"opening":100,"input":1,"output":0,"current":100,"residual":-1,"tolerance":0.005,"poolTolerance":0.002,"poolMaxResidual":0,"stockResidual":-1,"detritusResidual":0,"fiveResidual":-1,"bodyResidual":0,"transferMismatch":0,"unclassifiedGrowth":0,"unclassifiedShrinkage":0,"passed":false,"mode":"parallel_calibration"}"#
+        let gate=try JSONDecoder().decode(NOSixPoolGate.self,from:Data(raw.utf8))
+        try gate.validate()
+        var material=Dictionary(uniqueKeysWithValues:NOEcologicalBalance.materialKeys.map{($0,0.0)})
+        material["totalOpening"]=100;material["externalInput"]=1;material["totalCurrent"]=100;material["residual"] = -1
+        XCTAssertThrowsError(try NOEcologicalBalance.validateMaterial(material,stocks:100,waste:0))
+        try NOEcologicalBalance.validateMaterial(material,stocks:100,waste:0,diagnosticGate:gate)
+        var resource=Dictionary(uniqueKeysWithValues:NOEcologicalBalance.ledgerKeys.map{($0,0.0)})
+        resource["stockOpening"]=100;resource["stockAdded"]=1
+        XCTAssertThrowsError(try NOEcologicalBalance.validateLedger(resource,stockCurrent:100,detritusCurrent:0))
+        try NOEcologicalBalance.validateLedger(resource,stockCurrent:100,detritusCurrent:0,diagnosticGate:gate)
+        material["residual"]=0
+        XCTAssertThrowsError(try NOEcologicalBalance.validateMaterial(material,stocks:100,waste:0,diagnosticGate:gate))
+        resource["stockAdded"]=2
+        XCTAssertThrowsError(try NOEcologicalBalance.validateLedger(resource,stockCurrent:100,detritusCurrent:0,diagnosticGate:gate))
+    }
     func testFivePoolMaterialLedger() throws {
         var v=Dictionary(uniqueKeysWithValues:NOEcologicalBalance.materialKeys.map{($0,0.0)})
         v["digestOpening"]=2; v["digestCurrent"]=2
