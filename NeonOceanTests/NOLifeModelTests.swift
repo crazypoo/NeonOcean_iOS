@@ -73,6 +73,10 @@ nonisolated final class NOLifeModelTests: XCTestCase {
             try decoded.validate()
             XCTAssertEqual(decoded.reproductionStrategy,strategy)
         }
+        json["reproductionEvidence"] = "game_approximation"
+        let documented = try JSONDecoder().decode(NOLifeSummary.self, from: JSONSerialization.data(withJSONObject: json))
+        try documented.validate()
+        XCTAssertEqual(documented.reproductionEvidence,"game_approximation")
         json["reproductionStrategy"] = "invented"
         let invalid = try JSONDecoder().decode(NOLifeSummary.self, from: JSONSerialization.data(withJSONObject: json))
         XCTAssertThrowsError(try invalid.validate())

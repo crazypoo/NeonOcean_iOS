@@ -1456,3 +1456,5 @@
 "eco.event.creature.life.egg_handoff" = "雄鳥接手孵卵";
 
 "setup.ventField" = "實驗性熱液噴口（有限化學能量，可選管蟲）";
+
+"companion.reproductionEvidence" = "繁殖證據等級";

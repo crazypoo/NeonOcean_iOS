@@ -1456,3 +1456,5 @@
 "eco.event.creature.life.egg_handoff" = "Egg transferred for incubation";
 
 "setup.ventField" = "Experimental hydrothermal vent (finite chemical energy; optional tube worms)";
+
+"companion.reproductionEvidence" = "Reproduction evidence";

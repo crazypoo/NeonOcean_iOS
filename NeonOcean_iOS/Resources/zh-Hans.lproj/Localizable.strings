@@ -1456,3 +1456,5 @@
 "eco.event.creature.life.egg_handoff" = "雄鸟接手孵卵";
 
 "setup.ventField" = "实验性热液喷口（有限化学能量，可选管虫）";
+
+"companion.reproductionEvidence" = "繁殖证据等级";
