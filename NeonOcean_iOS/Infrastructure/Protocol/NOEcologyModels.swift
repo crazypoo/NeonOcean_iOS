@@ -609,7 +609,12 @@ nonisolated struct NOSixPoolGate: Decodable, Equatable, Sendable {
                 let incoming=["founders","births","growth","immigration"].reduce(0.0){$0+body[$1,default:0]}
                 let outgoing=["shrinkage","deaths","removals","emigration"].reduce(0.0){$0+body[$1,default:0]}
                 let expected=max(0.002,max(incoming,outgoing)*1e-8)
-                guard abs(bodyTolerance-expected)<=max(1e-9,expected*1e-8) else { throw NOLifeFailure.invalid }
+                let openingMass=body["opening",default:0]+incoming
+                let calculated=body["current",default:0]-(openingMass-outgoing)
+                let rounding=max(1e-8,max(abs(openingMass),abs(outgoing))*1e-12)
+                guard calculated.isFinite,
+                      abs(bodyResidual-calculated)<=rounding,
+                      abs(bodyTolerance-expected)<=max(1e-9,expected*1e-8) else { throw NOLifeFailure.invalid }
             }
             if let material {
                 try match(opening,body["opening",default:.nan]+material["totalOpening",default:.nan])
