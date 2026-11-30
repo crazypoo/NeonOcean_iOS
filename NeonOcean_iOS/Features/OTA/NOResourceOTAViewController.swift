@@ -1294,6 +1294,7 @@ private final class NOResourceProfileFormController: UIViewController {
             Section("trophic",[Field("role",.choice(["producer","consumer","filter","scavenger"]),producer ? "producer" : "consumer"),Field("stocks",.ids,producer ? [] as [String] : ["zoo"]),Field("prey",.ids,[] as [String])]),
             Section("lifecycle",[Field("maturityDays",.decimal,30.0),Field("lifespanDays",.decimal,365.0),Field("gestationDays",.decimal,3.0),Field("interBirthDays",.decimal,30.0)]),
             Section("reproduction",[Field("kind",.choice(["egg","live","bud","male_brood"]),birth),Field("habitat",.choice(["water","shore","ice","freshwater","deep"]),"water"),Field("offspring",.integerPair,[1,3]),Field("parentalCare",.decimal,0.4),Field("singleEpisode",.flag,false),Field("protandry",.flag,false)]),
+            Section("breedingSchedule",[Field("seasonMask",.integer,15),Field("eggIncubation",.choice(["independent","father"]),"independent")]),
             Section("behavior",[Field("aggression",.decimal,0.2),Field("territoriality",.decimal,0.3)]),
         ] + breathing + [
             Section("genetics",[Field("mutationRate",.decimal,0.04),Field("mutationStrength",.decimal,0.5),Field("protogyny",.flag,false)]),
@@ -1328,7 +1329,10 @@ private final class NOResourceProfileFormController: UIViewController {
         for section in definitions() {
             let existing: [String:Any]?
             if section.key=="organization" { existing=(source["social"] as? [String:Any])?["organization"] as? [String:Any] }
-            else if section.key=="respiration" {
+            else if section.key=="breedingSchedule" {
+                let profile=source["reproduction"] as? [String:Any]
+                existing=(profile?["seasonMask"] != nil || profile?["eggIncubation"] != nil) ? profile : nil
+            } else if section.key=="respiration" {
                 let profile=source["physiology"] as? [String:Any]
                 existing=profile?["recoverySeconds"] != nil ? profile : nil
             } else { existing=source[section.key] as? [String:Any] }
@@ -1410,7 +1414,12 @@ private final class NOResourceProfileFormController: UIViewController {
             var result=source
             var organization:[String:Any]?
             var dynamicRespiration:[String:Any]?
+            var breedingSchedule:[String:Any]?
             for section in inputs {
+                if section.key=="breedingSchedule" {
+                    if section.enabled.isOn { breedingSchedule=try Dictionary(uniqueKeysWithValues:section.readers.map{($0.0,try $0.1())}) }
+                    continue
+                }
                 if section.key=="respiration" {
                     if section.enabled.isOn { dynamicRespiration=try Dictionary(uniqueKeysWithValues:section.readers.map{($0.0,try $0.1())}) }
                     continue
@@ -1431,6 +1440,10 @@ private final class NOResourceProfileFormController: UIViewController {
                 apply(String(decoding:data,as:UTF8.self))
                 navigationController?.popViewController(animated:true)
                 return
+            }
+            if let breedingSchedule {
+                guard var reproduction=result["reproduction"] as? [String:Any] else { throw NOOTAError.invalid }
+                reproduction.merge(breedingSchedule){ _,new in new }; result["reproduction"]=reproduction
             }
             if let dynamicRespiration {
                 guard var physiology=result["physiology"] as? [String:Any],physiology["diveSeconds"] != nil else { throw NOOTAError.invalid }
