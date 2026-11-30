@@ -3,10 +3,10 @@ import UIKit
 import Network
 @preconcurrency import WebRTC
 
-/// Lab-only test receiver; the caller owns a foreground Task and cancels on dismissal.
-/// WebRTC objects stay on the main actor; delegate callbacks export only value data.
+/// Reusable foreground receive-only WebRTC session. Keep the old source file
+/// in the explicit Xcode target; the DEBUG controller uses the same session.
 @MainActor
-final class NOLiveTestPeer {
+final class NOWebRTCSession {
     enum Failure: Error, Equatable { case unavailable, busy, negotiation, invalidReply, candidateLimit, firstFrameTimeout, frameFrozen, hardwareUnqualified }
     enum Source: String {
         case test, aquarium
@@ -25,6 +25,10 @@ final class NOLiveTestPeer {
     private var reducePending = false
     private var fallbackText = ""
     private var hardwareAttempt = false
+    private var sharedActive = false
+    private var congestionReduced = false
+    private(set) var nativeStats = NOWebRTCStats()
+    var videoSize: CGSize { counter.size }
     var frameIsStale: Bool { decodedFrames == 0 || counter.ageSeconds > 3 }
     private struct ProbeReply: Decodable {
         let state: String
@@ -34,13 +38,27 @@ final class NOLiveTestPeer {
         let actualLevel: String?
         let profileLevelId: String?
     }
-    func reduceCaptureLoad() { if running { reducePending = true } }
+    func reduceCaptureLoad() {
+        guard running else { return }
+        if sharedActive {
+            detail = "Shared encoder: quality stays fixed for all viewers"
+            return
+        }
+        reducePending = true
+    }
     private static let factory: RTCPeerConnectionFactory = {
         RTCInitializeSSL()
         return RTCPeerConnectionFactory(encoderFactory: RTCDefaultVideoEncoderFactory(),
                                         decoderFactory: RTCDefaultVideoDecoderFactory())
     }()
     let view = RTCMTLVideoView(frame: .zero)
+    init() {
+        view.videoContentMode = .scaleAspectFit
+        view.backgroundColor = .black
+        view.clipsToBounds = true
+        view.isAccessibilityElement = true
+        view.accessibilityLabel = "Live aquarium video"
+    }
     private var running = false
     private var track: RTCVideoTrack?
     private var bridge = NOLivePeerCallbacks()
@@ -106,6 +124,27 @@ final class NOLiveTestPeer {
         let h264OfferedLevel: String?
         let h264AnswerLevel: String?
         let h264ActualLevel: String?
+        let h264ProbeLevel: String?
+        let sharedEncoder: Bool?
+        let sharedViewers: Int?
+        let sharedEncoderFrames: Int?
+        let sharedKeyframeRequests: Int?
+        let sharedKeyframeAccepted: Int?
+        let peerQueueDepth: Int?
+        let peerQueueDrops: Int?
+        let peerWaitingForIDR: Bool?
+        let congestionHint: Bool?
+        let rtcp: RTCPStats?
+    }
+    private struct RTCPStats: Decodable {
+        let packetsSent: Int?
+        let bytesSent: Int?
+        let nackCount: Int?
+        let pliCount: Int?
+        let firCount: Int?
+        let forceKeyUnitEvents: Int?
+        let fractionLost: Double?
+        let roundTripTimeMs: Double?
     }
 
     /// Blocks until cancellation/error. Do not call from a detached or background task.
@@ -131,13 +170,17 @@ final class NOLiveTestPeer {
                     "live_ended_live_answer_codec_or_direction", "live_ended_negotiation_callback_failed",
                     "live_ended_live_appsrc_push", "live_v4l2_probe_required",
                     "live_h264_level_unsupported", "live_ended_live_answer_level_missing",
-                    "live_ended_live_answer_level_invalid", "live_ended_live_answer_level_mismatch"
+                    "live_ended_live_answer_level_invalid", "live_ended_live_answer_level_mismatch",
+                    "live_ended_live_encoder_sps_preflight_failed", "live_ended_live_answer_packetization_invalid",
+                    "live_ended_live_shared_encoder_bus_error", "live_ended_live_shared_encoder_caps_mismatch",
+                    "live_ended_live_shared_encoder_sps_mismatch", "live_ended_live_shared_encoder_start_failed",
+                    "live_ended_live_shared_encoder_push_failed"
                 ]
                 hardwareError = codes.contains(http.code ?? "")
             } else {
                 hardwareError = false
             }
-            guard source == .aquarium, encoder == .auto, hardwareAttempt, hardwareError,
+            guard source == .aquarium, encoder == .auto, !sharedActive, hardwareAttempt, hardwareError,
                   !Task.isCancelled else { throw error }
             fallbackText = "V4L2 failed: \(errorText(error)); retrying software (once)"
             mark("waiting for encoder release", fallbackText)
@@ -161,6 +204,9 @@ final class NOLiveTestPeer {
         bridge = NOLivePeerCallbacks()
         counter = NOLiveFrameCounter()
         hardwareAttempt = false
+        sharedActive = false
+        congestionReduced = false
+        nativeStats = NOWebRTCStats()
         statisticsText = "RTP packets: — · DTLS: —"
         serverText = "Pi: —"; remoteCandidates = 0
         mediaText = ""; currentCaptureFps = nil; currentBitrate = nil
@@ -171,20 +217,33 @@ final class NOLiveTestPeer {
             track = nil
             connection?.close(); connection = nil
         }
-        let cap = try await device.liveCapabilities(generation: generation)
+        let signaling = NOWebRTCSignalingAdapter(device: device, generation: generation)
+        let cap = try await signaling.capabilities()
         guard cap.supported, (source == .test ? cap.testSource == true : cap.aquariumSource == true) else {
             mark("capabilities", "requested source unavailable"); throw Failure.unavailable
         }
         var selectedEncoder = encoder
-        if source == .aquarium, encoder != .software {
+        var selectedProfile = profile
+        sharedActive = cap.sharedMedia == true && source == .aquarium
+        if sharedActive, let active = cap.sharedEncoder, let existing = Encoder(rawValue: active) {
+            guard cap.sharedStarting != true, cap.mediaBusy != true else { throw Failure.busy }
+            guard encoder == .auto || encoder == existing else { throw Failure.busy }
+            if let current = cap.sharedProfile, let sharedProfile = CaptureProfile(rawValue: current) {
+                guard encoder == .auto || profile == sharedProfile else { throw Failure.busy }
+                selectedProfile = sharedProfile
+            }
+            selectedEncoder = existing
+            hardwareAttempt = existing == .v4l2
+            mark("joining shared encoder", existing.rawValue)
+        } else if source == .aquarium, encoder != .software {
             if cap.encoderProbe == true, cap.v4l2Available == true {
                 mark("qualifying hardware encoder", profile.rawValue)
-                let bytes = try JSONSerialization.data(withJSONObject: ["op":"probe","version":1,"profile":profile.rawValue])
+                let bytes = try signaling.makeRequest("probe", fields: ["profile":profile.rawValue])
                 let deadline = ContinuousClock.now + .seconds(24)
                 var verified = false
                 while ContinuousClock.now < deadline {
                     try Task.checkCancellation()
-                    let response = try await device.liveSignal(generation: generation, payload: bytes)
+                    let response = try await signaling.send(bytes)
                     let result = try JSONDecoder().decode(ProbeReply.self, from: response)
                     if result.state == "verified" {
                         mark("hardware qualified", "H264 requested \(result.requestedLevel ?? "—") · actual \(result.actualLevel ?? "—")")
@@ -237,11 +296,9 @@ final class NOLiveTestPeer {
         defer { monitor.cancel() }
 
         func request(_ op: String, extra: [String: Any] = [:]) async throws -> Reply {
-            var object = extra
-            object["op"] = op; object["version"] = 1; object["sessionId"] = id
-            let data = try JSONSerialization.data(withJSONObject: object)
+            let data = try signaling.makeRequest(op, sessionId: id, fields: extra)
             if op != "poll" { mark("HTTPS " + op) }
-            let bytes = try await device.liveSignal(generation: generation, payload: data)
+            let bytes = try await signaling.send(data)
             let reply = try JSONDecoder().decode(Reply.self, from: bytes)
             guard reply.sessionId == id, reply.candidates.count <= 64,
                   ["negotiating", "answer", "closed"].contains(reply.state) else { throw Failure.invalidReply }
@@ -255,8 +312,20 @@ final class NOLiveTestPeer {
                 if d.encoderFallback == true, fallbackText.isEmpty {
                     fallbackText = "Pi selected software low instead of hardware"
                 }
+                if d.sharedEncoder == true { sharedActive = true }
+                if d.congestionHint == true, !sharedActive, encoder == .auto,
+                   !congestionReduced, d.captureFps != nil {
+                    congestionReduced = true
+                    reducePending = true
+                }
                 if let source = d.source, let encoder = d.encoder {
-                    mediaText = "\(source) / \(encoder) · \(d.width ?? 0)×\(d.height ?? 0) · \(d.captureFps ?? d.fps ?? 0) fps · \(d.bitrateKbps ?? 0) kbps\nCapture: \(d.captureFrames ?? 0) · Dropped: \(d.captureDropped ?? 0) · Encoder buffers: \(d.encoderOutputFrames ?? 0)\nReadback: \(d.captureReadbackUs ?? 0) µs · Frame age: \(d.captureFrameAgeMs ?? 0) ms\nPi RTP buffers: \(d.rtpOutputPackets ?? 0) · Ages (ms) C/E/R: \(d.captureProgressAgeMs ?? 0)/\(d.encoderProgressAgeMs ?? 0)/\(d.rtpProgressAgeMs ?? 0)\nH264 level min/offer/set/answer/actual: \(d.h264MinimumLevel ?? "—") / \(d.h264OfferedLevel ?? "—") / \(d.h264Level ?? "—") / \(d.h264AnswerLevel ?? "—") / \(d.h264ActualLevel ?? "—")"
+                    mediaText = "\(source) / \(encoder) · \(d.width ?? 0)×\(d.height ?? 0) · \(d.captureFps ?? d.fps ?? 0) fps · \(d.bitrateKbps ?? 0) kbps\nCapture: \(d.captureFrames ?? 0) · Dropped: \(d.captureDropped ?? 0) · Encoder buffers: \(d.encoderOutputFrames ?? 0)\nReadback: \(d.captureReadbackUs ?? 0) µs · Frame age: \(d.captureFrameAgeMs ?? 0) ms\nPi RTP buffers: \(d.rtpOutputPackets ?? 0) · Ages (ms) C/E/R: \(d.captureProgressAgeMs ?? 0)/\(d.encoderProgressAgeMs ?? 0)/\(d.rtpProgressAgeMs ?? 0)\nH264 level min/offer/set/answer/actual: \(d.h264MinimumLevel ?? "—") / \(d.h264OfferedLevel ?? "—") / \(d.h264Level ?? "—") / \(d.h264AnswerLevel ?? "—") / \(d.h264ActualLevel ?? "—") · SPS probe: \(d.h264ProbeLevel ?? "—")"
+                    if d.sharedEncoder == true {
+                        mediaText += "\nShared encoder: \(d.sharedViewers ?? 0) viewers · \(d.sharedEncoderFrames ?? 0) AU · Queue \(d.peerQueueDepth ?? 0) / drops \(d.peerQueueDrops ?? 0) · IDR wait \(d.peerWaitingForIDR == true)"
+                    }
+                    if let rtcp = d.rtcp {
+                        mediaText += "\nPi RTCP NACK/PLI/FIR: \(rtcp.nackCount.map(String.init) ?? "—")/\(rtcp.pliCount.map(String.init) ?? "—")/\(rtcp.firCount.map(String.init) ?? "—") · ForceKeyUnit \(rtcp.forceKeyUnitEvents ?? 0)"
+                    }
                 }
             }
             return reply
@@ -288,7 +357,7 @@ final class NOLiveTestPeer {
             if source == .aquarium {
                 extra["source"] = source.rawValue
                 extra["encoder"] = selectedEncoder.rawValue
-                extra["profile"] = profile.rawValue
+                extra["profile"] = selectedProfile.rawValue
             }
             var reply = try await request("offer", extra: extra)
             mark("offer accepted", "waiting for answer")
@@ -356,10 +425,11 @@ final class NOLiveTestPeer {
                     let callbacks = bridge
                     if callbacks.beginStats() {
                         peer.statistics { report in
-                            callbacks.endStats(NOLivePeerCallbacks.statisticsSummary(report))
+                            callbacks.endStats(NOWebRTCStats.read(report))
                         }
                     }
-                    statisticsText = callbacks.statsText + " · Frames/sample: \(delta)"
+                    nativeStats = callbacks.statsSnapshot
+                    statisticsText = nativeStats.summary + " · Frames/sample: \(delta) · Renderer: \(Int(videoSize.width))×\(Int(videoSize.height))"
                 }
                 if decodedFrames > 0 {
                     if counter.ageSeconds > 5 {
@@ -372,7 +442,7 @@ final class NOLiveTestPeer {
                     mark("first frame timeout", bridge.summary)
                     throw Failure.firstFrameTimeout
                 }
-                if reducePending, source == .aquarium, let width = currentWidth,
+                if reducePending, !sharedActive, source == .aquarium, let width = currentWidth,
                    let bitrate = currentBitrate, let activeEncoder = currentEncoder, currentCaptureFps != nil {
                     reducePending = false
                     reply = try await request("quality", extra: [
@@ -409,6 +479,8 @@ nonisolated private final class NOLiveFrameCounter: NSObject, RTCVideoRenderer, 
     private let lock = NSLock()
     private var frames = 0
     private var lastArrival: TimeInterval?
+    private var dimensions = CGSize.zero
+    var size: CGSize { lock.withLock { dimensions } }
     var count: Int { lock.withLock { frames } }
     var ageSeconds: TimeInterval {
         lock.withLock {
@@ -416,7 +488,11 @@ nonisolated private final class NOLiveFrameCounter: NSObject, RTCVideoRenderer, 
             return max(0, ProcessInfo.processInfo.systemUptime - lastArrival)
         }
     }
-    func setSize(_ size: CGSize) {}
+    func setSize(_ size: CGSize) {
+        guard size.width.isFinite, size.height.isFinite, size.width >= 0, size.height >= 0,
+              size.width <= 8192, size.height <= 8192 else { return }
+        lock.withLock { dimensions = size }
+    }
     func renderFrame(_ frame: RTCVideoFrame?) {
         if frame != nil {
             lock.withLock { frames += 1; lastArrival = ProcessInfo.processInfo.systemUptime }
@@ -434,8 +510,8 @@ nonisolated private final class NOLivePeerCallbacks: NSObject, RTCPeerConnection
     private var accepted = 0
     private var skipped = 0
     private var statsPending = false
-    private var statsValue = "RTP packets: — · DTLS: —"
-    var statsText: String { lock.withLock { statsValue } }
+    private var statsValue = NOWebRTCStats()
+    var statsSnapshot: NOWebRTCStats { lock.withLock { statsValue } }
     func beginStats() -> Bool {
         lock.withLock {
             guard !statsPending else { return false }
@@ -443,7 +519,7 @@ nonisolated private final class NOLivePeerCallbacks: NSObject, RTCPeerConnection
             return true
         }
     }
-    func endStats(_ value: String) { lock.withLock { statsValue = value; statsPending = false } }
+    func endStats(_ value: NOWebRTCStats) { lock.withLock { statsValue = value; statsPending = false } }
     var summary: String { lock.withLock { "ICE gathering: \(gathering) · state: \(ice) · Local: \(accepted) / skipped: \(skipped)" } }
     var failed: Bool { lock.withLock { fault } }
     func reset() { lock.withLock { queue.removeAll(); complete = false; fault = false; gathering = 0; ice = 0; accepted = 0; skipped = 0 } }
@@ -468,21 +544,6 @@ nonisolated private final class NOLivePeerCallbacks: NSObject, RTCPeerConnection
         let name = host.hasSuffix(".local.") ? String(host.dropLast(7)) : host.hasSuffix(".local") ? String(host.dropLast(6)) : ""
         return UUID(uuidString: name) != nil
     }
-    static func statisticsSummary(_ report: RTCStatisticsReport) -> String {
-        var packets = 0
-        var frames = 0
-        var dtls = "—"
-        for entry in report.statistics.values {
-            if entry.type == "inbound-rtp",
-               (entry.values["kind"] as? String ?? entry.values["mediaType"] as? String) == "video" {
-                packets += (entry.values["packetsReceived"] as? NSNumber)?.intValue ?? 0
-                frames += (entry.values["framesDecoded"] as? NSNumber)?.intValue ?? 0
-            }
-            if entry.type == "transport", let state = entry.values["dtlsState"] as? String,
-               ["new", "connecting", "connected", "closed", "failed"].contains(state) { dtls = state }
-        }
-        return "RTP packets: \(packets) · SDK decoded: \(frames) · DTLS: \(dtls)"
-    }
     func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
         let value = candidate.sdp
         guard candidate.sdpMLineIndex == 0, Self.isPrivateHost(value) || Self.isMDNSHost(value) else {
@@ -503,3 +564,154 @@ nonisolated private final class NOLivePeerCallbacks: NSObject, RTCPeerConnection
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
 }
+
+
+/// Generation-bound adapter over the existing authenticated LAN transaction lane.
+/// Does not open another socket, pair another device, or bypass the TLS pin.
+@MainActor
+final class NOWebRTCSignalingAdapter {
+    private let device: NODeviceSession
+    private let generation: UUID
+    init(device: NODeviceSession, generation: UUID) {
+        self.device = device; self.generation = generation
+    }
+    func capabilities() async throws -> NOLiveCapabilitiesV1 {
+        try await device.liveCapabilities(generation: generation)
+    }
+    func makeRequest(_ op: String, sessionId: String? = nil, fields: [String: Any] = [:]) throws -> Data {
+        var object = fields
+        object["op"] = op; object["version"] = 1
+        if let sessionId { object["sessionId"] = sessionId }
+        let data = try JSONSerialization.data(withJSONObject: object)
+        guard data.count <= 16384 else { throw NOWebRTCSession.Failure.invalidReply }
+        return data
+    }
+    func send(_ data: Data) async throws -> Data {
+        try await device.liveSignal(generation: generation, payload: data)
+    }
+}
+
+/// Native SDK counters are value-only. Missing reports are not fabricated.
+nonisolated struct NOWebRTCStats: Sendable {
+    var packetsReceived: Int?
+    var framesDecoded: Int?
+    var bytesReceived: Int?
+    var packetsLost: Int?
+    var framesDropped: Int?
+    var nackCount: Int?
+    var pliCount: Int?
+    var jitterMs: Double?
+    var decoderImplementation: String?
+    var powerEfficientDecoder: Bool?
+    var dtlsState: String?
+    var summary: String {
+        func number(_ value: Int?) -> String { value.map(String.init) ?? "—" }
+        return "RTP packets: \(number(packetsReceived)) · SDK decoded: \(number(framesDecoded)) · DTLS: \(dtlsState ?? "—")\nLost: \(number(packetsLost)) · Dropped: \(number(framesDropped)) · NACK/PLI: \(number(nackCount))/\(number(pliCount)) · Jitter ms: \(jitterMs.map { String(format: "%.1f", $0) } ?? "—")\nDecoder: \(decoderImplementation ?? "unreported") · Power efficient: \(powerEfficientDecoder.map { String($0) } ?? "unreported")"
+    }
+    static func read(_ report: RTCStatisticsReport) -> Self {
+        var result = Self()
+        // One recvonly video track. The SDK may include auxiliary streams.
+        // Prefer the video inbound report with the highest decoded frame count.
+        let inbound = report.statistics.values.filter {
+            $0.type == "inbound-rtp" &&
+            ($0.values["kind"] as? String ?? $0.values["mediaType"] as? String) == "video"
+        }.max {
+            (($0.values["framesDecoded"] as? NSNumber)?.intValue ?? -1) <
+            (($1.values["framesDecoded"] as? NSNumber)?.intValue ?? -1)
+        }
+        if let entry = inbound {
+            func number(_ key: String) -> Int? {
+                guard let n = entry.values[key] as? NSNumber else { return nil }
+                let value = n.intValue
+                return value >= 0 ? value : nil
+            }
+            result.packetsReceived = number("packetsReceived")
+            result.framesDecoded = number("framesDecoded")
+            result.bytesReceived = number("bytesReceived")
+            result.packetsLost = number("packetsLost")
+            result.framesDropped = number("framesDropped")
+            result.nackCount = number("nackCount")
+            result.pliCount = number("pliCount")
+            if let j = (entry.values["jitter"] as? NSNumber)?.doubleValue, j.isFinite, j >= 0 {
+                result.jitterMs = j * 1000
+            }
+            if let decoder = entry.values["decoderImplementation"] as? String,
+               decoder.utf8.count <= 64,
+               decoder.unicodeScalars.allSatisfy({ $0.isASCII && (CharacterSet.alphanumerics.contains($0) || " ._-()".unicodeScalars.contains($0)) }) {
+                result.decoderImplementation = decoder
+            }
+            result.powerEfficientDecoder = (entry.values["powerEfficientDecoder"] as? NSNumber)?.boolValue
+        }
+        for entry in report.statistics.values where entry.type == "transport" {
+            if let state = entry.values["dtlsState"] as? String,
+               ["new","connecting","connected","closed","failed"].contains(state) {
+                result.dtlsState = state
+            }
+        }
+        return result
+    }
+}
+
+/// Owns exactly one foreground session task and all UI callbacks on MainActor.
+/// The device page can use this without the hardware DEBUG controller.
+@MainActor
+final class NOWebRTCManager {
+    enum State: Equatable { case idle, connecting, playing, stopping, failed(String) }
+    let session = NOWebRTCSession()
+    private(set) var state: State = .idle
+    private var task: Task<Void, Never>?
+    private var observer: Task<Void, Never>?
+    var isRunning: Bool { task != nil }
+    func start(device: NODeviceSession, generation: UUID,
+               source: NOWebRTCSession.Source = .aquarium,
+               encoder: NOWebRTCSession.Encoder = .auto,
+               profile: NOWebRTCSession.CaptureProfile = .low,
+               onUpdate: @escaping @MainActor (State, String) -> Void) {
+        guard task == nil else { return }
+        let session = session
+        state = .connecting
+        session.view.alpha = 0.3
+        onUpdate(state, "Connecting")
+        observer = Task { @MainActor [weak self, session] in
+            while !Task.isCancelled {
+                if let self {
+                    if self.state != .stopping {
+                        self.state = session.frameIsStale ? .connecting : .playing
+                    }
+                    session.view.alpha = session.frameIsStale ? 0.3 : 1
+                    onUpdate(self.state, session.diagnosticText)
+                } else { return }
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            }
+        }
+        task = Task { @MainActor [weak self, session] in
+            var final: State = .idle
+            var message = "Stopped"
+            do {
+                try await session.run(device: device, generation: generation, source: source, encoder: encoder, profile: profile)
+            } catch {
+                if !Task.isCancelled {
+                    message = session.errorText(error)
+                    final = .failed(message)
+                }
+            }
+            self?.observer?.cancel()
+            self?.observer = nil
+            self?.task = nil
+            self?.state = final
+            session.view.alpha = 0.3
+            onUpdate(final, message + "\n" + session.diagnosticText)
+        }
+    }
+    func stop() {
+        guard task != nil else { return }
+        state = .stopping
+        task?.cancel()
+        observer?.cancel()
+        session.view.alpha = 0.3
+    }
+    func reduceCaptureLoad() { session.reduceCaptureLoad() }
+}
+
+// Source compatibility for existing diagnostic callers.
+typealias NOLiveTestPeer = NOWebRTCSession
