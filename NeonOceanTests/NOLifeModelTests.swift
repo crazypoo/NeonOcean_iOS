@@ -14,6 +14,23 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         try health.validate()
         XCTAssertEqual(health.primaryRisk,"heat")
     }
+    func testStageDietProvenanceAndPools() throws {
+        let data=Data(#"{"stage":"subadult","ageScale":365,"reproductionScale":30,"remainingLow":100,"remainingHigh":200,"referenceKind":"species_model","dietStage":"juvenile_mixed","ageEvidence":"game_approximation","dietEvidence":"stage_proxy","temperatureEvidence":"game_approximation","stageFoodStocks":["forage","krill"],"stageHuntAllowed":true}"#.utf8)
+        let value=try JSONDecoder().decode(NOLifeSummary.self,from:data)
+        try value.validate()
+        XCTAssertEqual(value.stageFoodStocks,["forage","krill"])
+        XCTAssertEqual(value.stageHuntAllowed,true)
+        var raw=try XCTUnwrap(JSONSerialization.jsonObject(with:data) as? [String:Any])
+        for (key,bad) in [("ageEvidence","verified_all" as Any),("temperatureEvidence","exact" as Any),("dietEvidence","unknown" as Any),("stageFoodStocks",["zoo","zoo"] as Any),("stageFoodStocks",["unknown"] as Any)] {
+            var candidate=raw;candidate[key]=bad
+            let invalid=try JSONDecoder().decode(NOLifeSummary.self,from:JSONSerialization.data(withJSONObject:candidate))
+            XCTAssertThrowsError(try invalid.validate())
+        }
+        for key in ["ageEvidence","dietEvidence","temperatureEvidence","stageFoodStocks","stageHuntAllowed"] { raw.removeValue(forKey:key) }
+        let legacy=try JSONDecoder().decode(NOLifeSummary.self,from:JSONSerialization.data(withJSONObject:raw))
+        try legacy.validate()
+        XCTAssertNil(legacy.stageFoodStocks)
+    }
     func testCompanionAlbumPage() throws {
         let data=Data(#"{"available":true,"snapshotId":9,"savedAt":1000,"recovered":false,"worldId":"legacy","worldEpoch":5,"total":1,"offset":0,"items":[{"uuid":"12345678-1234-4234-8234-123456789abc","species":"blue_whale","name":"Blue","state":"deceased"}]}"#.utf8)
         let page=try JSONDecoder().decode(NOCompanionPage.self,from:data)
