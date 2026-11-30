@@ -194,6 +194,29 @@ nonisolated final class NOOTAV1Tests: XCTestCase {
         XCTAssertNil(NOResourcePackageRequirements(schema:1,minimum:"1.1.0",features:[]).blockKey(catalog:nil))
         XCTAssertNil(NOResourcePackageRequirements.inspect(Data([0x50,0x4b,0x03,0x04])))
     }
+    func testV2DynamicRespiration() throws {
+        let air: [String:Any] = ["diveSeconds":90,"recoverySeconds":6,"activityMultiplier":1.5,"juvenileCapacity":0.7,"elderCapacity":0.8]
+        try NOResourceProfilesV2.validate(["physiology":air],shape:"dolphin")
+        try NOResourceProfilesV2.validate(["physiology":["diveSeconds":90]],shape:"orca")
+        try NOResourceProfilesV2.validate(["physiology":["oxygenDemandFactor":1.3,"minimumOxygen":55]],shape:"fish")
+        for (key,value) in [("recoverySeconds",0.0),("activityMultiplier",4.0),("juvenileCapacity",0.49),("elderCapacity",1.1),("diveSeconds",601.0)] {
+            var bad=air; bad[key]=value
+            XCTAssertThrowsError(try NOResourceProfilesV2.validate(["physiology":bad],shape:"dolphin"))
+        }
+        XCTAssertThrowsError(try NOResourceProfilesV2.validate(["physiology":["diveSeconds":90,"recoverySeconds":6]],shape:"dolphin"))
+        XCTAssertThrowsError(try NOResourceProfilesV2.validate(["physiology":air],shape:"fish"))
+        XCTAssertThrowsError(try NOResourceProfilesV2.validate(["physiology":["oxygenDemandFactor":1.3,"minimumOxygen":55]],shape:"orca"))
+        XCTAssertThrowsError(try NOResourceProfilesV2.validate(["physiology":["oxygenDemandFactor":1.3,"minimumOxygen":81]],shape:"fish"))
+        XCTAssertThrowsError(try NOResourceProfilesV2.validate(["physiology":["oxygenDemandFactor":true,"minimumOxygen":55]],shape:"fish"))
+        let raw=Data(#"{"revision":9,"engineVersion":"2.0.0","species":[],"capabilities":{"revision":1,"packSchemas":[1,2],"maxArchive":262144,"maxVersions":4,"features":["authoredLifecycle","authoredReproduction","authoredBehavior","authoredDiveInterval","authoredRespiration"]}}"#.utf8)
+        let catalog=try JSONDecoder().decode(NOResourceCatalog.self,from:raw)
+        try catalog.validate()
+        XCTAssertTrue(catalog.supportsDynamicRespiration)
+        let req=NOResourcePackageRequirements(schema:2,minimum:"2.0.0",features:["authoredDiveInterval","authoredRespiration"])
+        XCTAssertNil(req.blockKey(catalog:catalog))
+        let old=Data(String(decoding:raw,as:UTF8.self).replacingOccurrences(of: #","authoredRespiration""#,with:"").utf8)
+        XCTAssertEqual(req.blockKey(catalog:try JSONDecoder().decode(NOResourceCatalog.self,from:old)),"ota.incompatibleEngine")
+    }
     func testSoftwareGoldenStatusAndCommands() throws {
         XCTAssertEqual(NOSoftwareV1.check,Data([1,1])); XCTAssertEqual(NOSoftwareV1.install,Data([1,2]))
         let bytes = Data([1,2,0,0,0,0,0,0,5,0,0,0,3,0,0,0])
