@@ -182,6 +182,19 @@ extension NODeviceContractTests {
         let manifestObject = try XCTUnwrap(JSONSerialization.jsonObject(with:manifest) as? [String:Any])
         let hashes = try XCTUnwrap(manifestObject["files"] as? [String:String])
         XCTAssertEqual(hashes["creature.json"],SHA256.hash(data:payload).map{String(format:"%02x",$0)}.joined())
+        let legacy=try XCTUnwrap(NOResourcePackageRequirements.inspect(archive))
+        XCTAssertEqual(legacy.schema,1)
+        XCTAssertTrue(legacy.features.isEmpty)
+        var draft=try XCTUnwrap(JSONSerialization.jsonObject(with:Data(text.utf8)) as? [String:Any])
+        draft["social"]=["mutualists":[String](),"cooperativeHunt":false,"organization":["groupStyle":"leader","groupRadius":180,"careMode":"both","careRadius":150,"careStressRelief":0.3]] as [String:Any]
+        let edited=String(decoding:try JSONSerialization.data(withJSONObject:draft),as:UTF8.self)
+        let (_,modern)=try NOResourceCreator.build(payload:edited,scene:false,version:"1.0.1",dependencies:"{}",key:key)
+        let requirements=try XCTUnwrap(NOResourcePackageRequirements.inspect(modern))
+        XCTAssertEqual(requirements.schema,2)
+        XCTAssertEqual(requirements.minimum,"2.0.0")
+        XCTAssertEqual(requirements.features,["authoredSocial","authoredGroupOrganization"])
+        XCTAssertEqual(requirements.blockKey(catalog:nil),"ota.refreshCompatibility")
+
     }
 }
 
