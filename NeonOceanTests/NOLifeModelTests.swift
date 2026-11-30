@@ -145,7 +145,14 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         try graph.validate()
         XCTAssertEqual(graph.model,"curated_gameplay_approximation")
         XCTAssertEqual(graph.diet.count,120)
-        XCTAssertEqual(graph.diet.values.reduce(0) { $0 + $1.count },1775)
+        XCTAssertEqual(graph.diet.values.reduce(0) { $0 + $1.count },1750)
+        let exclusions: [String: [String]] = ["sperm_whale":["seychelles_anemonefish","regal_angelfish","moorish_idol","humphead_wrasse","longnose_butterflyfish","queen_angelfish","stoplight_parrotfish"],"humpback_whale":["seychelles_anemonefish"],"walrus":["queen_conch","giant_clam"],"sea_otter":["queen_conch","giant_clam"],"whale_shark":["arctic_copepod","antarctic_krill","crystal_krill"],"reef_manta_ray":["arctic_copepod","antarctic_krill","crystal_krill"],"oceanic_manta":["arctic_copepod","antarctic_krill","crystal_krill"],"north_atlantic_right_whale":["antarctic_krill","crystal_krill"],"bowhead_whale":["antarctic_krill","crystal_krill"]]
+        for (predator, prey) in exclusions {
+            XCTAssertTrue(Set(graph.diet[predator,default:[]]).isDisjoint(with:prey))
+        }
+        XCTAssertTrue(graph.diet["humpback_whale",default:[]].contains("pacific_sardine"))
+        XCTAssertTrue(graph.diet["sperm_whale",default:[]].contains("giant_squid"))
+        XCTAssertTrue(graph.diet["whale_shark",default:[]].contains("krill"))
         for predator in ["greenland_shark","beluga","narwhal","emperor_penguin","adelie_penguin","chinstrap_penguin","gentoo_penguin","leopard_seal","southern_elephant_seal"] {
             let prey = Set(graph.diet[predator,default:[]])
             XCTAssertTrue(prey.isDisjoint(with:["seychelles_anemonefish","powder_blue_tang","regal_angelfish","moorish_idol","humphead_wrasse","longnose_butterflyfish","queen_angelfish","stoplight_parrotfish"]))
