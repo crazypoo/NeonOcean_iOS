@@ -82,6 +82,18 @@ nonisolated struct NOSceneConfig: Codable, Equatable, Sendable {
                   NOSceneSchema.shelters.contains(kind) ? (20...180).contains(radius) : radius == 0 else { throw NOSceneFailure.invalid }
         }
     }
+    struct Ecology: Codable, Equatable, Sendable {
+        var lightFactor: Double
+        var currentFactor: Double
+        var reefGrowthFactor: Double
+        var sedimentTrapFactor: Double
+        var vegetationGrowthFactor: Double
+        var erosionFactor: Double
+        func validate() throws {
+            guard (0.5...1.5).contains(lightFactor),(0.5...1.5).contains(currentFactor),
+                  [reefGrowthFactor,sedimentTrapFactor,vegetationGrowthFactor,erosionFactor].allSatisfy({ (0.25...2).contains($0) }) else { throw NOSceneFailure.invalid }
+        }
+    }
     var schemaVersion: Int
     var id: String
     var name: String
@@ -90,13 +102,14 @@ nonisolated struct NOSceneConfig: Codable, Equatable, Sendable {
     var rules: Rules
     var population: [String:Int]
     var decorations: [Decoration]
+    var ecology: Ecology? = nil
     func validate() throws {
-        guard schemaVersion == 1, NOSceneSchema.id(id), NOSceneSchema.name(name),
+        guard (schemaVersion == 1 && ecology == nil) || (schemaVersion == 2 && ecology != nil), NOSceneSchema.id(id), NOSceneSchema.name(name),
               population.count <= 64, population.keys.allSatisfy(NOSceneSchema.id),
               population.values.allSatisfy({(0...100).contains($0)}),
               population.values.reduce(0,+) <= 100, decorations.count <= 32,
               Set(decorations.map(\.id)).count == decorations.count else { throw NOSceneFailure.invalid }
-        try visual.validate(); try environment.validate(); try rules.validate()
+        try visual.validate(); try environment.validate(); try rules.validate(); try ecology?.validate()
         for item in decorations { try item.validate() }
         guard try JSONEncoder().encode(self).count <= NOTransactionV1.maxCommand else { throw NOSceneFailure.invalid }
     }
@@ -108,7 +121,10 @@ nonisolated struct NOSceneConfig: Codable, Equatable, Sendable {
             guard let dictionary = value as? [String:Any] else { return false }
             return Set(dictionary.keys) == Set(keys)
         }
-        guard exact(obj,["schemaVersion","id","name","visual","environment","rules","population","decorations"]),
+        let fields=["schemaVersion","id","name","visual","environment","rules","population","decorations"]
+        let modern=obj["schemaVersion"] as? Int == 2
+        guard exact(obj,modern ? fields+["ecology"] : fields),
+              !modern || exact(obj["ecology"],["lightFactor","currentFactor","reefGrowthFactor","sedimentTrapFactor","vegetationGrowthFactor","erosionFactor"]),
               exact(obj["visual"],["background","glow","brightness","bubbles","seaweed","scale","dayNight","expressions"]),
               exact(obj["environment"],["currentX","currentY","temperature","salinity","aeration","light"]),
               exact(obj["rules"],["mode","breeding","genetics","predation","lethal","territory","symbiosis","environment"]),
@@ -209,6 +225,8 @@ nonisolated enum NOSceneCommand: Sendable {
             var rules: NOSceneConfig.Rules?
             var population: [String:Int]?
             var decorations: [NOSceneConfig.Decoration]?
+            var schemaVersion: Int? = nil
+            var ecology: NOSceneConfig.Ecology? = nil
         }
         struct Request: Encodable {
             let op: String
@@ -245,7 +263,7 @@ nonisolated enum NOSceneCommand: Sendable {
             try config.validate()
             guard !NOSceneSchema.presets.contains(config.id) else { throw NOSceneFailure.invalid }
             request = .init(op:"patch",id:config.id,revision:revision,
-                            patch:.init(name:config.name,visual:config.visual,environment:config.environment,rules:config.rules,population:config.population,decorations:config.decorations))
+                            patch:.init(name:config.name,visual:config.visual,environment:config.environment,rules:config.rules,population:config.population,decorations:config.decorations,schemaVersion:config.schemaVersion,ecology:config.ecology))
         case .save(let config,let revision):
             try config.validate()
             guard !NOSceneSchema.presets.contains(config.id) else { throw NOSceneFailure.invalid }
