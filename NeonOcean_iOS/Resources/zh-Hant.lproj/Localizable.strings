@@ -1519,7 +1519,7 @@
 "creator.growth.long" = "十年";
 "creator.growth.hint" = "自訂遊戲壽命，非真實物種資料。選擇一年或十年需要資源引擎 2.0。";
 
-"ota.extendedProfilesSupported" = "支援自訂遺傳、共生與合作捕獵、區域內季節遷徙、海床及代謝設定（遊戲模型）";
+"ota.extendedProfilesSupported" = "支援自訂遺傳、共生與合作捕獵、攻防、區域內季節遷徙、海床及代謝設定（遊戲模型）";
 "creator.temperament.title" = "性格";
 "creator.temperament.calm" = "溫和";
 "creator.temperament.bold" = "勇敢";
