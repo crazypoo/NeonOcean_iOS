@@ -20,8 +20,8 @@ assert app["build-settings"]["SWIFT_VERSION"] == "6.0"
 assert app["build-settings"]["SWIFT_DEFAULT_ACTOR_ISOLATION"] == "MainActor"
 assert test["build-settings"]["SWIFT_VERSION"] == "6.0"
 assert app["build-settings"]["IPHONEOS_DEPLOYMENT_TARGET"] == "17.0"
-assert {p["product-name"] for p in app["package-product-members"]} == {"ptools", "PToolsBluetooth", "PooToolsMotion", "PToolsTheme", "PToolsConstraintLayout", "PToolsContentState", "PooToolsHud", "PToolsLogging", "PToolsStorage", "PToolsModelCore"}
-assert all(p["package"] == "PTools" for p in app["package-product-members"])
+assert {p["product-name"] for p in app["package-product-members"]} == {"ptools", "PToolsBluetooth", "PooToolsMotion", "PToolsTheme", "PToolsConstraintLayout", "PToolsContentState", "PooToolsHud", "PToolsLogging", "PToolsStorage", "PToolsModelCore", "WebRTC"}
+assert all(p["package"] == ("WebRTC" if p["product-name"] == "WebRTC" else "PTools") for p in app["package-product-members"])
 assert "INFOPLIST_KEY_UIMainStoryboardFile" not in app["build-settings"]
 assert not (root / "NeonOcean_iOS/Base.lproj/Main.storyboard").exists()
 info = plistlib.loads((root / "NeonOcean_iOS/Info.plist").read_bytes())
@@ -69,6 +69,10 @@ lock = json.loads((root / "project.xcworkspace/xcshareddata/swiftpm/Package.reso
 pins = [x for x in lock["pins"] if x["identity"] == "ptools"]
 assert len(pins) == 1 and pins[0]["state"]["revision"] == expected, "PTools lock does not match requested revision"
 print("Resolved PTools:", expected)
+webrtc = next(x for x in p["packages"] if x["repository"].endswith("/WebRTC.git"))
+wpins = [x for x in lock["pins"] if x["identity"] == "webrtc"]
+assert len(wpins) == 1 and wpins[0]["state"]["revision"] == webrtc["version"]["revision"]
+print("Resolved WebRTC:", wpins[0]["state"]["revision"])
 PY
 for configuration in Debug Release; do
   result=()
