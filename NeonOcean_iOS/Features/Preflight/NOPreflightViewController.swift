@@ -149,10 +149,13 @@ final class NOPreflightViewController: NODeviceAwareViewController {
         }
     }
 #endif
-    func stopHardware() {
+    func stopLiveTest() {
 #if DEBUG
         liveTask?.cancel()
 #endif
+    }
+    func stopHardware() {
+        stopLiveTest()
         stopMotion()
         loadingGeneration = nil
         testButton.cancelLoading()
