@@ -1,6 +1,7 @@
 import UIKit
 import UniformTypeIdentifiers
 import CryptoKit
+import Compression
 import Security
 import LocalAuthentication
 
@@ -18,6 +19,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
     private var built = false
     private var offset = 0
     private var catalogRenderKey: String?
+    private var requirementsCache: (digest: Data, value: NOResourcePackageRequirements?)?
     private let body = UIStackView()
     private let message = NOComponents.label("",secondary:true)
     private var drafts: [NOResourceStore.Draft] = []
@@ -91,11 +93,13 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         reconnectButton.isEnabled = task == nil && snapshot.active && snapshot.remembered != nil && !snapshot.lifeBusy && !snapshot.dashboard.loading && !snapshot.authorizationBusy && !snapshot.feedingReserved
         pendingButton.setTitle(NOL10n.text("ota.pendingDrafts") + " (\(drafts.count))",for:.normal)
         pendingButton.isEnabled = task == nil && !loadFailed && !drafts.isEmpty
+        let compatibility = record.flatMap { compatibilityBlock($0.archive,digest:$0.digest) }
         let live = snapshot.resourceProgress
         let ack = (task != nil && live?.id == record?.id) ? live : receipt
         if let record {
             var text = record.name + "\n" + "\(record.archive.count) bytes · ID \(record.id)"
             if !own { text += "\n" + NOL10n.text("ota.wrongDevice") }
+            if let compatibility { text += "\n" + NOL10n.text(compatibility) }
             if record.installAttempted && !record.terminal { text += "\n" + NOL10n.text("ota.installAttempted") }
             if let ack {
                 text += "\n" + NOL10n.text("ota.phase." + String(ack.phase.rawValue)) + "\n\(ack.offset)/\(ack.size) bytes"
@@ -105,8 +109,8 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         } else { transferLabel.text = NOL10n.text("ota.noArchive"); progress.progress = 0 }
         createButton.isEnabled = true // Local creation/export needs no device or authorization.
         importButton.isEnabled = task == nil && !loadFailed
-        guidedButton.isEnabled = active && own && record?.terminal == false && record?.installAttempted == false && snapshot.details?.authorization?.role == .owner && record.map { NOChildLibrary.entry(filename:$0.name)?.archive == $0.archive } == true
-        upload.isEnabled = active && own && record?.terminal == false && record?.installAttempted == false &&
+        guidedButton.isEnabled = active && own && compatibility == nil && record?.terminal == false && record?.installAttempted == false && snapshot.details?.authorization?.role == .owner && record.map { NOChildLibrary.entry(filename:$0.name)?.archive == $0.archive } == true
+        upload.isEnabled = active && own && compatibility == nil && record?.terminal == false && record?.installAttempted == false &&
             (receipt == nil || receipt?.phase == .receiving)
         query.isEnabled = active && own
         verify.isEnabled = active && own && receipt?.phase == .receiving && receipt?.offset == record?.archive.count
@@ -118,6 +122,16 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         revokeCreator.isEnabled = active && catalog?.creatorAuthorization?.supported == true
         drawCatalog()
     }
+    private func compatibilityBlock(_ archive: Data,digest: Data? = nil) -> String? {
+        let requirements: NOResourcePackageRequirements?
+        if let digest,let cached=requirementsCache,cached.digest==digest { requirements=cached.value }
+        else {
+            requirements=NOResourcePackageRequirements.inspect(archive)
+            if let digest { requirementsCache=(digest,requirements) }
+        }
+        if let max=catalog?.capabilities?.maxArchive,archive.count>max { return "ota.packTooLargeForDevice" }
+        return requirements?.blockKey(catalog:catalog)
+    }
     // Offline signed drafts are not bound to a device until the user explicitly
     // chooses a connected owner session. Existing uncertain transfers are preserved.
     private func queue(_ name: String,archive: Data,bindIfPossible: Bool) throws -> Bool {
@@ -125,7 +139,8 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         let draft = try NOResourceStore.Draft(name:name,archive:archive)
         try NOResourceStore.enqueue(draft)
         drafts = try NOResourceStore.drafts()
-        if bindIfPossible,canStageOnline,let details = deviceSession.snapshot.details {
+        let compatibility = bindIfPossible ? compatibilityBlock(archive) : nil
+        if bindIfPossible,compatibility == nil,canStageOnline,let details = deviceSession.snapshot.details {
             let value = try NOResourceRecord(device:details.stableID ?? details.identifier,slot:details.authorization?.slot ?? 0,name:name,archive:archive)
             try NOResourceStore.save(value)
             record = value; receipt = nil
@@ -135,7 +150,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
             renderDevice(deviceSession.snapshot)
             return true
         }
-        message.text = NOL10n.text("ota.draftSaved")
+        message.text = NOL10n.text("ota.draftSaved") + (compatibility.map { "\n" + NOL10n.text($0) } ?? "")
         renderDevice(deviceSession.snapshot)
         return false
     }
@@ -166,13 +181,14 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         present(sheet,animated:true)
     }
     private func chooseDraft(_ draft: NOResourceStore.Draft) {
-        let alert = UIAlertController(title:draft.name,message:canStageOnline ? NOL10n.text("ota.draftHint") : NOL10n.text(deviceSession.snapshot.resourceBlockKey ?? "ota.block.pending"),preferredStyle:.alert)
+        let compatibility=compatibilityBlock(draft.archive)
+        let alert = UIAlertController(title:draft.name,message:compatibility.map(NOL10n.text) ?? (canStageOnline ? NOL10n.text("ota.draftHint") : NOL10n.text(deviceSession.snapshot.resourceBlockKey ?? "ota.block.pending")),preferredStyle:.alert)
         let stage = UIAlertAction(title:NOL10n.text("creator.stage"),style:.default) { [weak self] _ in
             guard let self,self.canStageOnline else { return }
             do { _ = try self.queue(draft.name,archive:draft.archive,bindIfPossible:true) }
             catch { self.message.text = NOL10n.text(NOOTAPresentation.error(error)) }
         }
-        stage.isEnabled = canStageOnline; alert.addAction(stage)
+        stage.isEnabled = canStageOnline && compatibility == nil; alert.addAction(stage)
         alert.addAction(UIAlertAction(title:NOL10n.text("creator.removeLocal"),style:.destructive) { [weak self] _ in
             guard let self else { return }
             do { try NOResourceStore.removeDraft(draft); self.reloadRecord(); self.renderDevice(self.deviceSession.snapshot) }
@@ -185,6 +201,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         guard canRun,let record,matches(deviceSession.snapshot),!record.terminal,!record.installAttempted,
               deviceSession.snapshot.details?.authorization?.role == .owner,
               let entry = NOChildLibrary.entry(filename:record.name),entry.archive == record.archive else { return }
+        if let block=compatibilityBlock(record.archive,digest:record.digest) { message.text=NOL10n.text(block); return }
         let targetWorld = deviceSession.snapshot.dashboard.status?.world
         let scoped = deviceSession.snapshot.dashboard.info?.capabilities.contains("world_context_v1") == true
         if !entry.scene && scoped && targetWorld == nil { message.text = NOL10n.text("creator.installedCheck"); return }
@@ -204,6 +221,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
     private func guidedInstall(_ record: NOResourceRecord,entry: NOChildLibrary.Entry,targetWorld: NOPopulationWorld?,scoped: Bool) {
         guard canRun,let generation,matches(deviceSession.snapshot),self.record?.id == record.id,self.record?.digest == record.digest,
               !record.installAttempted,!record.terminal,entry.archive == record.archive,deviceSession.snapshot.details?.authorization?.role == .owner else { return }
+        if let block=compatibilityBlock(record.archive,digest:record.digest) { message.text=NOL10n.text(block); return }
         let id = UUID(),session = deviceSession
         token = id; message.text = NOL10n.text("state.loading")
         task = Task { @MainActor [weak self] in
@@ -329,6 +347,7 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
     private func runApproved(_ action: NOResourceAction) {
         guard canRun,let generation else { return }
         if action.record != nil && (loadFailed || !matches(deviceSession.snapshot)) { return }
+        if case .upload(let record)=action,let block=compatibilityBlock(record.archive,digest:record.digest) { message.text=NOL10n.text(block); return }
         let id = UUID(),session = deviceSession
         token = id; message.text = NOL10n.text("state.loading")
         if case .select = action { catalog = nil }
@@ -386,6 +405,9 @@ final class NOResourceOTAViewController: NODeviceAwareViewController, UIDocument
         }
         if let authorization = catalog.creatorAuthorization {
             body.addArrangedSubview(NOComponents.label(NOL10n.text(authorization.fingerprint == nil ? "ota.creatorNotAuthorized" : "ota.creatorAuthorized"),secondary:true))
+        }
+        if catalog.supportsGroupOrganization {
+            body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.groupOrganizationSupported"),secondary:true))
         }
         if catalog.supportsExtendedProfiles {
             body.addArrangedSubview(NOComponents.label(NOL10n.text("ota.extendedProfilesSupported"),secondary:true))
@@ -1358,7 +1380,7 @@ private final class NOResourceProfileFormController: UIViewController {
                 } else { result.removeValue(forKey:section.key) }
             }
             if var social=result["social"] as? [String:Any] {
-                social["organization"]=organization
+                if let organization { social["organization"]=organization } else { social.removeValue(forKey:"organization") }
                 result["social"]=social
             } else if organization != nil { throw NOOTAError.invalid }
             guard let shape=result["shape"] as? String,let id=result["id"] as? String,let food=result["food"] as? [String] else { throw NOOTAError.invalid }
@@ -1379,5 +1401,76 @@ private final class NOResourceProfileFormController: UIViewController {
             let alert=UIAlertController(title:NOL10n.text("ota.invalid"),message:errorLabel.text,preferredStyle:.alert)
             alert.addAction(UIAlertAction(title:NOL10n.text("common.ok"),style:.default)); present(alert,animated:true)
         }
+    }
+}
+
+
+/// Bounded advisory metadata inspection only. The device still authenticates
+/// the complete ZIP, signature, digest, dependencies and world admission.
+/// Unsupported ZIP framing is deliberately left to the existing server verifier.
+nonisolated struct NOResourcePackageRequirements: Sendable {
+    let schema: Int
+    let minimum: String
+    let features: Set<String>
+    static func inspect(_ archive: Data) -> Self? {
+        guard (1...NOResourceV1.maxArchive).contains(archive.count) else { return nil }
+        let bytes=Array(archive)
+        func u16(_ i:Int)->Int { Int(bytes[i]) | (Int(bytes[i+1]) << 8) }
+        func u32(_ i:Int)->Int { u16(i) | (u16(i+2) << 16) }
+        var offset=0
+        var entries:[String:Data]=[:]
+        while offset+4<=bytes.count && u32(offset)==0x04034b50 {
+            guard entries.count<3,offset+30<=bytes.count else { return nil }
+            let flags=u16(offset+6),method=u16(offset+8)
+            let compressed=u32(offset+18),size=u32(offset+22)
+            let nameLength=u16(offset+26),extraLength=u16(offset+28)
+            let start=offset+30+nameLength+extraLength
+            guard flags & ~0x0800 == 0,(method==0 || method==8),(1...16384).contains(size),
+                  compressed>0,start<=bytes.count,compressed<=bytes.count-start,
+                  (1...64).contains(nameLength),
+                  let name=String(bytes:bytes[(offset+30)..<(offset+30+nameLength)],encoding:.utf8),
+                  ["manifest.json","creature.json","scene.json","signature.bin"].contains(name),entries[name]==nil else { return nil }
+            let payload=Array(bytes[start..<(start+compressed)])
+            if method==0 {
+                guard compressed==size else { return nil }
+                entries[name]=Data(payload)
+            } else {
+                var output=[UInt8](repeating:0,count:size+1)
+                let decoded=output.withUnsafeMutableBufferPointer { dest in
+                    payload.withUnsafeBufferPointer { src in
+                        compression_decode_buffer(dest.baseAddress!,dest.count,src.baseAddress!,src.count,nil,COMPRESSION_ZLIB)
+                    }
+                }
+                guard decoded==size else { return nil }
+                entries[name]=Data(output.prefix(size))
+            }
+            offset=start+compressed
+        }
+        guard offset+4<=bytes.count,u32(offset)==0x02014b50,entries.count==3,
+              entries["signature.bin"]?.count==64,
+              let manifest=entries["manifest.json"],
+              let object=(try? JSONSerialization.jsonObject(with:manifest)) as? [String:Any],
+              let schema=object["schemaVersion"] as? Int,schema>0,
+              let minimum=object["minEngineVersion"] as? String,(try? NOResourceVersion(minimum)) != nil,
+              let type=object["packageType"] as? String ?? (entries["creature.json"] != nil ? "creature" : nil),
+              ["creature","scene"].contains(type),
+              let data=entries[type=="scene" ? "scene.json" : "creature.json"],
+              let spec=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any] else { return nil }
+        let mapping=["habitat":"regionalHabitat","trophic":"regionalFoodWeb","lifecycle":"authoredLifecycle",
+                     "reproduction":"authoredReproduction","behavior":"authoredBehavior","physiology":"authoredDiveInterval",
+                     "genetics":"authoredGenetics","social":"authoredSocial","combat":"authoredCombat",
+                     "migration":"authoredLocalMigration","substrate":"authoredSubstrate","metabolism":"authoredMetabolism"]
+        var features=Set(mapping.compactMap { key,value in spec[key] != nil ? value : nil })
+        if (spec["social"] as? [String:Any])?["organization"] != nil { features.insert("authoredGroupOrganization") }
+        return Self(schema:schema,minimum:minimum,features:features)
+    }
+    func blockKey(catalog: NOResourceCatalog?) -> String? {
+        guard let catalog else { return schema>=2 ? "ota.refreshCompatibility" : nil }
+        if let version=catalog.engineVersion,let installed=try? NOResourceVersion(version),let required=try? NOResourceVersion(minimum),installed<required { return "ota.incompatibleEngine" }
+        if schema>=2 && (catalog.engineVersion==nil || catalog.capabilities==nil) { return "ota.incompatibleEngine" }
+        if let capabilities=catalog.capabilities {
+            if !capabilities.packSchemas.contains(schema) || !features.isSubset(of:Set(capabilities.features)) { return "ota.incompatibleEngine" }
+        }
+        return nil
     }
 }
