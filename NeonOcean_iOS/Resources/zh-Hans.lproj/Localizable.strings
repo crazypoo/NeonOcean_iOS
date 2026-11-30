@@ -1295,3 +1295,13 @@
 "companion.state.removed" = "已人工移除";
 "companion.state.unknown" = "暂无状态记录";
 "population.error.favorite_capacity" = "当前世界的100条收藏记录已满。";
+
+"companion.ageEvidence" = "寿命参考依据";
+"companion.temperatureEvidence" = "温度模型依据";
+"companion.dietEvidence" = "阶段食性依据";
+"companion.evidence.source_context" = "公开科学资料支持的游戏参考值";
+"companion.evidence.game_approximation" = "游戏近似值，非实测范围";
+"companion.evidence.stage_proxy" = "阶段食性的简化模拟";
+"companion.evidence.adult_proxy" = "沿用成年食物池，幼年食性尚未独立建模";
+"companion.evidence.standard" = "常规模拟食物网";
+"companion.evidence.unknown" = "该版本未提供";
