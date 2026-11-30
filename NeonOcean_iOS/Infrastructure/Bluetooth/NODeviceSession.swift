@@ -6,7 +6,7 @@ import PToolsLogging
 import PToolsStorage
 
 /// Scene-owned, single real BLE central and generation-owned read-only transaction lane.
-/// No automatic pairing, background reconnection or application command replay.
+/// Retain verified connections during suspension; foreground-only recovery and no command replay.
 @MainActor
 final class NODeviceSession {
     private let central = PTBluetoothCentral()
@@ -20,6 +20,12 @@ final class NODeviceSession {
     private var proximityTask: Task<Void, Never>?
     private var lanHealthTask: Task<Void, Never>?
     private var lanEventsTask: Task<Void, Never>?
+    private var lanEventsID: UUID?
+    private var lanEventSocket: URLSessionWebSocketTask?
+    private var backgrounded = false
+    private var resumePreviousConnection = false
+    private var resumeCheckTask: Task<Void,Never>?
+    private var resumeCheckID: UUID?
     private var bonjour: NOBonjourDiscovery?
     private var link: PTBluetoothConnection?
     private var linkID: UUID?
@@ -80,6 +86,8 @@ final class NODeviceSession {
         proximityTask?.cancel()
         lanHealthTask?.cancel()
         lanEventsTask?.cancel()
+        lanEventSocket?.cancel(with:.goingAway,reason:nil)
+        resumeCheckTask?.cancel()
         feedingTask?.cancel()
         dashboardTask?.cancel()
         authorizationTask?.cancel()
@@ -130,7 +138,7 @@ final class NODeviceSession {
             softwareMonitor = nil
             proximityTask?.cancel(); proximityTask = nil
             lanHealthTask?.cancel(); lanHealthTask = nil
-            lanEventsTask?.cancel(); lanEventsTask = nil
+            stopLANEvents()
             bonjour?.stop(); bonjour = nil
             snapshot.bonjourDiscovered = false
             snapshot.liveEvents = false
@@ -158,15 +166,87 @@ final class NODeviceSession {
     }
 
     func activate() {
+        guard resumeCheckTask == nil else { return }
         let wasInactive = !snapshot.active
-        snapshot.active = true
+        let returning = backgrounded
+        backgrounded = false
         if wasInactive { reconnectBudget = 3 }
+        if returning,snapshot.phase == .ready,let generation=linkID {
+            // Keep commands disabled until the retained transport is checked.
+            let token=UUID()
+            resumeCheckID=token
+            resumeCheckTask=Task { [weak self] in
+                guard let self else { return }
+                if self.snapshot.lanOnly {
+                    if self.transactionLane?.canDetach != true { self.endDetachedSession() }
+                } else if let connection=self.link {
+                    let info=await connection.currentInfo()
+                    guard self.resumeCheckID==token,!Task.isCancelled else { return }
+                    if self.linkID==generation,info.state != .ready,!self.snapshot.lanOnly {
+                        if !self.tryDetachBLE() { self.disconnectLink() }
+                    }
+                } else { self.disconnectLink() }
+                guard self.resumeCheckID==token,!Task.isCancelled else { return }
+                if self.linkID==generation,self.snapshot.phase == .ready,
+                   self.lifeID == nil,self.feedingRun == nil,self.dashboardTask == nil,self.authorizationTask == nil,
+                   self.snapshot.softwarePending == nil,!self.snapshot.softwareIntentFault,
+                   let lane=self.transactionLane,lane.supportsLAN {
+                    await lane.probeLAN(force:true)
+                }
+                guard self.resumeCheckID==token,!Task.isCancelled else { return }
+                self.resumeCheckID=nil; self.resumeCheckTask=nil
+                self.finishForegroundActivation(refresh:true)
+            }
+            return
+        }
+        finishForegroundActivation(refresh:returning)
+    }
+
+    private func finishForegroundActivation(refresh:Bool) {
+        snapshot.active=true
+        if snapshot.phase == .ready {
+            resumePreviousConnection=false
+            if snapshot.lanReadActive { startProximityMonitor(); startLANEvents() }
+            startLANHealthMonitor()
+            if refresh,let bonjour { bonjour.start() }
+            startSoftwareMonitor()
+            if refresh,snapshot.softwarePending == nil,!snapshot.softwareIntentFault { refreshDashboard() }
+        }
         publish()
-        if snapshot.phase == .ready { startSoftwareMonitor() }
         scheduleReconnect()
     }
 
+    /// Screen lock/app switching is not an explicit disconnect. Existing BLE
+    /// authorization, generation and LAN ticket survive while iOS permits it.
+    func pauseForBackground() {
+        if snapshot.phase == .ready,snapshot.details?.stableID != nil,
+           snapshot.remembered?.stableID == snapshot.details?.stableID {
+            resumePreviousConnection=true
+        }
+        backgrounded=true
+        snapshot.active=false
+        resumeCheckID=nil; resumeCheckTask?.cancel(); resumeCheckTask=nil
+        cancelReconnect()
+        stopFeeding()
+        proximityTask?.cancel(); proximityTask=nil
+        lanHealthTask?.cancel(); lanHealthTask=nil
+        stopLANEvents()
+        softwareMonitorID=nil; softwareMonitor?.cancel(); softwareMonitor=nil
+        dashboardTask?.cancel()
+        authorizationTask?.cancel()
+        snapshot.proximity = .init()
+        // Keep BLE state observation and the verified lane; do not start
+        // discovery, pairing or new business requests in the background.
+        bonjour?.stop()
+        snapshot.bonjourDiscovered=false
+        if snapshot.phase != .ready,operation != nil { disconnectLink() }
+        publish()
+    }
+
     func suspend() {
+        backgrounded=false
+        resumePreviousConnection=false
+        resumeCheckID=nil; resumeCheckTask?.cancel(); resumeCheckTask=nil
         snapshot.active = false
         cancelReconnect()
         radioID = nil
@@ -445,6 +525,8 @@ final class NODeviceSession {
                 }
             }
             snapshot.reconnectAttempt = 0
+            resumePreviousConnection=false
+            reconnectBudget=3
             phase(.ready)
             watchLink(connection, id: id)
             startLANHealthMonitor()
@@ -465,7 +547,7 @@ final class NODeviceSession {
             let key = Self.errorKey(for: error)
             finishOperation(id, error: cancelled ? nil : key)
             if automatic && !cancelled && Self.retryable(error) { scheduleReconnect() }
-            else if automatic && !cancelled { reconnectBudget = 0; softwareRecoveryEnabled = false }
+            else if automatic && !cancelled { reconnectBudget = 0; resumePreviousConnection=false; softwareRecoveryEnabled = false }
             if reconnectTask == nil { snapshot.reconnectAttempt = 0; publish() }
         }
     }
@@ -490,7 +572,7 @@ final class NODeviceSession {
     // Retain the existing generation and lane only when a previously verified
     // independent ticket is alive. The old connection handle is not used for writes.
     private func tryDetachBLE() -> Bool {
-        guard snapshot.active,snapshot.lanReadActive,!snapshot.lanOnly,
+        guard (snapshot.active || backgrounded || resumeCheckID != nil),snapshot.lanReadActive,!snapshot.lanOnly,
               snapshot.softwarePending == nil,!snapshot.softwareIntentFault,
               transactionLane?.detachBLE() == true else { return false }
         snapshot.lanOnly = true
@@ -516,22 +598,33 @@ final class NODeviceSession {
         scheduleReconnect()
     }
 
+    private func stopLANEvents() {
+        lanEventsID=nil
+        lanEventsTask?.cancel(); lanEventsTask=nil
+        lanEventSocket?.cancel(with:.goingAway,reason:nil); lanEventSocket=nil
+        snapshot.liveEvents=false
+    }
+
     private func startLANEvents() {
-        guard lanEventsTask == nil,let generation = linkID,let lane = transactionLane else { return }
+        guard snapshot.active,lanEventsTask == nil,let generation = linkID,let lane = transactionLane else { return }
+        let token=UUID()
+        lanEventsID=token
         lanEventsTask = Task { [weak self] in
             defer {
-                if let self,self.linkID == generation {
+                if let self,self.linkID == generation,self.lanEventsID == token {
+                    self.lanEventsID=nil; self.lanEventSocket=nil
                     self.lanEventsTask = nil
                     self.snapshot.liveEvents = false; self.publish()
                 }
             }
             while !Task.isCancelled {
-                guard let self,self.linkID == generation,self.snapshot.active,self.snapshot.lanReadActive,
+                guard let self,self.linkID == generation,self.lanEventsID == token,self.snapshot.active,self.snapshot.lanReadActive,
                       let socket = lane.eventSocket() else { return }
+                self.lanEventSocket=socket
                 do {
                     while !Task.isCancelled {
                         let message = try await socket.receive()
-                        guard self.linkID == generation,self.snapshot.active,self.snapshot.lanReadActive else { break }
+                        guard !Task.isCancelled,self.linkID == generation,self.lanEventsID == token,self.snapshot.active,self.snapshot.lanReadActive else { break }
                         let bytes: Data
                         switch message {
                         case .string(let value): bytes = Data(value.utf8)
@@ -551,16 +644,17 @@ final class NODeviceSession {
                         self.snapshot.liveEvents = true; self.publish()
                     }
                 } catch {
-                    if self.linkID == generation { self.snapshot.liveEvents = false; self.publish() }
+                    if self.linkID == generation,self.lanEventsID == token { self.snapshot.liveEvents = false; self.publish() }
                 }
                 socket.cancel(with:.goingAway,reason:nil)
+                if self.lanEventsID==token { self.lanEventSocket=nil }
                 do { try await Task.sleep(for:.seconds(3)) } catch { return }
             }
         }
     }
 
     private func startLANHealthMonitor() {
-        guard lanHealthTask == nil,let generation = linkID,transactionLane?.supportsLAN == true else { return }
+        guard snapshot.active,lanHealthTask == nil,let generation = linkID,transactionLane?.supportsLAN == true else { return }
         lanHealthTask = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for:.seconds(12)) } catch { return }
@@ -583,7 +677,7 @@ final class NODeviceSession {
     }
 
     private func startProximityMonitor() {
-        guard !snapshot.lanOnly,proximityTask == nil,let connection = link,let generation = linkID else { return }
+        guard snapshot.active,!snapshot.lanOnly,proximityTask == nil,let connection = link,let generation = linkID else { return }
         proximityTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self,self.linkID == generation,self.snapshot.active,!self.snapshot.lanOnly else { return }
@@ -635,7 +729,7 @@ final class NODeviceSession {
 
     func updateFeedingMotion(_ telemetry: NOFeedingV1.Telemetry) { feedingRun?.updateMotion(telemetry) }
     func feedingParticleExited(x: Int) -> Bool {
-        guard snapshot.feedingProximityAllowed else { feedingRun?.stop(); return false }
+        guard snapshot.active,snapshot.feedingProximityAllowed else { feedingRun?.stop(); return false }
         return feedingRun?.particleExited(x: x) ?? false
     }
     func stopFeeding() { feedingRun?.stop() }
@@ -1717,7 +1811,7 @@ final class NODeviceSession {
         snapshot.autoReconnect = enabled
         UserDefaults.standard.set(enabled, forKey: autoKey)
         if enabled { reconnectBudget = 3; scheduleReconnect() }
-        else { cancelReconnect() }
+        else { resumePreviousConnection=false; cancelReconnect() }
         publish()
     }
 
@@ -1735,7 +1829,7 @@ final class NODeviceSession {
 
     private func scheduleReconnect() {
         let recovering = recoveringSoftware
-        guard snapshot.active, (recovering || (snapshot.softwarePending == nil && snapshot.autoReconnect)),
+        guard snapshot.active, (recovering || (snapshot.softwarePending == nil && (snapshot.autoReconnect || resumePreviousConnection))),
               snapshot.canStart, (recovering || reconnectBudget > 0), operation == nil,reconnectTask == nil,
               let device = snapshot.remembered,device.stableID != nil,
               snapshot.radio != .unauthorized,snapshot.radio != .unsupported,snapshot.radio != .poweredOff else { return }
@@ -1748,7 +1842,7 @@ final class NODeviceSession {
             guard let self,self.reconnectID == token else { return }
             self.reconnectID = nil; self.reconnectTask = nil
             guard self.snapshot.active,self.snapshot.canStart,self.operation == nil,self.snapshot.remembered == device,
-                  (recovering ? self.recoveringSoftware : self.snapshot.softwarePending == nil && self.snapshot.autoReconnect),
+                  (recovering ? self.recoveringSoftware : self.snapshot.softwarePending == nil && (self.snapshot.autoReconnect || self.resumePreviousConnection)),
                   self.snapshot.radio != .poweredOff,self.snapshot.radio != .unauthorized,self.snapshot.radio != .unsupported else {
                 self.snapshot.reconnectAttempt = 0; self.publish(); return
             }
