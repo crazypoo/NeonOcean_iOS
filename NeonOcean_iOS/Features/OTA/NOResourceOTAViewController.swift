@@ -931,9 +931,10 @@ private final class NOResourceCreatorViewController: UIViewController {
                   stageButton,message] as [UIView] {
             stack.addArrangedSubview(v)
         }
+        let profileEditor = NOComponents.button(NOL10n.text("creator.profile.editor")) { [weak self] in self?.openProfileEditor() }
         let v2Template = NOComponents.button(NOL10n.text("creator.v2Template")) { [weak self] in self?.insertV2Template() }
         for v in [NOComponents.label(NOL10n.text("creator.version")),version,
-                  NOComponents.label(NOL10n.text("creator.dependencies")),dependencies,v2Template,payload] as [UIView] {
+                  NOComponents.label(NOL10n.text("creator.dependencies")),dependencies,profileEditor,v2Template,payload] as [UIView] {
             expert.addArrangedSubview(v)
         }
         rebuildEasy()
@@ -959,6 +960,17 @@ private final class NOResourceCreatorViewController: UIViewController {
         easy.isHidden = advanced; expert.isHidden = !advanced
         preview.isHidden = advanced; previewCaption.isHidden = advanced
         if advanced { preview.stopAnimating() } else { refreshPreview() }
+    }
+    private func openProfileEditor() {
+        do {
+            guard mode.selectedSegmentIndex == 1,kind.selectedSegmentIndex == 0,
+                  let object = try JSONSerialization.jsonObject(with:Data((payload.text ?? "").utf8)) as? [String:Any],
+                  object["shape"] is String else { throw NOOTAError.invalid }
+            let editor = NOResourceProfileFormController(object:object) { [weak self] result in
+                self?.payload.text = result
+            }
+            navigationController?.pushViewController(editor,animated:true)
+        } catch { message.text = NOL10n.text("ota.invalid") }
     }
     private func insertV2Template() {
         do {
@@ -1177,5 +1189,195 @@ private final class NOResourceCreatorViewController: UIViewController {
             let completion = launch
             dismiss(animated:true) { if guided && bound { completion() } }
         } catch { message.text = NOL10n.text(NOOTAPresentation.error(error)) }
+    }
+}
+
+
+/// Structured, optional profile editor. JSON remains the single draft source;
+/// Cancel leaves it untouched, and Apply validates the complete resulting draft.
+@MainActor
+private final class NOResourceProfileFormController: UIViewController {
+    private enum Kind {
+        case decimal, integer, decimalPair, integerPair, ids, flag, choice([String])
+    }
+    private struct Field {
+        let key: String
+        let kind: Kind
+        let value: Any
+        init(_ key: String,_ kind: Kind,_ value: Any) { self.key=key; self.kind=kind; self.value=value }
+    }
+    private struct Section {
+        let key: String
+        let fields: [Field]
+        init(_ key: String,_ fields: [Field]) { self.key=key; self.fields=fields }
+    }
+    private struct InputSection {
+        let key: String
+        let enabled: UISwitch
+        let body: UIStackView
+        let readers: [(String,() throws -> Any)]
+    }
+    private let source: [String:Any]
+    private let apply: (String) -> Void
+    private let stack = UIStackView()
+    private let errorLabel = NOComponents.label("",secondary:true)
+    private var inputs: [InputSection] = []
+    init(object: [String:Any],apply: @escaping (String) -> Void) {
+        source=object; self.apply=apply
+        super.init(nibName:nil,bundle:nil)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+    private func definitions() -> [Section] {
+        let shape = source["shape"] as? String ?? "fish"
+        let producer = ["phyto","seaweed"].contains(shape)
+        let birth = ["phyto","seaweed","coral","anemone"].contains(shape) ? "bud" : shape == "seahorse" ? "male_brood" : ["orca","whale","dolphin","seal","humpback","pilot","sperm"].contains(shape) ? "live" : "egg"
+        return [
+            Section("habitat",[Field("biomes",.ids,["pacific_reef"]),Field("temperatureC",.decimalPair,[20.0,30.0]),Field("salinityPSU",.decimalPair,[30.0,40.0]),Field("depthMeters",.decimalPair,[0.0,200.0])]),
+            Section("trophic",[Field("role",.choice(["producer","consumer","filter","scavenger"]),producer ? "producer" : "consumer"),Field("stocks",.ids,producer ? [] as [String] : ["zoo"]),Field("prey",.ids,[] as [String])]),
+            Section("lifecycle",[Field("maturityDays",.decimal,30.0),Field("lifespanDays",.decimal,365.0),Field("gestationDays",.decimal,3.0),Field("interBirthDays",.decimal,30.0)]),
+            Section("reproduction",[Field("kind",.choice(["egg","live","bud","male_brood"]),birth),Field("habitat",.choice(["water","shore","ice","freshwater","deep"]),"water"),Field("offspring",.integerPair,[1,3]),Field("parentalCare",.decimal,0.4),Field("singleEpisode",.flag,false),Field("protandry",.flag,false)]),
+            Section("behavior",[Field("aggression",.decimal,0.2),Field("territoriality",.decimal,0.3)]),
+            Section("physiology",[Field("diveSeconds",.decimal,75.0)]),
+            Section("genetics",[Field("mutationRate",.decimal,0.04),Field("mutationStrength",.decimal,0.5),Field("protogyny",.flag,false)]),
+            Section("social",[Field("mutualists",.ids,[] as [String]),Field("cooperativeHunt",.flag,false)]),
+            Section("organization",[Field("groupStyle",.choice(["loose","leader","family"]),"loose"),Field("groupRadius",.decimal,180.0),Field("careMode",.choice(["none","follow","guard","both"]),"both"),Field("careRadius",.decimal,150.0),Field("careStressRelief",.decimal,0.4)]),
+            Section("combat",[Field("powerFactor",.decimal,1.0),Field("defendGroup",.flag,false)]),
+            Section("migration",[Field("localSeasonal",.flag,false)]),
+            Section("substrate",[Field("kind",.choice(["reef","grass","algae"]),shape == "coral" ? "reef" : "algae"),Field("growthFactor",.decimal,1.0),Field("lightRequired",.flag,true)]),
+            Section("metabolism",[Field("rateFactor",.decimal,1.0),Field("assimilation",.decimal,0.75),Field("excretionSeconds",.decimal,60.0)])
+        ]
+    }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title=NOL10n.text("creator.profile.editor")
+        view.backgroundColor = .systemBackground
+        navigationItem.rightBarButtonItem=UIBarButtonItem(title:NOL10n.text("creator.profile.apply"),style:.done,target:self,action:#selector(commit))
+        let scroll=UIScrollView()
+        scroll.keyboardDismissMode = .interactive
+        scroll.translatesAutoresizingMaskIntoConstraints=false
+        stack.translatesAutoresizingMaskIntoConstraints=false
+        stack.axis = .vertical; stack.spacing=12
+        view.addSubview(scroll); scroll.addSubview(stack)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo:view.safeAreaLayoutGuide.topAnchor),scroll.bottomAnchor.constraint(equalTo:view.safeAreaLayoutGuide.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo:view.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:view.trailingAnchor),
+            stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:16),stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-24),
+            stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:16),stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-16),
+            stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-32)
+        ])
+        stack.addArrangedSubview(NOComponents.label(NOL10n.text("creator.profile.hint"),secondary:true))
+        stack.addArrangedSubview(errorLabel)
+        for section in definitions() {
+            let existing: [String:Any]?
+            if section.key=="organization" { existing=(source["social"] as? [String:Any])?["organization"] as? [String:Any] }
+            else { existing=source[section.key] as? [String:Any] }
+            let toggle=UISwitch(); toggle.isOn=existing != nil
+            let title=NOComponents.label(NOL10n.text("creator.profile.section."+section.key),style:.headline)
+            toggle.accessibilityLabel=title.text
+            toggle.addTarget(self,action:#selector(toggleSection(_:)),for:.valueChanged)
+            let row=UIStackView(arrangedSubviews:[title,toggle]); row.axis = .horizontal; row.alignment = .center
+            let body=UIStackView(); body.axis = .vertical; body.spacing=8; body.isHidden = !toggle.isOn
+            var readers:[(String,() throws -> Any)]=[]
+            for field in section.fields {
+                let label=NOL10n.text("creator.profile.field."+field.key)
+                body.addArrangedSubview(NOComponents.label(label,secondary:true))
+                let (control,read)=makeControl(field.kind,value:existing?[field.key] ?? field.value,label:label)
+                body.addArrangedSubview(control); readers.append((field.key,read))
+            }
+            inputs.append(.init(key:section.key,enabled:toggle,body:body,readers:readers))
+            stack.addArrangedSubview(NOComponents.card([row,body]))
+        }
+    }
+    @objc private func toggleSection(_ sender: UISwitch) {
+        inputs.first(where:{$0.enabled === sender})?.body.isHidden = !sender.isOn
+    }
+    private func textField(_ value: String,label: String,keyboard: UIKeyboardType) -> UITextField {
+        let field=UITextField()
+        field.borderStyle = .roundedRect; field.text=value; field.keyboardType=keyboard
+        field.autocorrectionType = .no; field.autocapitalizationType = .none
+        field.accessibilityLabel=label
+        return field
+    }
+    private func makeControl(_ kind: Kind,value: Any,label: String) -> (UIView,() throws -> Any) {
+        switch kind {
+        case .flag:
+            let control=UISwitch(); control.isOn=value as? Bool ?? false; control.accessibilityLabel=label
+            return (control,{control.isOn})
+        case .choice(let options):
+            let control=UISegmentedControl(items:options.map{NOL10n.text("creator.profile.option."+$0)})
+            control.selectedSegmentIndex=options.firstIndex(of:value as? String ?? "") ?? 0
+            control.accessibilityLabel=label
+            return (control,{
+                guard options.indices.contains(control.selectedSegmentIndex) else { throw NOOTAError.invalid }
+                return options[control.selectedSegmentIndex]
+            })
+        case .decimalPair,.integerPair:
+            let numbers=value as? [NSNumber] ?? []
+            let first=textField(numbers.first?.stringValue ?? "",label:label+" 1",keyboard:.numbersAndPunctuation)
+            let second=textField(numbers.dropFirst().first?.stringValue ?? "",label:label+" 2",keyboard:.numbersAndPunctuation)
+            let row=UIStackView(arrangedSubviews:[first,second]); row.axis = .horizontal; row.distribution = .fillEqually; row.spacing=8
+            return (row,{
+                let a=first.text ?? "",b=second.text ?? ""
+                if case .integerPair=kind {
+                    guard let x=Int(a),let y=Int(b) else { throw NOOTAError.invalid }; return [x,y]
+                }
+                guard let x=Double(a),let y=Double(b),x.isFinite,y.isFinite else { throw NOOTAError.invalid }; return [x,y]
+            })
+        case .ids:
+            let field=textField((value as? [String] ?? []).joined(separator:", "),label:label,keyboard:.asciiCapable)
+            return (field,{
+                let raw=(field.text ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
+                if raw.isEmpty { return [String]() }
+                let ids=raw.split(separator:",",omittingEmptySubsequences:false).map{$0.trimmingCharacters(in:.whitespacesAndNewlines)}
+                guard ids.allSatisfy({ !$0.isEmpty }) else { throw NOOTAError.invalid }
+                return ids
+            })
+        case .decimal,.integer:
+            let field=textField((value as? NSNumber)?.stringValue ?? "",label:label,keyboard:.numbersAndPunctuation)
+            return (field,{
+                let raw=field.text ?? ""
+                if case .integer=kind {
+                    guard let n=Int(raw) else { throw NOOTAError.invalid }; return n
+                }
+                guard let n=Double(raw),n.isFinite else { throw NOOTAError.invalid }; return n
+            })
+        }
+    }
+    @objc private func commit() {
+        view.endEditing(true)
+        do {
+            var result=source
+            var organization:[String:Any]?
+            for section in inputs {
+                if section.key=="organization" {
+                    if section.enabled.isOn { organization=try Dictionary(uniqueKeysWithValues:section.readers.map{($0.0,try $0.1())}) }
+                    continue
+                }
+                if section.enabled.isOn {
+                    result[section.key]=try Dictionary(uniqueKeysWithValues:section.readers.map{($0.0,try $0.1())})
+                } else { result.removeValue(forKey:section.key) }
+            }
+            if var social=result["social"] as? [String:Any] {
+                social["organization"]=organization
+                result["social"]=social
+            } else if organization != nil { throw NOOTAError.invalid }
+            guard let shape=result["shape"] as? String,let id=result["id"] as? String,let food=result["food"] as? [String] else { throw NOOTAError.invalid }
+            if let habitat=result["habitat"] {
+                try JSONDecoder().decode(NORegionalResourceHabitat.self,from:JSONSerialization.data(withJSONObject:habitat)).validate()
+            }
+            if let trophic=result["trophic"] {
+                guard result["habitat"] != nil else { throw NOOTAError.invalid }
+                try JSONDecoder().decode(NORegionalResourceTrophic.self,from:JSONSerialization.data(withJSONObject:trophic)).validate(id:id,shape:shape,food:food,dependencies:[:])
+            }
+            try NOResourceProfilesV2.validate(result,shape:shape)
+            let data=try JSONSerialization.data(withJSONObject:result,options:[.prettyPrinted,.sortedKeys])
+            guard data.count<=16*1024 else { throw NOOTAError.invalid }
+            apply(String(decoding:data,as:UTF8.self))
+            navigationController?.popViewController(animated:true)
+        } catch {
+            errorLabel.text=NOL10n.text("creator.profile.invalid")
+            let alert=UIAlertController(title:NOL10n.text("ota.invalid"),message:errorLabel.text,preferredStyle:.alert)
+            alert.addAction(UIAlertAction(title:NOL10n.text("common.ok"),style:.default)); present(alert,animated:true)
+        }
     }
 }
