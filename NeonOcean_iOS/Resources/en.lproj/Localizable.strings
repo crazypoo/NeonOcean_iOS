@@ -1500,3 +1500,13 @@
 "device.exportDiagnostics" = "Share redacted diagnostic report";
 "device.simDropped" = "Lost simulation time";
 "device.simDebt" = "Pending simulation time";
+
+/* Scene descriptions */
+"scene.description.mixed_ocean" = "A deep-blue seascape with sea plants, shells and caves for observing diverse marine life.";
+"scene.description.classic" = "A bright aquarium setting with aquatic plants, bubbles and rocks.";
+"scene.description.coral_reef" = "A colorful tropical reef setting with coral and rocky caves.";
+"scene.description.open_ocean" = "Expansive blue water with minimal seabed decoration, highlighting fish schools and larger marine animals.";
+"scene.description.deep_ocean" = "A dark blue-purple seascape with dim lighting and a shipwreck.";
+"scene.description.polar_ocean" = "Cool blue tones and rocky decorations evoke a cold-water habitat.";
+"scene.description.seabed" = "Caves, shells and a sunken chest create a seabed setting for observing bottom-dwelling life.";
+"scene.description.custom" = "A personalized ocean scene created by you or installed from a resource pack.";
