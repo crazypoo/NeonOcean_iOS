@@ -31,6 +31,10 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
         add(NOComponents.button(NOL10n.text("education.title"),symbol:"book") { [weak self] in
             self?.navigationController?.pushViewController(NOEducationIndexViewController(),animated:true)
         })
+        add(NOComponents.button(NOL10n.text("companion.album"),symbol:"heart") { [weak self] in
+            guard let self,let generation=self.generation,self.deviceSession.snapshot.dashboard.info?.capabilities.contains("companions")==true else { return }
+            self.navigationController?.pushViewController(NOCompanionAlbumViewController(deviceSession:self.deviceSession,generation:generation),animated:true)
+        })
         search.placeholder = NOL10n.text("life.search")
         search.autocapitalizationType = .none
         search.delegate = self
@@ -150,4 +154,73 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
 extension NOMarineLifeViewController: UISearchBarDelegate {
     func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) { draw(deviceSession.snapshot) }
     func searchBarSearchButtonClicked(_ searchBar: UISearchBar) { searchBar.resignFirstResponder() }
+}
+
+
+@MainActor
+private final class NOCompanionAlbumViewController:NODeviceAwareViewController {
+    private let generation:UUID
+    private let rows=UIStackView()
+    private var offset=0
+    private var busy=false
+    private var stamp:NOLifeStamp?
+    init(deviceSession:NODeviceSession,generation:UUID) {
+        self.generation=generation
+        super.init(deviceSession:deviceSession)
+    }
+    required init?(coder:NSCoder) { nil }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        titleSet(NOL10n.text("companion.album"))
+        heading(NOL10n.text("companion.album"),detail:NOL10n.text("companion.albumHint"))
+        add(NOComponents.button(NOL10n.text("life.refresh")) { [weak self] in self?.load(reset:true) })
+        rows.axis = .vertical;rows.spacing=12;add(rows)
+        load(reset:true)
+    }
+    private func load(reset:Bool) {
+        guard !busy,generation==deviceSession.snapshot.connectionGeneration,deviceSession.snapshot.canQueryLife else { return }
+        if reset { offset=0;stamp=nil }
+        busy=true
+        let requestOffset=offset,session=deviceSession,generation=generation
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.busy=false }
+            do {
+                let data=try await session.queryLife(.companions(offset:requestOffset,limit:10),generation:generation)
+                let page=try NODeviceDecoder.decode(NOCompanionPage.self,from:data)
+                let incoming=try page.validate(offset:requestOffset)
+                guard session.snapshot.connectionGeneration==generation else { return }
+                NOLifePresentation.clear(self.rows)
+                guard let incoming else { self.rows.addArrangedSubview(NOComponents.label(NOL10n.text("device.noSnapshot")));return }
+                if let stamp=self.stamp,stamp != incoming {
+                    self.offset=0;self.stamp=nil
+                    self.rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.snapshotChanged"),secondary:true));return
+                }
+                self.stamp=incoming
+                self.rows.addArrangedSubview(NOComponents.label(NOLifePresentation.stamp(incoming),secondary:true))
+                for item in page.items ?? [] {
+                    let name=item.name.isEmpty ? NOLifePresentation.species(item.species) : item.name
+                    self.rows.addArrangedSubview(NOComponents.row(title:name,detail:NOL10n.text("companion.state."+item.state),symbol:"heart") { [weak self] in
+                        guard let self,self.deviceSession.snapshot.connectionGeneration==generation else { return }
+                        if item.state=="living" {
+                            self.navigationController?.pushViewController(NOIndividualViewController(deviceSession:session,generation:generation,uuid:item.uuid),animated:true)
+                        } else {
+                            self.navigationController?.pushViewController(NOLineageViewController(deviceSession:session,generation:generation,uuid:item.uuid,path:[]),animated:true)
+                        }
+                    })
+                }
+                if page.total==0 { self.rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.empty"),secondary:true)) }
+                if requestOffset>0 { self.rows.addArrangedSubview(NOComponents.button(NOL10n.text("life.previous")) { [weak self] in
+                    guard let self else { return };self.offset=max(0,requestOffset-10);self.load(reset:false)
+                }) }
+                if requestOffset+10 < (page.total ?? 0) { self.rows.addArrangedSubview(NOComponents.button(NOL10n.text("life.more")) { [weak self] in
+                    guard let self else { return };self.offset=requestOffset+10;self.load(reset:false)
+                }) }
+            } catch {
+                guard session.snapshot.connectionGeneration==generation else { return }
+                NOLifePresentation.clear(self.rows)
+                self.rows.addArrangedSubview(NOComponents.label(NOL10n.text(NOLifePresentation.error(error)),secondary:true))
+            }
+        }
+    }
 }
