@@ -3,6 +3,17 @@ import Foundation
 nonisolated enum NOWorlds {
     typealias Config=NOOceanBootstrap.Config
     static func validID(_ id:String)->Bool { id=="legacy" || UUID(uuidString:id)?.uuidString.lowercased()==id }
+    struct Background: Decodable, Sendable {
+        let version:Int
+        let policy:String
+        let state:String
+        let reason:String?
+        func valid() -> Bool {
+            version==1 && ["continue","sleep"].contains(policy) &&
+                ["foreground","background","sleeping","limited","unavailable","creating"].contains(state) &&
+                (reason.map { ["validation_required","device_budget","ecology_fault","save_failed"].contains($0) } ?? true)
+        }
+    }
     struct Entry: Decodable, Sendable {
         let id:String
         let config:Config?
@@ -12,6 +23,7 @@ nonisolated enum NOWorlds {
         let timeScale:Int?
         let state:String
         var name:String? = nil
+        var backgroundV1:Background? = nil
     }
     struct Intent: Codable, Equatable, Sendable {
         let op:String
@@ -44,7 +56,10 @@ nonisolated enum NOWorlds {
             let archives=archivedWorlds ?? []
             guard archives.count <= 24,archiveLimit.map({$0==24}) ?? true,Set(archives.map(\.id)).count==archives.count,archives.allSatisfy({$0.id != "legacy" && $0.state == "archived"}),Set(archives.map(\.id)).isDisjoint(with:Set(worlds.map(\.id))) else { throw NOSceneFailure.invalid }
             for w in worlds+archives {
-                guard NOWorlds.validID(w.id),(0...100).contains(w.population),["active","paused","creating","error","archived"].contains(w.state),w.mode.map({NOSceneSchema.modes.contains($0)}) ?? true,w.timeScale.map({(1...365).contains($0)}) ?? true,w.savedAt.map({$0.isFinite && $0>0}) ?? true else { throw NOSceneFailure.invalid }
+                guard NOWorlds.validID(w.id),(0...1000).contains(w.population),["active","paused","creating","error","archived"].contains(w.state),w.mode.map({NOSceneSchema.modes.contains($0)}) ?? true,w.timeScale.map({(1...365).contains($0)}) ?? true,w.savedAt.map({$0.isFinite && $0>0}) ?? true else { throw NOSceneFailure.invalid }
+                if let background=w.backgroundV1 {
+                    guard background.valid(),w.state != "archived",(background.state=="foreground")== (w.state=="active"),background.state != "background" || background.policy=="continue" else { throw NOSceneFailure.invalid }
+                }
                 if let name=w.name, !NOWorlds.validName(name) { throw NOSceneFailure.invalid }
                 if let config=w.config { try config.validate() }
             }
@@ -59,6 +74,7 @@ nonisolated enum NOWorlds {
         let revision:Int
         let worldId:String
         let name:String?
+        var policy:String? = nil
     }
     struct Preview:Decodable,Sendable {
         let schemaVersion:Int
@@ -82,6 +98,7 @@ nonisolated enum NOWorlds {
         case create(Config,token:String,request:UUID,revision:Int)
         case switchTo(String,request:UUID,revision:Int)
         case maintain(String,target:String,name:String?,request:UUID,revision:Int)
+        case background(String,policy:String,request:UUID,revision:Int)
         var isMutation:Bool { if case .preview=self { return false };return true }
         func encoded() throws -> Data {
             struct Wire:Encodable {
@@ -92,6 +109,7 @@ nonisolated enum NOWorlds {
                 var revision:Int?=nil
                 var worldId:String?=nil
                 var name:String?=nil
+                var policy:String?=nil
             }
             let wire:Wire
             switch self {
@@ -104,6 +122,9 @@ nonisolated enum NOWorlds {
             case .switchTo(let target,let id,let rev):
                 guard NOWorlds.validID(target),(0..<2147483647).contains(rev) else { throw NOSceneFailure.invalid }
                 wire = .init(op:"world_switch",requestId:id.uuidString.lowercased(),revision:rev,worldId:target)
+            case .background(let target,let policy,let id,let rev):
+                guard NOWorlds.validID(target),["continue","sleep"].contains(policy),(0..<2147483647).contains(rev) else { throw NOSceneFailure.invalid }
+                wire = .init(op:"world_background",requestId:id.uuidString.lowercased(),revision:rev,worldId:target,policy:policy)
             case .maintain(let op,let target,let name,let id,let rev):
                 guard ["world_rename","world_archive","world_restore"].contains(op),NOWorlds.validID(target),(0..<2147483647).contains(rev),(op=="world_rename" ? name.map(NOWorlds.validName)==true : name==nil) else { throw NOSceneFailure.invalid }
                 wire = .init(op:op,requestId:id.uuidString.lowercased(),revision:rev,worldId:target,name:name)

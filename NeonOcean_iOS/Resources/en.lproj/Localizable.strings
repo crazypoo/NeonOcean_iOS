@@ -1722,3 +1722,20 @@
 "graphics.ceilingTitle" = "Custom internal render ceiling";
 "graphics.ceilingHint" = "Select an optional 16:9 ceiling. The V1 preset, dynamic scaling and thermal/memory limits may reduce the actual resolution.";
 "graphics.ceilingPreset" = "Use V1 preset";
+
+"worlds.background.state.foreground" = "Foreground";
+"worlds.background.state.background" = "Background living";
+"worlds.background.state.sleeping" = "Sleeping";
+"worlds.background.state.limited" = "Limited";
+"worlds.background.state.unavailable" = "Unavailable";
+"worlds.background.state.creating" = "Creating";
+"worlds.background.policy.continue" = "Continue when supported";
+"worlds.background.policy.sleep" = "Sleep when inactive";
+"worlds.background.reason.validation_required" = "Background runtime validation required; life is currently paused.";
+"worlds.background.reason.device_budget" = "Device resource limit";
+"worlds.background.reason.ecology_fault" = "Ecology fault";
+"worlds.background.reason.save_failed" = "Save failed";
+"worlds.background.action.sleep" = "Sleep when inactive";
+"worlds.background.action.continue" = "Request background living";
+"worlds.background.hint" = "This saves the preference, not a guarantee that the world is running. Until the background runtime is validated, inactive worlds remain frozen.";
+"worlds.background.saved" = "Background preference saved. See the effective state.";

@@ -35,3 +35,19 @@ nonisolated final class NOWorldsTests:XCTestCase {
         XCTAssertFalse(l.busy)
     }
 }
+
+extension NOWorldsTests {
+    func testBackgroundPolicyAndEffectiveState() throws {
+        let request=UUID()
+        let frame=try NOWorlds.Command.background("legacy",policy:"continue",request:request,revision:2).encoded()
+        let wire=try XCTUnwrap(JSONSerialization.jsonObject(with:frame) as? [String:Any])
+        XCTAssertEqual(wire["policy"] as? String,"continue")
+        XCTAssertEqual(wire["op"] as? String,"world_background")
+        XCTAssertThrowsError(try NOWorlds.Command.background("legacy",policy:"unknown",request:request,revision:2).encoded())
+        let raw=Data(#"{"schemaVersion":1,"revision":0,"activeWorldId":"legacy","worlds":[{"id":"legacy","population":200,"state":"active","backgroundV1":{"version":1,"policy":"sleep","state":"foreground"}},{"id":"00000000-0000-4000-8000-000000000001","population":200,"state":"paused","backgroundV1":{"version":1,"policy":"continue","state":"limited","reason":"validation_required"}}],"limit":8}"#.utf8)
+        let list=try JSONDecoder().decode(NOWorlds.Listing.self,from:raw)
+        try list.validate()
+        XCTAssertEqual(list.worlds.last?.backgroundV1?.state,"limited")
+        XCTAssertEqual(list.worlds.last?.backgroundV1?.policy,"continue")
+    }
+}

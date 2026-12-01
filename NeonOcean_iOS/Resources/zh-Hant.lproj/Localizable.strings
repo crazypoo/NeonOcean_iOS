@@ -1722,3 +1722,20 @@
 "graphics.ceilingTitle" = "自訂內部渲染上限";
 "graphics.ceilingHint" = "選擇可選的 16:9 渲染上限。V1 檔位、動態解析度及溫度／記憶體保護可能使實際解析度更低。";
 "graphics.ceilingPreset" = "使用 V1 檔位";
+
+"worlds.background.state.foreground" = "前台";
+"worlds.background.state.background" = "背景生活";
+"worlds.background.state.sleeping" = "完全休眠";
+"worlds.background.state.limited" = "受限";
+"worlds.background.state.unavailable" = "不可用";
+"worlds.background.state.creating" = "建立中";
+"worlds.background.policy.continue" = "支援後繼續生活";
+"worlds.background.policy.sleep" = "未選中時休眠";
+"worlds.background.reason.validation_required" = "背景執行尚未通過驗收，目前生命已暫停。";
+"worlds.background.reason.device_budget" = "裝置資源限制";
+"worlds.background.reason.ecology_fault" = "生態故障";
+"worlds.background.reason.save_failed" = "存檔失敗";
+"worlds.background.action.sleep" = "設定為完全休眠";
+"worlds.background.action.continue" = "申請背景生活";
+"worlds.background.hint" = "本操作儲存策略，不代表背景世界已經執行。背景引擎驗收通過前，未選中的世界仍保持凍結。";
+"worlds.background.saved" = "背景策略已儲存，請查看實際執行狀態。";

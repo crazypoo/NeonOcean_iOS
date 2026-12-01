@@ -69,6 +69,18 @@ final class NOWorldsViewController:NODeviceAwareViewController {
         for row in listing.worlds + (listing.archivedWorlds ?? []) {
             var views:[UIView]=[NOComponents.label(title(row),style:.headline),
                 NOComponents.label(NOL10n.text("worlds.state."+row.state)+" · "+NOL10n.text("setup.population")+": "+String(row.population),secondary:true)]
+            if let background=row.backgroundV1 {
+                views.append(NOComponents.label(NOL10n.text("worlds.background.state."+background.state)+" · "+NOL10n.text("worlds.background.policy."+background.policy),secondary:true))
+                if let reason=background.reason {
+                    views.append(NOComponents.label(NOL10n.text("worlds.background.reason."+reason),secondary:true))
+                }
+                if row.id != listing.activeWorldId && row.state=="paused" {
+                    let policy=background.policy=="continue" ? "sleep" : "continue"
+                    let button=NOComponents.button(NOL10n.text("worlds.background.action."+policy)) { [weak self] in self?.confirmBackground(row,policy:policy) }
+                    button.isEnabled=canRun && !listing.busy
+                    views.append(button)
+                }
+            }
             if let rate=row.timeScale,let mode=row.mode {
                 views.append(NOComponents.label(NOL10n.text("setup.mode."+mode)+" · "+String(rate)+"×",secondary:true))
             }
@@ -176,6 +188,46 @@ final class NOWorldsViewController:NODeviceAwareViewController {
             }
         })
         present(alert,animated:true)
+    }
+    private func confirmBackground(_ row:NOWorlds.Entry,policy:String) {
+        guard canRun,let listing,!listing.busy,let generation,let deviceID,row.id != listing.activeWorldId else { return }
+        let key="worlds.background.action."+policy
+        let alert=UIAlertController(title:NOL10n.text(key),message:NOL10n.text("worlds.background.hint"),preferredStyle:.alert)
+        alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+        alert.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.default) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                let auth=LAContext()
+                var error:NSError?
+                guard auth.canEvaluatePolicy(.deviceOwnerAuthentication,error:&error),
+                      (try? await auth.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:NOL10n.text(key)))==true,
+                      let self,self.canRun,self.generation==generation,self.deviceID==deviceID,self.listing?.revision==listing.revision,self.listing?.busy==false else { return }
+                self.sendBackground(row.id,policy:policy,revision:listing.revision,generation:generation)
+            }
+        })
+        present(alert,animated:true)
+    }
+    private func sendBackground(_ target:String,policy:String,revision:Int,generation:UUID) {
+        guard canRun else { return }
+        let request=UUID(),id=UUID(),session=deviceSession
+        inFlight=id;draw()
+        Task { [weak self] in
+            guard let self else { return }
+            defer { if self.inFlight==id { self.inFlight=nil;self.draw() } }
+            do {
+                let command=NOWorlds.Command.background(target,policy:policy,request:request,revision:revision)
+                let result=try await session.queryScene(.world(command),generation:generation)
+                let value=try NODeviceDecoder.decode(NOWorlds.Listing.self,from:result.bytes)
+                try value.validate()
+                guard self.inFlight==id,session.snapshot.connectionGeneration==generation else { return }
+                guard value.lastMaintenance?.requestId==request,value.lastMaintenance?.worldId==target,value.lastMaintenance?.policy==policy,
+                      value.worlds.first(where:{$0.id==target})?.backgroundV1?.policy==policy else { throw NOSceneFailure.uncertain }
+                self.apply(value)
+                self.message.text=NOL10n.text("worlds.background.saved")
+            } catch {
+                guard self.inFlight==id else { return }
+                self.listing=nil;self.message.text=NOL10n.text("worlds.uncertain")
+            }
+        }
     }
     private func sendMaintenance(_ op:String,target:String,name:String?,revision:Int,generation:UUID) {
         guard canRun else { return }
