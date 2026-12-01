@@ -1753,3 +1753,6 @@
 "worlds.background.subscribe" = "Save local event preference (no push yet)";
 "worlds.background.unsubscribe" = "Clear local event preference";
 "worlds.background.refreshSummary" = "Summary changed or unavailable; refresh and read again.";
+
+"worlds.background.unreadPage" = "Unread in this page";
+"worlds.background.markPageRead" = "Mark this page as read";

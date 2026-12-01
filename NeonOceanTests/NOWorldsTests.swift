@@ -66,3 +66,19 @@ extension NOWorldsTests {
         XCTAssertEqual(object["snapshotId"] as? Int,5)
     }
 }
+
+extension NOWorldsTests {
+    func testLocalEventInboxIsolationAndDeduplication() throws {
+        let world="legacy",other="00000000-0000-4000-8000-000000000001"
+        let key=world+":"+String(repeating:"a",count:64)
+        let event=NOWorlds.BackgroundPage.Event(eventId:key,snapshotId:2,kind:"creature.life.birth",creatureId:other,sequence:1,lifeTime:5)
+        let alien=NOWorlds.BackgroundPage.Event(eventId:other+":"+String(repeating:"a",count:64),snapshotId:2,kind:"creature.life.birth",creatureId:other,sequence:1,lifeTime:5)
+        var inbox=NOWorlds.EventInbox(world:world,stored:[alien.eventId,"invalid"])
+        XCTAssertEqual(inbox.unread([event,alien]),[event])
+        inbox.markRead([event,alien,event])
+        XCTAssertEqual(inbox.seen,[key])
+        XCTAssertTrue(inbox.unread([event]).isEmpty)
+        XCTAssertEqual(NOWorlds.EventInbox(world:world,stored:inbox.seen).seen,[key])
+        XCTAssertTrue(NOWorlds.EventInbox(world:other,stored:inbox.seen).seen.isEmpty)
+    }
+}

@@ -123,8 +123,31 @@ final class NOWorldsViewController:NODeviceAwareViewController {
                     if let health=page.meanHealth { views.append(NOComponents.label(NOL10n.text("worlds.background.health")+": "+health.formatted(.number.precision(.fractionLength(2))),secondary:true)) }
                     if let events=page.events {
                         views.append(NOComponents.label(NOL10n.text("worlds.background.events")+" · "+String(page.totalEvents ?? 0),secondary:true))
+                        let scope=deviceID.map{$0.uuidString.lowercased()+"."+row.id}
+                        let subscribed=scope.map{UserDefaults.standard.bool(forKey:"neonocean.background.events.preference."+$0)} ?? false
+                        let readKey=scope.map{"neonocean.background.events.read.v1."+$0}
+                        let inbox=NOWorlds.EventInbox(world:row.id,stored:readKey.flatMap{UserDefaults.standard.stringArray(forKey:$0)} ?? [])
+                        let unread=Set(subscribed ? inbox.unread(events).map(\.eventId) : [])
+                        if subscribed {
+                            views.append(NOComponents.label(NOL10n.text("worlds.background.unreadPage")+" · "+String(unread.count),secondary:true))
+                        }
                         for event in events {
-                            views.append(NOComponents.label(NOL10n.text(event.kind)+" · #"+String(event.sequence),secondary:true))
+                            let prefix=unread.contains(event.eventId) ? "● " : ""
+                            views.append(NOComponents.label(prefix+NOL10n.text(event.kind)+" · #"+String(event.sequence),secondary:true))
+                        }
+                        if subscribed,let readKey,!unread.isEmpty {
+                            let mark=NOComponents.button(NOL10n.text("worlds.background.markPageRead")) { [weak self] in
+                                guard let self,self.canRun,self.listing?.revision==listing.revision,
+                                      self.summaries[row.id]?.snapshotId==page.snapshotId,
+                                      self.summaries[row.id]?.offset==page.offset,
+                                      self.deviceID.map{$0.uuidString.lowercased()+"."+row.id}==scope else { return }
+                                var latest=NOWorlds.EventInbox(world:row.id,stored:UserDefaults.standard.stringArray(forKey:readKey) ?? [])
+                                latest.markRead(events)
+                                UserDefaults.standard.set(latest.seen,forKey:readKey)
+                                self.draw()
+                            }
+                            mark.isEnabled=canRun && !listing.busy
+                            views.append(mark)
                         }
                     }
                     if page.nextOffset != nil {

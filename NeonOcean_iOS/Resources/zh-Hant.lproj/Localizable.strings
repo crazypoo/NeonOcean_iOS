@@ -1753,3 +1753,6 @@
 "worlds.background.subscribe" = "儲存本機事件訂閱偏好（尚無推播）";
 "worlds.background.unsubscribe" = "清除本機事件訂閱偏好";
 "worlds.background.refreshSummary" = "摘要已變更或不可用，請重新整理後讀取。";
+
+"worlds.background.unreadPage" = "本頁未讀";
+"worlds.background.markPageRead" = "將本頁標為已讀";

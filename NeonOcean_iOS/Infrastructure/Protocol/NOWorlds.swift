@@ -73,6 +73,34 @@ nonisolated enum NOWorlds {
                   nextOffset == (offset+events.count<totalEvents ? offset+events.count:nil) else { throw NOLifeFailure.invalid }
         }
     }
+    /// A local inbox only. No APNs or unseen-page delivery guarantee.
+    struct EventInbox: Sendable {
+        static let limit=4096
+        let world:String
+        private(set) var seen:[String]
+        init(world:String,stored:[String]=[]) {
+            self.world=world
+            var unique=Set<String>()
+            self.seen=Array(stored.filter { Self.validKey($0,world:world) && unique.insert($0).inserted }.suffix(Self.limit))
+        }
+        static func validKey(_ key:String,world:String) -> Bool {
+            guard NOWorlds.validID(world),key.hasPrefix(world+":") else { return false }
+            let digest=key.dropFirst(world.count+1)
+            return digest.count==64 && digest.utf8.allSatisfy{(48...57).contains($0) || (97...102).contains($0)}
+        }
+        func unread(_ events:[BackgroundPage.Event]) -> [BackgroundPage.Event] {
+            let known=Set(seen)
+            return events.filter{Self.validKey($0.eventId,world:world) && !known.contains($0.eventId)}
+        }
+        mutating func markRead(_ events:[BackgroundPage.Event]) {
+            var known=Set(seen)
+            for event in events where Self.validKey(event.eventId,world:world) {
+                if known.insert(event.eventId).inserted { seen.append(event.eventId) }
+            }
+            if seen.count>Self.limit { seen.removeFirst(seen.count-Self.limit) }
+        }
+    }
+
     struct Entry: Decodable, Sendable {
         let id:String
         let config:Config?
