@@ -3,6 +3,7 @@ import Foundation
 /// Closed read-only command set. No arbitrary JSON or mutation API.
 nonisolated enum NODeviceCommand: Sendable {
     case info, status, diagnostics
+    case worldDelta(NOWorldDelta.Cursor?)
     case bootstrapStatus, oceanCatalog, oceanBiomes(String), worldList
     case foodWeb(biome: String, offset: Int, limit: Int)
     case foodWebExtended(biome: String, offset: Int, limit: Int)
@@ -23,6 +24,7 @@ nonisolated enum NODeviceCommand: Sendable {
         case .bootstrapStatus: "bootstrap_status"
         case .oceanCatalog: "ocean_catalog"
         case .oceanBiomes: "ocean_biomes"
+        case .worldDelta: "world_delta"
         case .info: "info"
         case .status: "status"
         case .diagnostics: "diagnostics"
@@ -35,6 +37,7 @@ nonisolated enum NODeviceCommand: Sendable {
         case .lineage: "lineage"
         }
     }
+    var capability: String { rawValue == "world_delta" ? "world_delta_v1" : rawValue }
     func encoded() throws -> Data {
         struct Request: Encodable {
             let op: String
@@ -47,6 +50,7 @@ nonisolated enum NODeviceCommand: Sendable {
             var worldId:String? = nil
             var worldEpoch:Int? = nil
             var includeInteractions:Bool? = nil
+            var cursor:NOWorldDelta.Cursor? = nil
         }
         var request = Request(op: rawValue)
         switch self {
@@ -70,6 +74,9 @@ nonisolated enum NODeviceCommand: Sendable {
             request.offset=offset;request.limit=limit
             request.snapshotId=stamp?.snapshotId;request.worldId=stamp?.worldId;request.worldEpoch=stamp?.worldEpoch
             request.includeInteractions=includeInteractions ? true : nil
+        case .worldDelta(let cursor):
+            guard cursor?.valid ?? true else { throw NOLifeFailure.invalid }
+            request.cursor = cursor
         case .oceanBiomes(let id):
             guard NOOceanBootstrap.oceans.contains(id) else { throw NOLifeFailure.invalid }
             request.oceanId = id

@@ -81,3 +81,28 @@ nonisolated final class NODeviceModelTests: XCTestCase {
         XCTAssertThrowsError(try NODeviceDecoder.decode(NODeviceStatus.self, from: Data(#"{"available":false,"available":true}"#.utf8)))
     }
 }
+
+
+extension NODeviceModelTests {
+    func testWorldDeltaCursorAndBaseline() throws {
+        let cursor=NOWorldDelta.Cursor(session:"12:34",vector:["1","2","3"])
+        let request=try NODeviceCommand.worldDelta(cursor).encoded()
+        let object=try XCTUnwrap(JSONSerialization.jsonObject(with:request) as? [String:Any])
+        XCTAssertEqual(object["op"] as? String,"world_delta")
+        XCTAssertEqual(NODeviceCommand.worldDelta(cursor).capability,"world_delta_v1")
+        XCTAssertThrowsError(try NODeviceCommand.worldDelta(.init(session:"invalid",vector:["1"])).encoded())
+        let id="11111111-1111-4111-8111-111111111111"
+        let data=Data("""
+        {"available":true,"version":1,"cursor":{"session":"12:34","vector":["1","2","3"]},"fields":[1,1,1,1,1,1],"environment":[90,95,24,35,0.7,0.8],"nutrients":12,"stocks":{"phyto":650,"zoo":360,"krill":300,"seaweed":400,"forage":250,"benthos":220},"vitals":{"reset":true,"ids":["\(id)"],"removed":[],"masks":[16383],"width":8,"rows":[1,2,3,4,100,90,0,82]},"ages":{"reset":true,"ready":true,"ids":["\(id)"],"masks":[15],"width":4,"rows":[1,2,3,4]}}
+        """.utf8)
+        let value=try JSONDecoder().decode(NOWorldDelta.self,from:data)
+        var cache=NOWorldDelta.Cache()
+        try cache.apply(value,expectedWorld:nil)
+        XCTAssertEqual(cache.cursor,cursor)
+        XCTAssertEqual(cache.residents[id]?.count,8)
+        XCTAssertEqual(cache.ages[id]?.count,4)
+        let stale=try JSONDecoder().decode(NOWorldDelta.self,from:Data(String(decoding:data,as:UTF8.self).replacingOccurrences(of:"[\"1\",\"2\",\"3\"]",with:"[\"0\",\"1\",\"2\"]").utf8))
+        XCTAssertThrowsError(try cache.apply(stale,expectedWorld:nil))
+        XCTAssertEqual(cache.cursor,cursor)
+    }
+}

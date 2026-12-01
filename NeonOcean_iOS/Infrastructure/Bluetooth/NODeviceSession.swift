@@ -764,10 +764,10 @@ final class NODeviceSession {
         guard snapshot.active, snapshot.softwarePending == nil, !snapshot.softwareIntentFault, snapshot.phase == .ready, linkID == generation,
               let lane = transactionLane else { throw NOLifeFailure.disconnected }
         switch command {
-        case .creatures,.companions, .individual, .lineage, .status, .events, .territories, .relations, .bootstrapStatus, .oceanCatalog, .oceanBiomes, .worldList, .foodWeb, .foodWebExtended, .foodWebCurrent: break
+        case .creatures,.companions, .individual, .lineage, .status, .events, .territories, .relations, .bootstrapStatus, .oceanCatalog, .oceanBiomes, .worldList, .foodWeb, .foodWebExtended, .foodWebCurrent, .worldDelta: break
         default: throw NOLifeFailure.unsupported
         }
-        if let info = snapshot.dashboard.info, !info.capabilities.contains(command.rawValue) {
+        if let info = snapshot.dashboard.info, !info.capabilities.contains(command.capability) {
             throw NOLifeFailure.unsupported
         }
         guard lifeID == nil, feedingRun == nil, dashboardTask == nil, authorizationTask == nil else { throw NOLifeFailure.busy }
@@ -787,6 +787,22 @@ final class NODeviceSession {
             if let worldBefore,snapshot.dashboard.status?.world != worldBefore { throw NOLifeFailure.snapshotChanged }
         }
         return raw
+    }
+
+    /// Same cursor over BLE or the verified LAN route; session/world fences
+    /// prevent old aquarium deltas from modifying the current projection.
+    func queryWorldDelta(generation: UUID) async throws -> NOWorldDelta.Cache {
+        guard snapshot.dashboard.info?.capabilities.contains("world_delta_v1") == true else { throw NOLifeFailure.unsupported }
+        let currentWorld=snapshot.dashboard.status?.world
+        var cache=snapshot.dashboard.worldDelta
+        if cache.world != currentWorld { cache=NOWorldDelta.Cache() }
+        let raw=try await queryLife(.worldDelta(cache.cursor), generation:generation)
+        let value=try NODeviceDecoder.decode(NOWorldDelta.self,from:raw)
+        guard linkID == generation,snapshot.dashboard.status?.world == currentWorld else { throw NOLifeFailure.snapshotChanged }
+        try cache.apply(value,expectedWorld:currentWorld)
+        snapshot.dashboard.worldDelta=cache
+        publish()
+        return cache
     }
 
     /// Scene shares the existing reservation with life, feeding and authorization.
@@ -1723,6 +1739,26 @@ final class NODeviceSession {
             return
         }
         guard dashboardCurrent(id, connectionID) else { return }
+        // Native delta is optional on legacy servers. Retain the cursor across
+        // transport switches, but never across a different world.
+        if snapshot.dashboard.info?.capabilities.contains("world_delta_v1") == true {
+            var cache=snapshot.dashboard.worldDelta
+            let world=snapshot.dashboard.status?.world
+            if cache.world != world { cache=NOWorldDelta.Cache() }
+            do {
+                let raw=try await lane.query(.worldDelta(cache.cursor))
+                let value=try NODeviceDecoder.decode(NOWorldDelta.self,from:raw)
+                guard dashboardCurrent(id,connectionID),snapshot.dashboard.status?.world == world else { return }
+                try cache.apply(value,expectedWorld:world)
+                snapshot.dashboard.worldDelta=cache
+                publish()
+            } catch {
+                guard dashboardCurrent(id,connectionID) else { return }
+                // Do not advance or erase a valid cursor on a failed receipt.
+            }
+        } else {
+            snapshot.dashboard.worldDelta=NOWorldDelta.Cache()
+        }
         // The Info response enumerates supported JSON commands.
         guard snapshot.dashboard.info?.capabilities.contains("diagnostics") == true else {
             snapshot.dashboard.diagnostics = nil
