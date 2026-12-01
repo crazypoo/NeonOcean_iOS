@@ -502,7 +502,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
                     self.status.text = NOL10n.text("population.saved"); self.loadFiltered(); return
                 case .companion(let sid,_,_,_,_,_,_,_):
                     self.status.text = NOL10n.text("population.saved"); self.run(.list(sid)); return
-                case .add,.remove,.habitatPolicy:
+                case .add,.remove,.habitatPolicy,.expand:
                     // No automatic mutation retry. Refresh authoritative state after success.
                     self.catalog = nil; self.detail = nil; self.selected = nil
                     self.status.text = NOL10n.text("population.saved"); self.loadFiltered(); return
@@ -655,12 +655,16 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
                 }
                 let expansion=NOComponents.button(NOL10n.text("population.scale.expansion"),symbol:"arrow.up.right") { [weak self] in
                     guard let self else { return }
-                    let message=NOL10n.text("population.scale.expansionHint")+"\n"+NOL10n.text("population.capacity")+": \(scale.available)\n"+NOL10n.text("population.scale.gated")
-                    let alert=UIAlertController(title:NOL10n.text("population.scale.expansion"),message:message,preferredStyle:.alert)
-                    alert.addAction(UIAlertAction(title:NOL10n.text("common.close"),style:.cancel))
-                    self.present(alert,animated:true)
+                    if self.deviceSession.snapshot.dashboard.info?.capabilities.contains("population_expand_v1")==true,let world=catalog.world {
+                        self.askExpansion(capacity:scale.available,revision:revision,world:world)
+                    } else {
+                        let message=NOL10n.text("population.scale.expansionHint")+"\n"+NOL10n.text("population.capacity")+": \(scale.available)\n"+NOL10n.text("population.scale.gated")
+                        let alert=UIAlertController(title:NOL10n.text("population.scale.expansion"),message:message,preferredStyle:.alert)
+                        alert.addAction(UIAlertAction(title:NOL10n.text("common.close"),style:.cancel))
+                        self.present(alert,animated:true)
+                    }
                 }
-                expansion.isEnabled=canRun
+                expansion.isEnabled=canRun && uncertainCommand == nil && !pendingFault
                 body.addArrangedSubview(expansion)
                 if !scale.expandedCapacityEnabled {
                     body.addArrangedSubview(NOComponents.label(NOL10n.text("population.scale.gated"),secondary:true))
@@ -744,6 +748,40 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
                 button.isEnabled = canRun; body.addArrangedSubview(button)
             }
         }
+    }
+    private func askExpansion(capacity:Int,revision:Int,world:NOPopulationWorld) {
+        let limit=min(12,max(0,capacity-20))
+        let reviewed:Set<String>=["phytoplankton","zooplankton","seaweed","coral","shrimp","hermit_crab","sea_snail","starfish","clownfish","seahorse","neon_fish","crab","kelp","marine_diatoms","krill","pacific_sardine","sea_urchin","deep_sea_brittle_star","cold_water_coral","atlantic_herring","atlantic_sea_scallop","sea_cucumber","seagrass","ice_algae","arctic_copepod","arctic_cod","capelin","northern_shrimp","antarctic_krill","crystal_krill","antarctic_silverfish"]
+        let rows=Array(catalogRows.filter { $0.available && reviewed.contains($0.id) }.prefix(6))
+        guard limit>0,!rows.isEmpty else {
+            status.text=NOL10n.text("population.scale.expansionUnavailable");draw();return
+        }
+        let alert=UIAlertController(title:NOL10n.text("population.scale.expansion"),message:NOL10n.text("population.scale.batchHint")+" · \(limit)",preferredStyle:.alert)
+        for row in rows {
+            alert.addTextField { field in
+                field.placeholder=row.displayName ?? NOLifePresentation.species(row.id)
+                field.accessibilityLabel=field.placeholder
+                field.keyboardType = .numberPad
+            }
+        }
+        alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+        alert.addAction(UIAlertAction(title:NOL10n.text("setup.confirm"),style:.default) { [weak self,weak alert] _ in
+            guard let self,let fields=alert?.textFields,self.canRun,self.catalog?.revision==revision,self.catalog?.world==world else { return }
+            var additions:[String:Int]=[:]
+            for (row,field) in zip(rows,fields) {
+                let text=field.text?.trimmingCharacters(in:.whitespacesAndNewlines) ?? ""
+                if text.isEmpty || text=="0" { continue }
+                guard let count=Int(text),(1...limit).contains(count) else {
+                    self.status.text=NOL10n.text("population.scale.expansionUnavailable");self.draw();return
+                }
+                additions[row.id]=count
+            }
+            guard NOPopulationCommand.validExpansion(additions),additions.values.reduce(0,+)<=limit else {
+                self.status.text=NOL10n.text("population.scale.expansionUnavailable");self.draw();return
+            }
+            self.run(.expand(additions:additions,revision:revision,request:UUID(),world:world))
+        })
+        present(alert,animated:true)
     }
     private func askCount(_ species: String,capacity: Int,revision: Int,world: NOPopulationWorld?) {
         guard canRun else { return }

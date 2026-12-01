@@ -133,6 +133,23 @@ nonisolated final class NODeviceContractTests: XCTestCase {
 
 
 extension NODeviceContractTests {
+    func testScaleExpansionWireAndScope() throws {
+        let req=UUID()
+        let world=NOPopulationWorld(id:"legacy",epoch:5)
+        let command=NOPopulationCommand.expand(additions:["neon_fish":2,"shrimp":1],revision:3,request:req,world:world)
+        let object=try XCTUnwrap(JSONSerialization.jsonObject(with:command.encoded()) as? [String:Any])
+        XCTAssertEqual(object["op"] as? String,"population_expand")
+        XCTAssertEqual(object["additions"] as? [String:Int],["neon_fish":2,"shrimp":1])
+        XCTAssertEqual(object["worldId"] as? String,"legacy")
+        XCTAssertEqual(object["worldEpoch"] as? Int,5)
+        XCTAssertEqual(command.requestID,req)
+        XCTAssertEqual(command.world,world)
+        XCTAssertTrue(command.isMutation)
+        XCTAssertThrowsError(try NOPopulationCommand.expand(additions:["neon_fish":12,"shrimp":1],revision:3,request:req,world:world).encoded())
+        XCTAssertThrowsError(try NOPopulationCommand.expand(additions:[:],revision:3,request:req,world:world).encoded())
+        XCTAssertThrowsError(try NOPopulationCommand.expand(additions:["neon_fish":0],revision:3,request:req,world:world).encoded())
+    }
+
     func testPopulationCommandWireAndReceipt() throws {
         let req = UUID(uuidString:"00000000-0000-4000-8000-000000000001")!
         let command = NOPopulationCommand.add(species:"sea_turtle",count:2,revision:3,request:req)

@@ -384,6 +384,10 @@ nonisolated enum NOPopulationCommand: Sendable {
     case catalog, catalogPage(String), catalogSpecies(String), list(String), listPage(String, UUID)
     case catalogFilter(NOPopulationFilter,after:String?)
     case add(species: String,count: Int,revision: Int,request: UUID,world: NOPopulationWorld? = nil)
+    case expand(additions:[String:Int],revision:Int,request:UUID,world:NOPopulationWorld)
+    static func validExpansion(_ additions:[String:Int])->Bool {
+        !additions.isEmpty && additions.count<=12 && additions.allSatisfy { NOSceneSchema.id($0.key) && (1...12).contains($0.value) } && additions.values.reduce(0,+)<=12
+    }
     case remove(species: String,uuid: UUID,revision: Int,request: UUID,world: NOPopulationWorld? = nil)
     case habitatPolicy(String,revision: Int,request: UUID,world: NOPopulationWorld? = nil)
     case companion(species:String,uuid:UUID,name:String,favorite:Bool,protected:Bool,revision:Int,request:UUID,world:NOPopulationWorld)
@@ -391,24 +395,25 @@ nonisolated enum NOPopulationCommand: Sendable {
     var world: NOPopulationWorld? {
         switch self {
         case .add(_,_,_,_,let world),.remove(_,_,_,_,let world),.habitatPolicy(_,_,_,let world): return world
-        case .receipt(_,let world),.companion(_,_,_,_,_,_,_,let world): return world
+        case .receipt(_,let world),.companion(_,_,_,_,_,_,_,let world),.expand(_,_,_,let world): return world
         default: return nil
         }
     }
     var requestID: UUID? {
         switch self {
-        case .add(_,_,_,let request,_),.remove(_,_,_,let request,_),.habitatPolicy(_,_,let request,_),.receipt(let request,_),.companion(_,_,_,_,_,_,let request,_): return request
+        case .add(_,_,_,let request,_),.remove(_,_,_,let request,_),.habitatPolicy(_,_,let request,_),.receipt(let request,_),.companion(_,_,_,_,_,_,let request,_),.expand(_,_,let request,_): return request
         default: return nil
         }
     }
     var isMutation: Bool {
-        switch self { case .add,.remove,.habitatPolicy,.companion: true; default: false }
+        switch self { case .add,.remove,.habitatPolicy,.companion,.expand: true; default: false }
     }
     func encoded() throws -> Data {
         struct Request: Encodable {
             let op: String
             var speciesId: String? = nil
             var count: Int? = nil
+            var additions:[String:Int]? = nil
             var revision: Int? = nil
             var request: String? = nil
             var uuid: String? = nil
@@ -436,6 +441,9 @@ nonisolated enum NOPopulationCommand: Sendable {
         case .add(let id,let count,let rev,let req,_):
             guard (1...12).contains(count) else { throw NOSceneFailure.invalid }
             value = .init(op:"population_add",speciesId:id,count:count,revision:rev,request:req.uuidString.lowercased())
+        case .expand(let additions,let rev,let req,_):
+            guard Self.validExpansion(additions) else { throw NOSceneFailure.invalid }
+            value = .init(op:"population_expand",additions:additions,revision:rev,request:req.uuidString.lowercased())
         case .habitatPolicy(let policy,let rev,let req,_):
             guard NOPopulationReply.policies.contains(policy) else { throw NOSceneFailure.invalid }
             value = .init(op:"population_policy",revision:rev,request:req.uuidString.lowercased(),policy:policy)
@@ -615,6 +623,8 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
             else { throw NOSceneFailure.invalid }
         case .add(_,let n,let old,_,_):
             guard revision == old+1,let affected,affected.count == n,Set(affected).count == n else { throw NOSceneFailure.uncertain }
+        case .expand(let additions,let old,_,_):
+            guard NOPopulationCommand.validExpansion(additions),revision==old+1,let affected,affected.count==additions.values.reduce(0,+),Set(affected).count==affected.count else { throw NOSceneFailure.uncertain }
         case .habitatPolicy(let policy,let old,_,_):
             guard revision == old+1,habitatPolicy == policy,affected == [] else { throw NOSceneFailure.uncertain }
         case .receipt:

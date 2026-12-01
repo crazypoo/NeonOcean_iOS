@@ -1689,3 +1689,8 @@
 
 "setup.worldCapacity" = "Requested world capacity";
 "setup.useSupportedInitial" = "Use supported initial count";
+
+"population.scale.batchHint" = "Choose counts for reviewed species on this catalog page. Total limit; the device rechecks strict habitat and shared stock demand.";
+"population.scale.expansionUnavailable" = "No expansion space or compatible species in this page.";
+"population.error.resource_budget_insufficient" = "Shared stock budget is insufficient.";
+"population.error.birth_reserve_required" = "Leave 20 empty slots for births.";

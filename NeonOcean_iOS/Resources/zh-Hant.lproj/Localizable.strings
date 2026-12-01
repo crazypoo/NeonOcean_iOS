@@ -1689,3 +1689,8 @@
 
 "setup.worldCapacity" = "請求世界容量";
 "setup.useSupportedInitial" = "使用目前生境支援的初始數量";
+
+"population.scale.batchHint" = "填寫目前列表中已審核物種的增加數量，裝置會重新檢查嚴格生境及共享資源。合計上限";
+"population.scale.expansionUnavailable" = "目前列表沒有適宜物種或擴容空間。";
+"population.error.resource_budget_insufficient" = "共享生態資源預算不足。";
+"population.error.birth_reserve_required" = "必須保留20個空閒出生槽位。";
