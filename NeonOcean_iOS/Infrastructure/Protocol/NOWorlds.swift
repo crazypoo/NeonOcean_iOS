@@ -228,6 +228,25 @@ nonisolated enum NOWorlds {
         let to:String?
         let state:String
     }
+    struct Observation: Decodable, Sendable {
+        let version:Int
+        let worldId:String
+        let worldEpoch:Int
+        let revision:Int
+        let frameReady:Bool
+        let headless:Bool
+        let centerX:Double
+        let centerY:Double
+        let zoom:Double
+        func valid(world:String,epoch:Int) -> Bool {
+            version==1 && worldId==world && NOWorlds.validID(worldId) &&
+            worldEpoch==epoch && (0..<2147483647).contains(worldEpoch) &&
+            (0..<2147483647).contains(revision) && !(headless && frameReady) &&
+            centerX.isFinite && (0...1280).contains(centerX) &&
+            centerY.isFinite && (0...720).contains(centerY) &&
+            zoom.isFinite && (1...4).contains(zoom)
+        }
+    }
     struct Listing: Decodable, Sendable {
         let schemaVersion:Int
         let revision:Int
@@ -239,9 +258,17 @@ nonisolated enum NOWorlds {
         var archivedWorlds:[Entry]? = nil
         var archiveLimit:Int? = nil
         var lastMaintenance:Maintenance? = nil
+        var activationEpoch:Int? = nil
+        var observationV1:Observation? = nil
         var busy:Bool { pending != nil || last?.state=="activating" }
         func validate() throws {
             guard schemaVersion==1,(0..<2147483647).contains(revision),limit==8,(1...limit).contains(worlds.count),Set(worlds.map(\.id)).count==worlds.count,worlds.contains(where:{$0.id==activeWorldId}),worlds.contains(where:{$0.id=="legacy"}) else { throw NOSceneFailure.invalid }
+            if let epoch=activationEpoch {
+                guard (revision..<2147483647).contains(epoch) else { throw NOSceneFailure.invalid }
+            }
+            if let observationV1 {
+                guard !busy,let epoch=activationEpoch,observationV1.valid(world:activeWorldId,epoch:epoch) else { throw NOSceneFailure.invalid }
+            }
             let archives=archivedWorlds ?? []
             guard archives.count <= 24,archiveLimit.map({$0==24}) ?? true,Set(archives.map(\.id)).count==archives.count,archives.allSatisfy({$0.id != "legacy" && $0.state == "archived"}),Set(archives.map(\.id)).isDisjoint(with:Set(worlds.map(\.id))) else { throw NOSceneFailure.invalid }
             for w in worlds+archives {

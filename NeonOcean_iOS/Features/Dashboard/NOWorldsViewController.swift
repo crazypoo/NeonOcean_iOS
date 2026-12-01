@@ -77,6 +77,9 @@ final class NOWorldsViewController:NODeviceAwareViewController {
         for row in listing.worlds + (listing.archivedWorlds ?? []) {
             var views:[UIView]=[NOComponents.label(title(row),style:.headline),
                 NOComponents.label(NOL10n.text("worlds.state."+row.state)+" · "+NOL10n.text("setup.population")+": "+String(row.population),secondary:true)]
+            if row.id==listing.activeWorldId,let observation=listing.observationV1 {
+                views.append(NOComponents.label(NOL10n.text(observation.headless ? "worlds.observation.headless" : observation.frameReady ? "worlds.observation.ready" : "worlds.observation.waiting"),secondary:true))
+            }
             if let background=row.backgroundV1 {
                 views.append(NOComponents.label(NOL10n.text("worlds.background.state."+background.state)+" · "+NOL10n.text("worlds.background.policy."+background.policy),secondary:true))
                 if background.retiring==true {
@@ -358,7 +361,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
         }
     }
     private func apply(_ value:NOWorlds.Listing) {
-        if listing?.revision != value.revision { summaries.removeAll() }
+        if listing?.revision != value.revision || listing?.activationEpoch != value.activationEpoch || listing?.activeWorldId != value.activeWorldId { summaries.removeAll() }
         lastEventListRefresh=Date()
         listing=value
         message.text=NOL10n.text(value.busy ? "worlds.transition":"worlds.hint")

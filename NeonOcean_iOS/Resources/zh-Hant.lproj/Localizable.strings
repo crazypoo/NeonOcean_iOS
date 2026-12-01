@@ -1774,3 +1774,7 @@
 "worlds.background.retiring" = "正在儲存後暫停，生命模擬已停止推進。";
 "worlds.background.livePopulation" = "即時生物數量（可能尚未儲存）";
 "worlds.background.committedSnapshot" = "最近確認的快照";
+
+"worlds.observation.headless" = "無圖形執行（無實際畫面）";
+"worlds.observation.ready" = "目前世界畫面已確認";
+"worlds.observation.waiting" = "等待目前世界畫面確認";

@@ -137,3 +137,17 @@ extension NOWorldsTests {
         XCTAssertTrue(try JSONDecoder().decode(NOWorlds.Background.self,from:legacy).valid())
     }
 }
+
+extension NOWorldsTests {
+    func testObservationScopeRejectsWrongEpochAndWorld() throws {
+        let raw=Data(#"{"schemaVersion":1,"revision":3,"activationEpoch":5,"activeWorldId":"legacy","worlds":[{"id":"legacy","population":2,"state":"active"}],"limit":8,"observationV1":{"version":1,"worldId":"legacy","worldEpoch":5,"revision":0,"frameReady":true,"headless":false,"centerX":640,"centerY":360,"zoom":1}}"#.utf8)
+        let list=try JSONDecoder().decode(NOWorlds.Listing.self,from:raw)
+        try list.validate()
+        XCTAssertEqual(list.observationV1?.frameReady,true)
+        let text=String(decoding:raw,as:UTF8.self)
+        for invalid in [text.replacingOccurrences(of:"\"worldEpoch\":5",with:"\"worldEpoch\":4"),text.replacingOccurrences(of:"\"worldId\":\"legacy\"",with:"\"worldId\":\"00000000-0000-4000-8000-000000000001\""),text.replacingOccurrences(of:"\"headless\":false",with:"\"headless\":true")] {
+            let changed=try JSONDecoder().decode(NOWorlds.Listing.self,from:Data(invalid.utf8))
+            XCTAssertThrowsError(try changed.validate())
+        }
+    }
+}

@@ -1774,3 +1774,7 @@
 "worlds.background.retiring" = "Saving before pausing; live updates are stopped.";
 "worlds.background.livePopulation" = "Live population (not yet necessarily saved)";
 "worlds.background.committedSnapshot" = "Latest confirmed snapshot";
+
+"worlds.observation.headless" = "Headless world (no physical frame)";
+"worlds.observation.ready" = "Current world frame confirmed";
+"worlds.observation.waiting" = "Awaiting current world frame";
