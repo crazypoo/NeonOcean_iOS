@@ -764,7 +764,7 @@ final class NODeviceSession {
         guard snapshot.active, snapshot.softwarePending == nil, !snapshot.softwareIntentFault, snapshot.phase == .ready, linkID == generation,
               let lane = transactionLane else { throw NOLifeFailure.disconnected }
         switch command {
-        case .creatures,.companions, .individual, .lineage, .status, .events, .territories, .relations, .bootstrapStatus, .oceanCatalog, .oceanBiomes, .worldList, .foodWeb, .foodWebExtended, .foodWebCurrent, .worldDelta, .scaleRoster, .backgroundSummary: break
+        case .creatures,.companions, .individual, .lineage, .status, .events, .territories, .relations, .bootstrapStatus, .oceanCatalog, .oceanBiomes, .worldList, .foodWeb, .foodWebExtended, .foodWebCurrent, .worldDelta, .scaleRoster, .backgroundSummary, .backgroundEvents: break
         default: throw NOLifeFailure.unsupported
         }
         if let info = snapshot.dashboard.info, !info.capabilities.contains(command.capability) {
@@ -787,6 +787,14 @@ final class NODeviceSession {
             if let worldBefore,snapshot.dashboard.status?.world != worldBefore { throw NOLifeFailure.snapshotChanged }
         }
         return raw
+    }
+
+    func queryBackgroundEvents(worldId:String,revision:Int,cursor:NOWorlds.EventCursor?,limit:Int=10,generation:UUID) async throws -> NOWorlds.EventFeed {
+        guard snapshot.dashboard.info?.capabilities.contains("background_events_v1")==true else { throw NOLifeFailure.unsupported }
+        let raw=try await queryLife(.backgroundEvents(worldId:worldId,revision:revision,cursor:cursor,limit:limit),generation:generation)
+        let result=try NODeviceDecoder.decode(NOWorlds.EventFeed.self,from:raw)
+        try result.validate(world:worldId,revision:revision,previous:cursor,limit:limit)
+        return result
     }
 
     func queryBackgroundSummary(worldId:String,revision:Int,snapshotId:Int64?=nil,offset:Int=0,limit:Int=10,generation:UUID) async throws -> NOWorlds.BackgroundPage {

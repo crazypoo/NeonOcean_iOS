@@ -7,6 +7,7 @@ nonisolated enum NODeviceCommand: Sendable {
     case scaleRoster(offset:Int,limit:Int,stamp:NOScaleRosterPage.Stamp?)
     case bootstrapStatus, oceanCatalog, oceanBiomes(String), worldList
     case backgroundSummary(worldId:String,revision:Int,snapshotId:Int64?,offset:Int,limit:Int)
+    case backgroundEvents(worldId:String,revision:Int,cursor:NOWorlds.EventCursor?,limit:Int)
     case foodWeb(biome: String, offset: Int, limit: Int)
     case foodWebExtended(biome: String, offset: Int, limit: Int)
     case foodWebCurrent(offset:Int,limit:Int,stamp:NOCurrentFoodWebPage.Stamp?,includeInteractions:Bool=false)
@@ -24,6 +25,7 @@ nonisolated enum NODeviceCommand: Sendable {
         case .foodWebCurrent: "food_web_current"
         case .worldList: "world_list"
         case .backgroundSummary: "background_summary_v1"
+        case .backgroundEvents: "background_events_v1"
         case .bootstrapStatus: "bootstrap_status"
         case .oceanCatalog: "ocean_catalog"
         case .oceanBiomes: "ocean_biomes"
@@ -56,6 +58,7 @@ nonisolated enum NODeviceCommand: Sendable {
             var revision:Int? = nil
             var includeInteractions:Bool? = nil
             var cursor:NOWorldDelta.Cursor? = nil
+            var eventCursor:NOWorlds.EventCursor? = nil
         }
         var request = Request(op: rawValue)
         switch self {
@@ -87,6 +90,9 @@ nonisolated enum NODeviceCommand: Sendable {
                   stamp.map({$0.valid}) ?? (offset == 0) else { throw NOLifeFailure.invalid }
             request.offset=offset;request.limit=limit
             request.snapshotId=stamp?.snapshotId;request.worldId=stamp?.worldId;request.worldEpoch=stamp?.worldEpoch
+        case .backgroundEvents(let id,let revision,let cursor,let limit):
+            guard NOWorlds.validID(id),(0..<2147483647).contains(revision),(1...20).contains(limit),cursor?.valid ?? true else { throw NOLifeFailure.invalid }
+            request.worldId=id;request.revision=revision;request.eventCursor=cursor;request.limit=limit
         case .backgroundSummary(let id,let revision,let stamp,let offset,let limit):
             guard NOWorlds.validID(id),(0..<2147483647).contains(revision),(0...4096).contains(offset),(1...20).contains(limit),
                   stamp.map({$0>0}) ?? (offset==0) else { throw NOLifeFailure.invalid }

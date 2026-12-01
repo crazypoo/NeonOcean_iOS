@@ -1760,3 +1760,10 @@
 "worlds.background.eventSequence" = "事件序號";
 "worlds.background.eventLifeTime" = "事件生命時鐘";
 "worlds.background.eventCreature" = "生物 ID";
+
+"worlds.background.feedSubscribe" = "訂閱應用程式內新事件";
+"worlds.background.feedNew" = "新提交事件";
+"worlds.background.feedClear" = "清除通知計數";
+"worlds.background.feedGap" = "事件歷史已變更或有缺口，請檢查已儲存歷史。";
+"worlds.background.feedReset" = "重新開始事件訂閱";
+"worlds.background.feedResetHint" = "從目前歷史末尾重新訂閱？不會補發已錯過的通知，仍可讀取已儲存事件。";

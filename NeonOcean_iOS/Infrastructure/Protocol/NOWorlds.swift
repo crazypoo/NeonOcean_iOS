@@ -73,6 +73,76 @@ nonisolated enum NOWorlds {
                   nextOffset == (offset+events.count<totalEvents ? offset+events.count:nil) else { throw NOLifeFailure.invalid }
         }
     }
+    struct EventCursor: Codable, Equatable, Sendable {
+        let epoch:String
+        let position:Int64
+        var valid:Bool {
+            epoch.count==32 && epoch.utf8.allSatisfy{(48...57).contains($0) || (97...102).contains($0)} &&
+                position>=0 && position<9_007_199_254_740_992
+        }
+    }
+    struct EventFeed: Decodable, Sendable {
+        struct Item: Decodable, Sendable {
+            let position:Int64
+            let event:BackgroundPage.Event
+            private enum CodingKeys:String,CodingKey { case position }
+            init(from decoder:Decoder) throws {
+                position=try decoder.container(keyedBy:CodingKeys.self).decode(Int64.self,forKey:.position)
+                event=try BackgroundPage.Event(from:decoder)
+            }
+        }
+        let available:Bool
+        let version:Int
+        let error:String?
+        let worldId:String?
+        let revision:Int?
+        let snapshotId:Int64?
+        let cursor:EventCursor?
+        let events:[Item]?
+        let hasMore:Bool?
+        let baseline:Bool?
+        func validate(world:String,revision expected:Int,previous:EventCursor?,limit:Int) throws {
+            guard version==1 else { throw NOLifeFailure.invalid }
+            guard available else {
+                guard ["history_changed","history_gap","world_changed","unavailable"].contains(error ?? "") else { throw NOLifeFailure.invalid }
+                return
+            }
+            guard worldId==world,revision==expected,let snapshotId,snapshotId>0,let cursor,cursor.valid,
+                  let events,let hasMore,let baseline,(1...20).contains(limit),events.count<=limit,
+                  Set(events.map{$0.event.eventId}).count==events.count,
+                  events.allSatisfy({$0.event.valid(world:world,snapshot:snapshotId)}) else { throw NOLifeFailure.invalid }
+            guard let previous else {
+                guard baseline,events.isEmpty,!hasMore else { throw NOLifeFailure.invalid }
+                return
+            }
+            guard !baseline,previous.valid,previous.epoch==cursor.epoch,cursor.position>=previous.position else { throw NOLifeFailure.invalid }
+            var position=previous.position
+            for item in events {
+                guard item.position>position,item.position<=cursor.position else { throw NOLifeFailure.invalid }
+                position=item.position
+            }
+            if hasMore && (events.count != limit || position != cursor.position) { throw NOLifeFailure.invalid }
+        }
+    }
+    /// Persist cursor and unread notification count as one value. This is
+    /// foreground in-app delivery, not OS push or an assertion of full history.
+    struct EventDeliveryState: Codable, Sendable {
+        var cursor:EventCursor?=nil
+        var pending:Int=0
+        var needsReset:Bool=false
+        mutating func consume(_ feed:EventFeed,world:String,revision:Int,limit:Int) throws {
+            try feed.validate(world:world,revision:revision,previous:cursor,limit:limit)
+            guard !needsReset else { return }
+            if !feed.available {
+                if feed.error=="history_gap" || feed.error=="history_changed" { needsReset=true }
+                return
+            }
+            cursor=feed.cursor
+            pending=min(4096,pending+(feed.events?.count ?? 0))
+        }
+        var valid:Bool { (cursor?.valid ?? true) && (0...4096).contains(pending) }
+    }
+
     /// Device + world + manifest revision + committed page. Never implicitly
     /// switch the active aquarium or route to a similarly named resident.
     struct BackgroundEventRoute: Equatable, Sendable {

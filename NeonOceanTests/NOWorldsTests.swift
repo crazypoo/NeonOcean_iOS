@@ -97,3 +97,22 @@ extension NOWorldsTests {
         XCTAssertNil(NOWorlds.BackgroundEventRoute(device:device,world:world,revision:3,snapshot:5,eventID:key).resolve(device:device,listing:list,page:page))
     }
 }
+
+extension NOWorldsTests {
+    func testEventDeliveryCursorAndGap() throws {
+        let epoch=String(repeating:"a",count:32)
+        var state=NOWorlds.EventDeliveryState()
+        let baseline=Data(#"{"available":true,"version":1,"worldId":"legacy","revision":2,"snapshotId":5,"cursor":{"epoch":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","position":4},"events":[],"hasMore":false,"baseline":true}"#.utf8)
+        try state.consume(JSONDecoder().decode(NOWorlds.EventFeed.self,from:baseline),world:"legacy",revision:2,limit:10)
+        XCTAssertEqual(state.cursor,.init(epoch:epoch,position:4))
+        let event=Data(#"{"available":true,"version":1,"worldId":"legacy","revision":2,"snapshotId":6,"cursor":{"epoch":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","position":5},"events":[{"position":5,"eventId":"legacy:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","snapshotId":6,"kind":"creature.life.birth","creatureId":"00000000-0000-4000-8000-000000000001","sequence":1,"lifeTime":10}],"hasMore":false,"baseline":false}"#.utf8)
+        try state.consume(JSONDecoder().decode(NOWorlds.EventFeed.self,from:event),world:"legacy",revision:2,limit:10)
+        XCTAssertEqual(state.pending,1)
+        XCTAssertEqual(state.cursor?.position,5)
+        XCTAssertThrowsError(try state.consume(JSONDecoder().decode(NOWorlds.EventFeed.self,from:event),world:"legacy",revision:2,limit:10))
+        let gap=Data(#"{"available":false,"version":1,"error":"history_gap"}"#.utf8)
+        try state.consume(JSONDecoder().decode(NOWorlds.EventFeed.self,from:gap),world:"legacy",revision:2,limit:10)
+        XCTAssertTrue(state.needsReset)
+        XCTAssertEqual(state.cursor?.position,5)
+    }
+}

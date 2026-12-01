@@ -14,6 +14,8 @@ final class NOWorldsViewController:NODeviceAwareViewController {
     private var built=false
     private var attempted=false
     private var poll:Task<Void,Never>?
+    private var eventPoll:Task<Void,Never>?
+    private var eventPollIndex=0
     private lazy var refresh=NOComponents.button(NOL10n.text("device.refresh"),symbol:"arrow.clockwise"){ [weak self] in self?.load() }
     private lazy var reconnect=NOComponents.button(NOL10n.text("ble.reconnect"),symbol:"antenna.radiowaves.left.and.right"){ [weak self] in self?.deviceSession.reconnect() }
     private lazy var create=NOComponents.button(NOL10n.text("worlds.create"),symbol:"plus"){ [weak self] in
@@ -37,10 +39,12 @@ final class NOWorldsViewController:NODeviceAwareViewController {
     override func viewWillAppear(_ animated:Bool) {
         visible=true;attempted=false
         super.viewWillAppear(animated)
+        startEventPolling()
         renderDevice(deviceSession.snapshot)
     }
     override func viewWillDisappear(_ animated:Bool) {
         visible=false;poll?.cancel();poll=nil
+        eventPoll?.cancel();eventPoll=nil
         super.viewWillDisappear(animated)
     }
     override func renderDevice(_ snapshot:NODeviceSnapshot) {
@@ -49,6 +53,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
         if generation != snapshot.connectionGeneration || deviceID != snapshot.details?.stableID {
             generation=snapshot.connectionGeneration;deviceID=snapshot.details?.stableID;listing=nil;inFlight=nil;attempted=false;summaries.removeAll()
             poll?.cancel();poll=nil
+            eventPollIndex=0
         }
         draw()
         if canRun && !attempted { load() }
@@ -164,15 +169,100 @@ final class NOWorldsViewController:NODeviceAwareViewController {
                 if let deviceID {
                     let pref="neonocean.background.events.preference."+deviceID.uuidString.lowercased()+"."+row.id
                     let opted=UserDefaults.standard.bool(forKey:pref)
-                    let preference=NOComponents.button(NOL10n.text(opted ? "worlds.background.unsubscribe" : "worlds.background.subscribe")) { [weak self] in
+                    let supported=deviceSession.snapshot.dashboard.info?.capabilities.contains("background_events_v1")==true
+                    let state=deliveryState(device:deviceID,world:row.id)
+                    if opted && supported {
+                        if state.needsReset {
+                            views.append(NOComponents.label(NOL10n.text("worlds.background.feedGap"),secondary:true))
+                            let reset=NOComponents.button(NOL10n.text("worlds.background.feedReset")) { [weak self] in self?.confirmFeedReset(device:deviceID,world:row.id) }
+                            reset.isEnabled=canRun && !listing.busy
+                            views.append(reset)
+                        } else if state.pending>0 {
+                            views.append(NOComponents.label(NOL10n.text("worlds.background.feedNew")+": "+String(state.pending),secondary:true))
+                            let clear=NOComponents.button(NOL10n.text("worlds.background.feedClear")) { [weak self] in self?.clearFeedCount(device:deviceID,world:row.id) }
+                            clear.isEnabled=canRun
+                            views.append(clear)
+                        }
+                    }
+                    let preference=NOComponents.button(NOL10n.text(opted ? "worlds.background.unsubscribe" : supported ? "worlds.background.feedSubscribe" : "worlds.background.subscribe")) { [weak self] in
+                        guard let self,self.canRun,self.deviceID==deviceID,self.listing?.revision==listing.revision else { return }
                         UserDefaults.standard.set(!opted,forKey:pref)
-                        self?.draw()
+                        self.draw()
                     }
                     preference.isEnabled=canRun
                     views.append(preference)
                 }
             }
             rows.addArrangedSubview(NOComponents.card(views))
+        }
+    }
+    private func deliveryKey(device:UUID,world:String) -> String {
+        "neonocean.background.events.delivery.v1."+device.uuidString.lowercased()+"."+world
+    }
+    private func deliveryState(device:UUID,world:String) -> NOWorlds.EventDeliveryState {
+        guard let raw=UserDefaults.standard.data(forKey:deliveryKey(device:device,world:world)) else { return .init() }
+        guard let state=try? JSONDecoder().decode(NOWorlds.EventDeliveryState.self,from:raw),state.valid else {
+            var state=NOWorlds.EventDeliveryState()
+            state.needsReset=true
+            return state
+        }
+        return state
+    }
+    private func saveDelivery(_ state:NOWorlds.EventDeliveryState,device:UUID,world:String) {
+        guard state.valid,let raw=try? JSONEncoder().encode(state) else { return }
+        UserDefaults.standard.set(raw,forKey:deliveryKey(device:device,world:world))
+    }
+    private func clearFeedCount(device:UUID,world:String) {
+        guard canRun,deviceID==device,listing?.worlds.contains(where:{$0.id==world})==true else { return }
+        var state=deliveryState(device:device,world:world)
+        state.pending=0
+        saveDelivery(state,device:device,world:world);draw()
+    }
+    private func confirmFeedReset(device:UUID,world:String) {
+        guard canRun,deviceID==device,listing?.worlds.contains(where:{$0.id==world})==true else { return }
+        let alert=UIAlertController(title:NOL10n.text("worlds.background.feedReset"),message:NOL10n.text("worlds.background.feedResetHint"),preferredStyle:.alert)
+        alert.addAction(UIAlertAction(title:NOL10n.text("ble.cancel"),style:.cancel))
+        alert.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.default) { [weak self] _ in
+            guard let self,self.canRun,self.deviceID==device,self.listing?.worlds.contains(where:{$0.id==world})==true else { return }
+            self.saveDelivery(.init(),device:device,world:world)
+            self.draw()
+        })
+        present(alert,animated:true)
+    }
+    private func startEventPolling() {
+        guard eventPoll==nil else { return }
+        eventPoll=Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for:.seconds(15)) } catch { return }
+                guard let self,self.visible else { return }
+                await self.pollNextSubscription()
+            }
+        }
+    }
+    private func pollNextSubscription() async {
+        guard canRun,presentedViewController==nil,UIApplication.shared.applicationState == .active,
+              let device=deviceID,let generation,let listing,!listing.busy,
+              deviceSession.snapshot.dashboard.info?.capabilities.contains("background_events_v1")==true else { return }
+        let candidates=listing.worlds.filter {
+            $0.savedAt != nil && UserDefaults.standard.bool(forKey:"neonocean.background.events.preference."+device.uuidString.lowercased()+"."+$0.id)
+            && !deliveryState(device:device,world:$0.id).needsReset
+        }
+        guard !candidates.isEmpty else { return }
+        let world=candidates[eventPollIndex % candidates.count].id
+        eventPollIndex=(eventPollIndex+1)%candidates.count
+        var state=deliveryState(device:device,world:world)
+        let id=UUID()
+        inFlight=id;draw()
+        defer { if inFlight==id { inFlight=nil;draw() } }
+        do {
+            let result=try await deviceSession.queryBackgroundEvents(worldId:world,revision:listing.revision,cursor:state.cursor,generation:generation)
+            guard !Task.isCancelled,visible,inFlight==id,deviceID==device,self.generation==generation,
+                  self.listing?.revision==listing.revision,
+                  UserDefaults.standard.bool(forKey:"neonocean.background.events.preference."+device.uuidString.lowercased()+"."+world) else { return }
+            try state.consume(result,world:world,revision:listing.revision,limit:10)
+            saveDelivery(state,device:device,world:world)
+        } catch {
+            // No automatic cursor advance or reset after a transport failure.
         }
     }
     private func openEvent(_ route:NOWorlds.BackgroundEventRoute) {

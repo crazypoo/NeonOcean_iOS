@@ -1760,3 +1760,10 @@
 "worlds.background.eventSequence" = "Event sequence";
 "worlds.background.eventLifeTime" = "Life clock at event";
 "worlds.background.eventCreature" = "Creature ID";
+
+"worlds.background.feedSubscribe" = "Subscribe to new in-app events";
+"worlds.background.feedNew" = "New committed events";
+"worlds.background.feedClear" = "Clear notification count";
+"worlds.background.feedGap" = "Event history changed or missed; review saved history.";
+"worlds.background.feedReset" = "Restart event subscription";
+"worlds.background.feedResetHint" = "Restart from the current history head? Missed notifications will not be replayed. Saved history remains readable.";
