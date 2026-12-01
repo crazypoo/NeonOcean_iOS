@@ -600,7 +600,7 @@ enum NOResourceCreator {
         let actual = Set(object.keys)
         let extended = !scene && (object["displayName"] != nil || object["appearance"] != nil)
         let v2 = scene ? object["schemaVersion"] as? Int == 2 : !actual.isDisjoint(with:NOResourceProfilesV2.fields)
-        guard fields.isSubset(of:actual),actual.isSubset(of:scene ? fields.union(["ecology"]) : fields.union(["displayName","appearance","habitat","trophic"]).union(NOResourceProfilesV2.fields)) else { throw NOOTAError.invalid }
+        guard fields.isSubset(of:actual),actual.isSubset(of:scene ? fields.union(["ecology","microhabitat"]) : fields.union(["displayName","appearance","habitat","trophic"]).union(NOResourceProfilesV2.fields)) else { throw NOOTAError.invalid }
         if v2 && !scene {
             guard let shape = object["shape"] as? String else { throw NOOTAError.invalid }
             try NOResourceProfilesV2.validate(object,shape:shape)
@@ -1250,7 +1250,7 @@ private final class NOResourceCreatorViewController: UIViewController {
 @MainActor
 private final class NOResourceProfileFormController: UIViewController {
     private enum Kind {
-        case decimal, integer, decimalPair, integerPair, ids, flag, choice([String])
+        case decimal, integer, decimalPair, integerPair, ids, flag, choice([String]), jsonRows
     }
     private struct Field {
         let key: String
@@ -1282,7 +1282,7 @@ private final class NOResourceProfileFormController: UIViewController {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
     private func definitions() -> [Section] {
         if source["shape"] == nil {
-            return [Section("ecology",[Field("lightFactor",.decimal,1.0),Field("currentFactor",.decimal,1.0),Field("reefGrowthFactor",.decimal,1.0),Field("sedimentTrapFactor",.decimal,1.0),Field("vegetationGrowthFactor",.decimal,1.0),Field("erosionFactor",.decimal,1.0),Field("primaryProductionFactor",.decimal,1.0),Field("recyclingFactor",.decimal,1.0),Field("foodWebFactor",.decimal,1.0)])]
+            return [Section("ecology",[Field("lightFactor",.decimal,1.0),Field("currentFactor",.decimal,1.0),Field("reefGrowthFactor",.decimal,1.0),Field("sedimentTrapFactor",.decimal,1.0),Field("vegetationGrowthFactor",.decimal,1.0),Field("erosionFactor",.decimal,1.0),Field("primaryProductionFactor",.decimal,1.0),Field("recyclingFactor",.decimal,1.0),Field("foodWebFactor",.decimal,1.0)]), Section("microhabitat",[Field("version",.integer,1),Field("substrates",.jsonRows,[[String:Any]]()),Field("shelters",.jsonRows,[[String:Any]]())])]
         }
         let shape = source["shape"] as? String ?? "fish"
         let producer = ["phyto","seaweed"].contains(shape)
@@ -1365,6 +1365,15 @@ private final class NOResourceProfileFormController: UIViewController {
     }
     private func makeControl(_ kind: Kind,value: Any,label: String) -> (UIView,() throws -> Any) {
         switch kind {
+        case .jsonRows:
+            let rows = value as? [[String:Any]] ?? []
+            let data = (try? JSONSerialization.data(withJSONObject:rows,options:[.sortedKeys])) ?? Data("[]".utf8)
+            let field = textField(String(decoding:data,as:UTF8.self),label:label,keyboard:.asciiCapable)
+            return (field,{
+                let bytes = Data((field.text ?? "").utf8)
+                guard bytes.count <= 8192, let decoded = try JSONSerialization.jsonObject(with:bytes) as? [[String:Any]] else { throw NOOTAError.invalid }
+                return decoded
+            })
         case .flag:
             let control=UISwitch(); control.isOn=value as? Bool ?? false; control.accessibilityLabel=label
             return (control,{control.isOn})
@@ -1433,6 +1442,9 @@ private final class NOResourceProfileFormController: UIViewController {
                 } else { result.removeValue(forKey:section.key) }
             }
             if source["shape"] == nil {
+                if result["microhabitat"] != nil && result["ecology"] == nil {
+                    result["ecology"]=["lightFactor":1.0,"currentFactor":1.0,"reefGrowthFactor":1.0,"sedimentTrapFactor":1.0,"vegetationGrowthFactor":1.0,"erosionFactor":1.0]
+                }
                 result["schemaVersion"]=result["ecology"] == nil ? 1 : 2
                 let data=try JSONSerialization.data(withJSONObject:result,options:[.prettyPrinted,.sortedKeys])
                 try NOSceneConfig.validateShape(data)

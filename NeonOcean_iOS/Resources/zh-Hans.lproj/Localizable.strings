@@ -1778,3 +1778,8 @@
 "worlds.observation.headless" = "无图形运行（无实际画面）";
 "worlds.observation.ready" = "当前世界画面已确认";
 "worlds.observation.waiting" = "等待当前世界画面确认";
+
+"creator.profile.section.microhabitat" = "微生境";
+"creator.profile.field.version" = "版本（1）";
+"creator.profile.field.substrates" = "底质 JSON 数组：[{\"region\":19,\"kind\":\"sand\"}]";
+"creator.profile.field.shelters" = "避难所 JSON 数组：[{\"id\":\"cave_1\",\"entrance\":8,\"slots\":2}]";

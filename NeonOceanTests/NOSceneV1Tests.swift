@@ -12,6 +12,22 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
     private func object(_ command: NOSceneCommand) throws -> [String:Any] {
         try XCTUnwrap(JSONSerialization.jsonObject(with:command.encoded()) as? [String:Any])
     }
+    func testMicrohabitatWireAndValidation() throws {
+        var value = config()
+        value.schemaVersion = 2
+        value.ecology = .init(lightFactor:1,currentFactor:1,reefGrowthFactor:1,sedimentTrapFactor:1,vegetationGrowthFactor:1,erosionFactor:1)
+        value.microhabitat = .init(substrates:[.init(region:19,kind:"sand")],shelters:[.init(id:"cave_1",entrance:8,slots:2)])
+        try value.validate()
+        let bytes = try JSONEncoder().encode(value)
+        try NOSceneConfig.validateShape(bytes)
+        XCTAssertEqual(try JSONDecoder().decode(NOSceneConfig.self,from:bytes),value)
+        let patch = try XCTUnwrap(try object(.patch(value,revision:3))["patch"] as? [String:Any])
+        XCTAssertNotNil(patch["microhabitat"])
+        value.microhabitat?.substrates.append(.init(region:19,kind:"reef"))
+        XCTAssertThrowsError(try value.validate())
+        value.microhabitat = .init(shelters:[.init(id:"missing",entrance:8,slots:2)])
+        XCTAssertThrowsError(try value.validate())
+    }
     func testCapacityDiagnosticsAndNoImplicitExpansion() throws {
         let raw: [String:Any] = [
             "revision":1,"recommendedInitial":200,"initialCount":0,"runtimeLimit":100,

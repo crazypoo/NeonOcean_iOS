@@ -99,6 +99,28 @@ nonisolated struct NOSceneConfig: Codable, Equatable, Sendable {
             guard (extras.isEmpty || extras.count==3),extras.allSatisfy({(0.5...1.5).contains($0)}) else { throw NOSceneFailure.invalid }
         }
     }
+    struct Microhabitat: Codable, Equatable, Sendable {
+        struct Substrate: Codable, Equatable, Sendable {
+            var region: Int
+            var kind: String
+        }
+        struct Shelter: Codable, Equatable, Sendable {
+            var id: String
+            var entrance: Double
+            var slots: Int
+        }
+        var version: Int = 1
+        var substrates: [Substrate] = []
+        var shelters: [Shelter] = []
+        func validate(decorations: [Decoration]) throws {
+            let ids = Set(decorations.filter { ["cave","shell","weed","anemone","coral"].contains($0.kind) }.map(\.id))
+            guard version == 1, substrates.count <= 24, shelters.count <= 32,
+                  Set(substrates.map(\.region)).count == substrates.count,
+                  substrates.allSatisfy({ (0..<24).contains($0.region) && ["sand","sediment","reef","rock"].contains($0.kind) }),
+                  Set(shelters.map(\.id)).count == shelters.count,
+                  shelters.allSatisfy({ ids.contains($0.id) && (1...45).contains($0.entrance) && (1...8).contains($0.slots) }) else { throw NOSceneFailure.invalid }
+        }
+    }
     var schemaVersion: Int
     var id: String
     var name: String
@@ -108,14 +130,16 @@ nonisolated struct NOSceneConfig: Codable, Equatable, Sendable {
     var population: [String:Int]
     var decorations: [Decoration]
     var ecology: Ecology? = nil
+    var microhabitat: Microhabitat? = nil
     func validate() throws {
-        guard (schemaVersion == 1 && ecology == nil) || (schemaVersion == 2 && ecology != nil), NOSceneSchema.id(id), NOSceneSchema.name(name),
+        guard (schemaVersion == 1 && ecology == nil && microhabitat == nil) || (schemaVersion == 2 && ecology != nil), NOSceneSchema.id(id), NOSceneSchema.name(name),
               population.count <= 64, population.keys.allSatisfy(NOSceneSchema.id),
               population.values.allSatisfy({(0...100).contains($0)}),
               population.values.reduce(0,+) <= 100, decorations.count <= 32,
               Set(decorations.map(\.id)).count == decorations.count else { throw NOSceneFailure.invalid }
         try visual.validate(); try environment.validate(); try rules.validate(); try ecology?.validate()
         for item in decorations { try item.validate() }
+        try microhabitat?.validate(decorations:decorations)
         guard try JSONEncoder().encode(self).count <= NOTransactionV1.maxCommand else { throw NOSceneFailure.invalid }
     }
     /// Imported JSON is data-only. Reject unknown/missing object keys instead of silently dropping them.
@@ -128,7 +152,17 @@ nonisolated struct NOSceneConfig: Codable, Equatable, Sendable {
         }
         let fields=["schemaVersion","id","name","visual","environment","rules","population","decorations"]
         let modern=obj["schemaVersion"] as? Int == 2
-        guard exact(obj,modern ? fields+["ecology"] : fields),
+        let micro = obj["microhabitat"]
+        guard micro == nil || modern else { throw NOSceneFailure.invalid }
+        if let micro {
+            guard exact(micro,["version","substrates","shelters"]),
+                  let value = micro as? [String:Any],
+                  let substrates = value["substrates"] as? [[String:Any]],
+                  let shelters = value["shelters"] as? [[String:Any]],
+                  substrates.allSatisfy({exact($0,["region","kind"])}),
+                  shelters.allSatisfy({exact($0,["id","entrance","slots"])}) else { throw NOSceneFailure.invalid }
+        }
+        guard exact(obj,modern ? fields+["ecology"]+(micro == nil ? [] : ["microhabitat"]) : fields),
               !modern || exact(obj["ecology"],["lightFactor","currentFactor","reefGrowthFactor","sedimentTrapFactor","vegetationGrowthFactor","erosionFactor"]) || exact(obj["ecology"],["lightFactor","currentFactor","reefGrowthFactor","sedimentTrapFactor","vegetationGrowthFactor","erosionFactor","primaryProductionFactor","recyclingFactor","foodWebFactor"]),
               exact(obj["visual"],["background","glow","brightness","bubbles","seaweed","scale","dayNight","expressions"]),
               exact(obj["environment"],["currentX","currentY","temperature","salinity","aeration","light"]),
@@ -232,6 +266,7 @@ nonisolated enum NOSceneCommand: Sendable {
             var decorations: [NOSceneConfig.Decoration]?
             var schemaVersion: Int? = nil
             var ecology: NOSceneConfig.Ecology? = nil
+            var microhabitat: NOSceneConfig.Microhabitat? = nil
         }
         struct Request: Encodable {
             let op: String
@@ -268,7 +303,7 @@ nonisolated enum NOSceneCommand: Sendable {
             try config.validate()
             guard !NOSceneSchema.presets.contains(config.id) else { throw NOSceneFailure.invalid }
             request = .init(op:"patch",id:config.id,revision:revision,
-                            patch:.init(name:config.name,visual:config.visual,environment:config.environment,rules:config.rules,population:config.population,decorations:config.decorations,schemaVersion:config.schemaVersion==2 ? 2 : nil,ecology:config.ecology))
+                            patch:.init(name:config.name,visual:config.visual,environment:config.environment,rules:config.rules,population:config.population,decorations:config.decorations,schemaVersion:config.schemaVersion,ecology:config.ecology,microhabitat:config.schemaVersion==2 ? (config.microhabitat ?? .init()) : nil))
         case .save(let config,let revision):
             try config.validate()
             guard !NOSceneSchema.presets.contains(config.id) else { throw NOSceneFailure.invalid }

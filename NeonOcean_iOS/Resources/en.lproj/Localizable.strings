@@ -1778,3 +1778,8 @@
 "worlds.observation.headless" = "Headless world (no physical frame)";
 "worlds.observation.ready" = "Current world frame confirmed";
 "worlds.observation.waiting" = "Awaiting current world frame";
+
+"creator.profile.section.microhabitat" = "Microhabitat";
+"creator.profile.field.version" = "Version (1)";
+"creator.profile.field.substrates" = "Substrates JSON array: [{\"region\":19,\"kind\":\"sand\"}]";
+"creator.profile.field.shelters" = "Shelters JSON array: [{\"id\":\"cave_1\",\"entrance\":8,\"slots\":2}]";

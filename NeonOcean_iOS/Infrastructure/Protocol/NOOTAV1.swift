@@ -429,6 +429,7 @@ nonisolated struct NOResourceCatalog: Decodable, Sendable {
     var supportsAuthoredNurseries: Bool {
         supportsAuthoredProfiles && capabilities?.features.contains("authoredNurseries") == true
     }
+    var supportsMicrohabitat: Bool { supportsSceneEcology && capabilities?.features.contains("authoredMicrohabitat") == true }
     var supportsSceneEcology: Bool {
         supportsAuthoredProfiles && capabilities?.features.contains("authoredSceneEcology") == true
     }
@@ -454,6 +455,7 @@ nonisolated struct NOResourceCatalog: Decodable, Sendable {
             if capabilities.features.contains("authoredRespiration") && !supportsDynamicRespiration { throw NOOTAError.invalid }
             if capabilities.features.contains("authoredNurseries") && !supportsAuthoredNurseries { throw NOOTAError.invalid }
             if capabilities.features.contains("authoredSceneEcology") && !supportsSceneEcology { throw NOOTAError.invalid }
+            if capabilities.features.contains("authoredMicrohabitat") && !supportsMicrohabitat { throw NOOTAError.invalid }
             if capabilities.features.contains("authoredGroupOrganization") && (!supportsGroupOrganization || !capabilities.features.contains("authoredSocial")) { throw NOOTAError.invalid }
         }
         let groups = [species,scenes ?? []]
@@ -573,6 +575,7 @@ nonisolated struct NOResourcePackageRequirements: Sendable {
         if (spec["social"] as? [String:Any])?["organization"] != nil { features.insert("authoredGroupOrganization") }
         if let rep=spec["reproduction"] as? [String:Any],(rep["habitat"] as? String != "water" || rep["seasonMask"] != nil || rep["eggIncubation"] != nil) { features.insert("authoredNurseries") }
         if type=="scene" && spec["ecology"] != nil { features.insert("authoredSceneEcology") }
+        if type=="scene" && spec["microhabitat"] != nil { features.insert("authoredMicrohabitat") }
         if let physiology=spec["physiology"] as? [String:Any],Set(physiology.keys) != ["diveSeconds"] { features.insert("authoredRespiration") }
         return Self(schema:schema,minimum:minimum,features:features)
     }
