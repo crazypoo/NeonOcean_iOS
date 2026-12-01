@@ -11,6 +11,8 @@ final class NOGraphicsViewController: NODeviceAwareViewController {
     private let selectedResolution = NOComponents.label("",secondary:true)
     private let saved = NOComponents.label("",secondary:true)
     private let actual = NOComponents.label("",secondary:true)
+    private let displayStatus = NOComponents.label("",secondary:true)
+    private lazy var displayRefresh = NOComponents.button(NOL10n.text("graphics.displayRefresh"),symbol:"arrow.clockwise") { [weak self] in self?.deviceSession.refreshDashboard() }
     private let feedback = NOComponents.label("",secondary:true)
     private let spinner = UIActivityIndicatorView(style:.medium)
     private var generation: UUID?
@@ -42,6 +44,13 @@ final class NOGraphicsViewController: NODeviceAwareViewController {
         add(NOComponents.card([
             NOComponents.label(NOL10n.text("graphics.effective"),style:.headline),actual,
             NOComponents.label(NOL10n.text("graphics.thermalHint"),secondary:true)
+        ]))
+        displayStatus.numberOfLines = 0
+        displayStatus.adjustsFontForContentSizeCategory = true
+        add(NOComponents.card([
+            NOComponents.label(NOL10n.text("graphics.displayTitle"),style:.headline),
+            displayStatus,displayRefresh,
+            NOComponents.label(NOL10n.text("graphics.displayHint"),secondary:true)
         ]))
         quality.accessibilityLabel = NOL10n.text("graphics.quality")
         resolution.accessibilityLabel = NOL10n.text("graphics.resolution")
@@ -100,7 +109,32 @@ final class NOGraphicsViewController: NODeviceAwareViewController {
         }
         if !snapshot.graphicsAuthorized { clearState() }
         updateControls(snapshot)
+        renderDisplay(snapshot)
         if visible,token == nil,!attempted,snapshot.canQueryGraphics,generation != nil { load() }
+    }
+    private func renderDisplay(_ snapshot: NODeviceSnapshot) {
+        displayRefresh.isEnabled = visible && snapshot.phase == .ready && token == nil && !snapshot.dashboard.loading
+        guard snapshot.phase == .ready, snapshot.graphicsAuthorized,
+              snapshot.dashboard.diagnostics?.performance?.stale == false,
+              let display = snapshot.dashboard.diagnostics?.performance?.displayV1,
+              display.version == 1 else {
+            displayStatus.text = NOL10n.text("graphics.displayUnknown")
+            return
+        }
+        func line(_ key: String, _ value: String?) -> String { NOL10n.text(key) + ": " + (value ?? "—") }
+        let connected: String
+        if display.settled == true, let state = display.connected {
+            connected = NOL10n.text(state ? "graphics.displayConnected" : "graphics.displayDisconnected")
+        } else {
+            connected = NOL10n.text("graphics.displayUnknown")
+        }
+        displayStatus.text = [
+            line("graphics.displayScreen",NODeviceDiagnostics.Display.dimensions(display.reportedScreen)),
+            line("graphics.displayWindow",NODeviceDiagnostics.Display.dimensions(display.window)),
+            line("graphics.displayRender",NODeviceDiagnostics.Display.dimensions(display.render)),
+            line("graphics.displayConnector",connected),
+            line("graphics.displayBackend",display.backend.flatMap { ["X11","Wayland","x11","wayland","headless"].contains($0) ? $0 : nil })
+        ].joined(separator:"\n")
     }
     private func updateControls(_ snapshot: NODeviceSnapshot) {
         let available = visible && snapshot.canQueryGraphics && generation != nil && generation == snapshot.connectionGeneration && token == nil

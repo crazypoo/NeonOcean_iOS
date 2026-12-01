@@ -1694,3 +1694,15 @@
 "population.scale.expansionUnavailable" = "No expansion space or compatible species in this page.";
 "population.error.resource_budget_insufficient" = "Shared stock budget is insufficient.";
 "population.error.birth_reserve_required" = "Leave 20 empty slots for births.";
+
+"graphics.displayTitle" = "Display status (last diagnostic sample)";
+"graphics.displayRefresh" = "Refresh display diagnostics";
+"graphics.displayHint" = "Screen and window sizes are compositor-reported, not verified physical HDMI modes. Render settings do not change the screen mode.";
+"graphics.displayUnknown" = "Unavailable or unknown";
+"graphics.displayScreen" = "Reported screen";
+"graphics.displayWindow" = "Window";
+"graphics.displayRender" = "Internal render";
+"graphics.displayConnector" = "DRM connection";
+"graphics.displayConnected" = "Connected";
+"graphics.displayDisconnected" = "Disconnected";
+"graphics.displayBackend" = "Display backend";

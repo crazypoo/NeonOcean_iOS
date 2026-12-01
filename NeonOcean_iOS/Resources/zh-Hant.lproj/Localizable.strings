@@ -1694,3 +1694,15 @@
 "population.scale.expansionUnavailable" = "目前列表沒有適宜物種或擴容空間。";
 "population.error.resource_budget_insufficient" = "共享生態資源預算不足。";
 "population.error.birth_reserve_required" = "必須保留20個空閒出生槽位。";
+
+"graphics.displayTitle" = "顯示狀態（最近診斷取樣）";
+"graphics.displayRefresh" = "重新整理顯示診斷";
+"graphics.displayHint" = "螢幕與視窗尺寸由顯示工作階段回報，不代表已驗證的 HDMI 實體輸出模式。渲染設定不改變螢幕模式。";
+"graphics.displayUnknown" = "不可用或未知";
+"graphics.displayScreen" = "回報螢幕尺寸";
+"graphics.displayWindow" = "視窗尺寸";
+"graphics.displayRender" = "內部渲染";
+"graphics.displayConnector" = "DRM 連線";
+"graphics.displayConnected" = "已連線";
+"graphics.displayDisconnected" = "已斷開";
+"graphics.displayBackend" = "顯示後端";

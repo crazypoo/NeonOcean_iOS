@@ -120,6 +120,24 @@ nonisolated struct NODeviceDiagnostics: Decodable, Equatable, Sendable {
         let internalScale: Double?
         let atlasPages: Int?
         let spriteCache: Int?
+        var displayV1: Display?
+    }
+    struct Display: Decodable, Equatable, Sendable {
+        let version: Int
+        let backend: String?
+        let reportedScreen: [Int]?
+        let window: [Int]?
+        let render: [Int]?
+        let world: [Int]?
+        let dpi: Int?
+        let headless: Bool?
+        let connected: Bool?
+        let settled: Bool?
+
+        static func dimensions(_ pair: [Int]?) -> String? {
+            guard let pair, pair.count == 2, pair.allSatisfy({ (1...16384).contains($0) }) else { return nil }
+            return "\(pair[0]) × \(pair[1])"
+        }
     }
     /// Strict numeric allowlist: never serializes arbitrary device text or identifiers.
     func redactedReport() throws -> String {
