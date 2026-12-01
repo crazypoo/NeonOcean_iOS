@@ -514,6 +514,10 @@ nonisolated struct NOPopulationCapacityV1: Decodable, Sendable {
     var lineageCount: Int? = nil
     var lineageLimit: Int? = nil
     var foodLimit: Int? = nil
+    var individualCount:Int? = nil
+    var proxyCount:Int? = nil
+    var proxyGroups:[String:Int]? = nil
+    var residentSlots:Int? = nil
     let available: Int
     let nativeExplorationMax: Int
     let expandedCapacityEnabled: Bool
@@ -533,6 +537,15 @@ nonisolated struct NOPopulationCapacityV1: Decodable, Sendable {
         // Older capacityV1 devices omit the additive audit fields.
         guard visitorCount.map({$0 == 0}) ?? true, foodLimit.map({$0 == 180}) ?? true,
               (lineageCount == nil) == (lineageLimit == nil) else { return false }
+        let classification=[individualCount,proxyCount,residentSlots]
+        if classification.contains(where:{$0 != nil}) || proxyGroups != nil {
+            guard let individualCount,let proxyCount,let residentSlots,let proxyGroups,
+                  residentSlots==residentCount,(0...residentCount).contains(individualCount),
+                  proxyCount==residentCount-individualCount,
+                  Set(proxyGroups.keys).isSubset(of:["phyto","zoo","krill","seaweed","forage","benthos"]),
+                  proxyGroups.values.allSatisfy({$0>0 && $0<=residentCount}),
+                  proxyGroups.values.reduce(0,+)==proxyCount else { return false }
+        }
         if let count = lineageCount, let limit = lineageLimit {
             guard limit == 4096, (residentCount...limit).contains(count),
                   reservedBirths <= limit - count else { return false }

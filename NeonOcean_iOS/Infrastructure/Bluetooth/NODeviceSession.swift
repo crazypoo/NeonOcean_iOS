@@ -764,7 +764,7 @@ final class NODeviceSession {
         guard snapshot.active, snapshot.softwarePending == nil, !snapshot.softwareIntentFault, snapshot.phase == .ready, linkID == generation,
               let lane = transactionLane else { throw NOLifeFailure.disconnected }
         switch command {
-        case .creatures,.companions, .individual, .lineage, .status, .events, .territories, .relations, .bootstrapStatus, .oceanCatalog, .oceanBiomes, .worldList, .foodWeb, .foodWebExtended, .foodWebCurrent, .worldDelta: break
+        case .creatures,.companions, .individual, .lineage, .status, .events, .territories, .relations, .bootstrapStatus, .oceanCatalog, .oceanBiomes, .worldList, .foodWeb, .foodWebExtended, .foodWebCurrent, .worldDelta, .scaleRoster: break
         default: throw NOLifeFailure.unsupported
         }
         if let info = snapshot.dashboard.info, !info.capabilities.contains(command.capability) {
@@ -787,6 +787,18 @@ final class NODeviceSession {
             if let worldBefore,snapshot.dashboard.status?.world != worldBefore { throw NOLifeFailure.snapshotChanged }
         }
         return raw
+    }
+
+    /// Pinned durable roster pages over the existing authenticated lane.
+    func queryScaleRoster(offset:Int,limit:Int=20,stamp:NOScaleRosterPage.Stamp?,generation:UUID) async throws -> NOScaleRosterPage {
+        guard snapshot.dashboard.info?.capabilities.contains("scale_roster_v1") == true else { throw NOLifeFailure.unsupported }
+        let raw=try await queryLife(.scaleRoster(offset:offset,limit:limit,stamp:stamp),generation:generation)
+        let page=try NODeviceDecoder.decode(NOScaleRosterPage.self,from:raw)
+        try page.validate(offset:offset,limit:limit,expected:stamp)
+        if let world=snapshot.dashboard.status?.world {
+            guard page.worldId==world.id,page.worldEpoch==world.epoch else { throw NOLifeFailure.snapshotChanged }
+        }
+        return page
     }
 
     /// Same cursor over BLE or the verified LAN route; session/world fences

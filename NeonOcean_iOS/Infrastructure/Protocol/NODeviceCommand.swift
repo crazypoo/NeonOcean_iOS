@@ -4,6 +4,7 @@ import Foundation
 nonisolated enum NODeviceCommand: Sendable {
     case info, status, diagnostics
     case worldDelta(NOWorldDelta.Cursor?)
+    case scaleRoster(offset:Int,limit:Int,stamp:NOScaleRosterPage.Stamp?)
     case bootstrapStatus, oceanCatalog, oceanBiomes(String), worldList
     case foodWeb(biome: String, offset: Int, limit: Int)
     case foodWebExtended(biome: String, offset: Int, limit: Int)
@@ -25,6 +26,7 @@ nonisolated enum NODeviceCommand: Sendable {
         case .oceanCatalog: "ocean_catalog"
         case .oceanBiomes: "ocean_biomes"
         case .worldDelta: "world_delta"
+        case .scaleRoster: "scale_roster_v1"
         case .info: "info"
         case .status: "status"
         case .diagnostics: "diagnostics"
@@ -77,6 +79,11 @@ nonisolated enum NODeviceCommand: Sendable {
         case .worldDelta(let cursor):
             guard cursor?.valid ?? true else { throw NOLifeFailure.invalid }
             request.cursor = cursor
+        case .scaleRoster(let offset,let limit,let stamp):
+            guard (0...1000).contains(offset),(1...20).contains(limit),
+                  stamp.map({$0.valid}) ?? (offset == 0) else { throw NOLifeFailure.invalid }
+            request.offset=offset;request.limit=limit
+            request.snapshotId=stamp?.snapshotId;request.worldId=stamp?.worldId;request.worldEpoch=stamp?.worldEpoch
         case .oceanBiomes(let id):
             guard NOOceanBootstrap.oceans.contains(id) else { throw NOLifeFailure.invalid }
             request.oceanId = id
@@ -86,5 +93,84 @@ nonisolated enum NODeviceCommand: Sendable {
         default: break
         }
         return try JSONEncoder().encode(request)
+    }
+}
+
+
+/// Durable observation roster. Wider counts are allowed only in this versioned
+/// read model; this does not authorize a larger live world or widen legacy V1.
+nonisolated struct NOScaleRosterPage: Decodable, Sendable {
+    nonisolated struct Stamp: Equatable, Sendable {
+        let snapshotId:Int64
+        let worldId:String?
+        let worldEpoch:Int?
+        var valid:Bool {
+            snapshotId>0 && (worldId == nil) == (worldEpoch == nil) &&
+            (worldId.map{NOWorlds.validID($0)} ?? true) &&
+            (worldEpoch.map{(0..<2147483647).contains($0)} ?? true)
+        }
+    }
+    nonisolated struct Item: Decodable, Equatable, Sendable {
+        let uuid:UUID
+        let species:String
+        let kind:String
+    }
+    let available:Bool
+    let version:Int?
+    let error:String?
+    let snapshotId:Int64?
+    let worldId:String?
+    let worldEpoch:Int?
+    let total:Int?
+    let individualCount:Int?
+    let proxyCount:Int?
+    let offset:Int?
+    let items:[Item]?
+    let nextOffset:Int?
+    var stamp:Stamp? {
+        snapshotId.map{Stamp(snapshotId:$0,worldId:worldId,worldEpoch:worldEpoch)}
+    }
+    func validate(offset requested:Int,limit:Int,expected:Stamp?) throws {
+        guard available else {
+            if error=="snapshot_changed" { throw NOLifeFailure.snapshotChanged }
+            throw NOLifeFailure.invalid
+        }
+        guard version==1,let stamp,stamp.valid,expected.map({$0==stamp}) ?? true,
+              let total,(0...1000).contains(total),let individualCount,(0...total).contains(individualCount),
+              let proxyCount,proxyCount==total-individualCount,let offset,offset==requested,(0...total).contains(offset),
+              (1...20).contains(limit),let items,items.count==min(limit,total-offset),
+              Set(items.map(\.uuid)).count==items.count,
+              items.allSatisfy({NOSceneSchema.id($0.species) && ["individual","proxy"].contains($0.kind)}),
+              nextOffset == (offset+items.count<total ? offset+items.count:nil)
+        else { throw NOLifeFailure.invalid }
+    }
+
+    /// Accumulate only complete pages from one durable snapshot; no partial
+    /// roster is exposed as a complete replacement for local identities.
+    nonisolated struct Accumulator: Sendable {
+        private(set) var stamp:Stamp?
+        private(set) var total:Int?
+        private(set) var individualCount:Int?
+        private(set) var proxyCount:Int?
+        private var rows:[Item]=[]
+        private var seen:Set<UUID>=[]
+        private var finished=false
+        var nextOffset:Int { rows.count }
+        var complete:[Item]? { finished ? rows : nil }
+        mutating func append(_ page:NOScaleRosterPage,limit:Int) throws {
+            guard !finished else { throw NOLifeFailure.invalid }
+            try page.validate(offset:rows.count,limit:limit,expected:stamp)
+            guard let items=page.items,let total=page.total,let individuals=page.individualCount,let proxies=page.proxyCount,
+                  self.total.map({$0==total}) ?? true,
+                  individualCount.map({$0==individuals}) ?? true,
+                  proxyCount.map({$0==proxies}) ?? true,
+                  items.allSatisfy({!seen.contains($0.uuid)}) else { throw NOLifeFailure.invalid }
+            let closing=rows+items
+            if page.nextOffset==nil {
+                guard closing.count==total,closing.filter({$0.kind=="proxy"}).count==proxies else { throw NOLifeFailure.invalid }
+            }
+            stamp=page.stamp;self.total=total;individualCount=individuals;proxyCount=proxies
+            rows=closing;seen.formUnion(items.map(\.uuid));finished=page.nextOffset==nil
+        }
     }
 }

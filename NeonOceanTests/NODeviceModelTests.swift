@@ -3,6 +3,34 @@ import XCTest
 @testable import NeonOcean_iOS
 
 nonisolated final class NODeviceModelTests: XCTestCase {
+    func testScaleRosterRoundTripAndPinnedPages() throws {
+        for n in [200,500,1000] {
+            var cache=NOScaleRosterPage.Accumulator()
+            for offset in stride(from:0,to:n,by:20) {
+                let ids=(offset..<min(n,offset+20)).map { i in
+                    ["uuid":String(format:"00000000-0000-4000-8000-%012d",i),
+                     "species":i%2==0 ? "neon_fish":"krill","kind":i%2==0 ? "individual":"proxy"]
+                }
+                var json:[String:Any]=["available":true,"version":1,"snapshotId":Int64(4294967796),
+                    "worldId":"legacy","worldEpoch":7,"total":n,"individualCount":n/2,"proxyCount":n/2,
+                    "offset":offset,"items":ids]
+                if offset+ids.count<n { json["nextOffset"]=offset+ids.count }
+                let request=try NODeviceCommand.scaleRoster(offset:offset,limit:20,stamp:cache.stamp).encoded()
+                XCTAssertEqual((try JSONSerialization.jsonObject(with:request) as? [String:Any])?["offset"] as? Int,offset)
+                let data=try JSONSerialization.data(withJSONObject:json)
+                XCTAssertLessThan(data.count,16384)
+                let page=try NODeviceDecoder.decode(NOScaleRosterPage.self,from:data)
+                try cache.append(page,limit:20)
+            }
+            XCTAssertEqual(cache.complete?.count,n)
+            XCTAssertEqual(cache.stamp?.snapshotId,4294967796)
+        }
+        XCTAssertThrowsError(try NODeviceCommand.scaleRoster(offset:500,limit:20,stamp:nil).encoded())
+        let bad = Data(#"{"available":false,"version":1,"error":"snapshot_changed"}"#.utf8)
+        let stale=try JSONDecoder().decode(NOScaleRosterPage.self,from:bad)
+        XCTAssertThrowsError(try stale.validate(offset:20,limit:20,expected:.init(snapshotId:1,worldId:nil,worldEpoch:nil)))
+    }
+
     func testReadOnlyCommandBytes() throws {
         for command in [NODeviceCommand.info, .status, .diagnostics] {
             let object = try JSONDecoder().decode([String: String].self, from: command.encoded())
