@@ -51,3 +51,18 @@ extension NOWorldsTests {
         XCTAssertEqual(list.worlds.last?.backgroundV1?.policy,"continue")
     }
 }
+
+extension NOWorldsTests {
+    func testBackgroundSummaryPinnedWorld() throws {
+        let raw=Data(#"{"available":true,"version":1,"worldId":"legacy","revision":2,"snapshotId":5,"savedAt":100,"population":3,"lifeClock":123,"meanHealth":81,"meanAgeSeconds":23,"events":[{"eventId":"legacy:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","snapshotId":4,"kind":"creature.life.birth","creatureId":"00000000-0000-4000-8000-000000000001","sequence":1,"lifeTime":10}],"totalEvents":1,"offset":0}"#.utf8)
+        let page=try JSONDecoder().decode(NOWorlds.BackgroundPage.self,from:raw)
+        try page.validate(world:"legacy",revision:2,stamp:5,offset:0,limit:10)
+        XCTAssertThrowsError(try page.validate(world:"00000000-0000-4000-8000-000000000001",revision:2,stamp:5,offset:0,limit:10))
+        XCTAssertThrowsError(try page.validate(world:"legacy",revision:2,stamp:6,offset:0,limit:10))
+        XCTAssertThrowsError(try NODeviceCommand.backgroundSummary(worldId:"legacy",revision:2,snapshotId:nil,offset:1,limit:10).encoded())
+        let request=try NODeviceCommand.backgroundSummary(worldId:"legacy",revision:2,snapshotId:5,offset:1,limit:10).encoded()
+        let object=try XCTUnwrap(JSONSerialization.jsonObject(with:request) as? [String:Any])
+        XCTAssertEqual(object["op"] as? String,"background_summary_v1")
+        XCTAssertEqual(object["snapshotId"] as? Int,5)
+    }
+}

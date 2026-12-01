@@ -1739,3 +1739,17 @@
 "worlds.background.action.continue" = "申请后台生活";
 "worlds.background.hint" = "本操作保存策略，不代表后台世界已经运行。后台引擎验收通过前，未选中的世界仍保持冻结。";
 "worlds.background.saved" = "后台策略已保存，请查看实际运行状态。";
+
+"worlds.background.reason.snapshot_unavailable" = "存档不可用";
+"worlds.background.reason.status_stale" = "运行状态已过期";
+"worlds.background.ticks" = "已完成生态步数";
+"worlds.background.debt" = "模拟欠债";
+"worlds.background.summary" = "读取已保存生命摘要";
+"worlds.background.snapshot" = "存档时间";
+"worlds.background.age" = "平均年龄";
+"worlds.background.health" = "平均健康值";
+"worlds.background.events" = "已提交事件";
+"worlds.background.next" = "下一页事件";
+"worlds.background.subscribe" = "保存本地事件订阅偏好（尚无推送）";
+"worlds.background.unsubscribe" = "清除本地事件订阅偏好";
+"worlds.background.refreshSummary" = "摘要已变化或不可用，请刷新后重新读取。";

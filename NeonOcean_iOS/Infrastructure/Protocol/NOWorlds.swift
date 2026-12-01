@@ -8,10 +8,69 @@ nonisolated enum NOWorlds {
         let policy:String
         let state:String
         let reason:String?
+        var completedTicks:Int64? = nil
+        var debtSeconds:Double? = nil
+        var pausedSeconds:Double? = nil
+        var cpuUs:Double? = nil
+        var lifeClock:Double? = nil
+        var elapsed:Double? = nil
+        var saveErrors:Int? = nil
         func valid() -> Bool {
             version==1 && ["continue","sleep"].contains(policy) &&
                 ["foreground","background","sleeping","limited","unavailable","creating"].contains(state) &&
-                (reason.map { ["validation_required","device_budget","ecology_fault","save_failed"].contains($0) } ?? true)
+                (reason.map { ["validation_required","device_budget","ecology_fault","save_failed","snapshot_unavailable","status_stale"].contains($0) } ?? true) &&
+                (completedTicks.map{$0>=0} ?? true) && (saveErrors.map{$0>=0} ?? true) &&
+                [debtSeconds,pausedSeconds,cpuUs,lifeClock,elapsed].compactMap{$0}.allSatisfy{$0.isFinite && $0>=0}
+        }
+    }
+    struct BackgroundPage: Decodable, Sendable {
+        struct Event: Decodable, Equatable, Sendable {
+            let eventId:String
+            let snapshotId:Int64
+            let kind:String
+            let creatureId:String
+            let sequence:Int64
+            let lifeTime:Double
+            func valid(world:String,snapshot:Int64) -> Bool {
+                let prefix=world+":"
+                guard eventId.hasPrefix(prefix) else { return false }
+                let digest=String(eventId.dropFirst(prefix.count))
+                return digest.count==64 && digest.utf8.allSatisfy{(48...57).contains($0) || (97...102).contains($0)} &&
+                    snapshotId>0 && snapshotId<=snapshot && kind.hasPrefix("creature.") && kind.count<=100 &&
+                    UUID(uuidString:creatureId) != nil && sequence>0 && lifeTime.isFinite && lifeTime>=0
+            }
+        }
+        let available:Bool
+        let version:Int
+        let error:String?
+        let worldId:String?
+        let revision:Int?
+        let snapshotId:Int64?
+        let savedAt:Double?
+        let population:Int?
+        let lifeClock:Double?
+        let meanHealth:Double?
+        let meanAgeSeconds:Double?
+        let births:Int?
+        let deaths:Int?
+        let events:[Event]?
+        let totalEvents:Int?
+        let offset:Int?
+        let nextOffset:Int?
+        func validate(world:String,revision expectedRevision:Int,stamp:Int64?,offset requested:Int,limit:Int) throws {
+            guard available else {
+                if error=="snapshot_changed" || error=="world_changed" { throw NOLifeFailure.snapshotChanged }
+                throw NOLifeFailure.invalid
+            }
+            guard version==1,worldId==world,revision==expectedRevision,let snapshotId,snapshotId>0,stamp.map({$0==snapshotId}) ?? true,
+                  let savedAt,savedAt.isFinite,savedAt>0,savedAt<253402300800,
+                  let population,(0...1000).contains(population),
+                  [lifeClock,meanHealth,meanAgeSeconds].compactMap({$0}).allSatisfy({$0.isFinite && $0>=0}),
+                  births.map({$0>=0}) ?? true,deaths.map({$0>=0}) ?? true,
+                  let totalEvents,(0...4096).contains(totalEvents),let offset,offset==requested,(0...totalEvents).contains(offset),
+                  (1...20).contains(limit),let events,events.count==min(limit,totalEvents-offset),
+                  Set(events.map(\.eventId)).count==events.count,events.allSatisfy({$0.valid(world:world,snapshot:snapshotId)}),
+                  nextOffset == (offset+events.count<totalEvents ? offset+events.count:nil) else { throw NOLifeFailure.invalid }
         }
     }
     struct Entry: Decodable, Sendable {

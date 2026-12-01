@@ -1739,3 +1739,17 @@
 "worlds.background.action.continue" = "申請背景生活";
 "worlds.background.hint" = "本操作儲存策略，不代表背景世界已經執行。背景引擎驗收通過前，未選中的世界仍保持凍結。";
 "worlds.background.saved" = "背景策略已儲存，請查看實際執行狀態。";
+
+"worlds.background.reason.snapshot_unavailable" = "存檔不可用";
+"worlds.background.reason.status_stale" = "執行狀態已過期";
+"worlds.background.ticks" = "已完成生態步數";
+"worlds.background.debt" = "模擬欠債";
+"worlds.background.summary" = "讀取已儲存生命摘要";
+"worlds.background.snapshot" = "存檔時間";
+"worlds.background.age" = "平均年齡";
+"worlds.background.health" = "平均健康值";
+"worlds.background.events" = "已提交事件";
+"worlds.background.next" = "下一頁事件";
+"worlds.background.subscribe" = "儲存本機事件訂閱偏好（尚無推播）";
+"worlds.background.unsubscribe" = "清除本機事件訂閱偏好";
+"worlds.background.refreshSummary" = "摘要已變更或不可用，請重新整理後讀取。";

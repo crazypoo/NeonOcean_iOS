@@ -1739,3 +1739,17 @@
 "worlds.background.action.continue" = "Request background living";
 "worlds.background.hint" = "This saves the preference, not a guarantee that the world is running. Until the background runtime is validated, inactive worlds remain frozen.";
 "worlds.background.saved" = "Background preference saved. See the effective state.";
+
+"worlds.background.reason.snapshot_unavailable" = "Saved world unavailable";
+"worlds.background.reason.status_stale" = "Runtime status stale";
+"worlds.background.ticks" = "Completed ticks";
+"worlds.background.debt" = "Simulation debt";
+"worlds.background.summary" = "Read saved life summary";
+"worlds.background.snapshot" = "Saved snapshot";
+"worlds.background.age" = "Mean age";
+"worlds.background.health" = "Mean health";
+"worlds.background.events" = "Committed events";
+"worlds.background.next" = "Next event page";
+"worlds.background.subscribe" = "Save local event preference (no push yet)";
+"worlds.background.unsubscribe" = "Clear local event preference";
+"worlds.background.refreshSummary" = "Summary changed or unavailable; refresh and read again.";

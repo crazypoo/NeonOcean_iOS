@@ -6,6 +6,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
     private let rows=UIStackView()
     private let message=NOComponents.label("",secondary:true)
     private var listing:NOWorlds.Listing?
+    private var summaries:[String:NOWorlds.BackgroundPage]=[:]
     private var generation:UUID?
     private var deviceID:UUID?
     private var inFlight:UUID?
@@ -46,7 +47,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
         super.renderDevice(snapshot)
         guard built else { return }
         if generation != snapshot.connectionGeneration || deviceID != snapshot.details?.stableID {
-            generation=snapshot.connectionGeneration;deviceID=snapshot.details?.stableID;listing=nil;inFlight=nil;attempted=false
+            generation=snapshot.connectionGeneration;deviceID=snapshot.details?.stableID;listing=nil;inFlight=nil;attempted=false;summaries.removeAll()
             poll?.cancel();poll=nil
         }
         draw()
@@ -71,6 +72,12 @@ final class NOWorldsViewController:NODeviceAwareViewController {
                 NOComponents.label(NOL10n.text("worlds.state."+row.state)+" · "+NOL10n.text("setup.population")+": "+String(row.population),secondary:true)]
             if let background=row.backgroundV1 {
                 views.append(NOComponents.label(NOL10n.text("worlds.background.state."+background.state)+" · "+NOL10n.text("worlds.background.policy."+background.policy),secondary:true))
+                if let ticks=background.completedTicks {
+                    views.append(NOComponents.label(NOL10n.text("worlds.background.ticks")+": "+String(ticks),secondary:true))
+                }
+                if let debt=background.debtSeconds {
+                    views.append(NOComponents.label(NOL10n.text("worlds.background.debt")+": "+debt.formatted(.number.precision(.fractionLength(2)))+" s",secondary:true))
+                }
                 if let reason=background.reason {
                     views.append(NOComponents.label(NOL10n.text("worlds.background.reason."+reason),secondary:true))
                 }
@@ -103,7 +110,63 @@ final class NOWorldsViewController:NODeviceAwareViewController {
                     views.append(button)
                 }
             }
+            if row.state != "archived",row.savedAt != nil,deviceSession.snapshot.dashboard.info?.capabilities.contains("background_summary_v1")==true {
+                let read=NOComponents.button(NOL10n.text("worlds.background.summary")) { [weak self] in self?.readSummary(row.id,next:false) }
+                read.isEnabled=canRun && !listing.busy
+                views.append(read)
+                if let page=summaries[row.id] {
+                    if let stamp=page.savedAt {
+                        views.append(NOComponents.label(NOL10n.text("worlds.background.snapshot")+": "+Date(timeIntervalSince1970:stamp).formatted(date:.abbreviated,time:.standard),secondary:true))
+                    }
+                    if let p=page.population { views.append(NOComponents.label(NOL10n.text("setup.population")+": "+String(p),secondary:true)) }
+                    if let age=page.meanAgeSeconds { views.append(NOComponents.label(NOL10n.text("worlds.background.age")+": "+(age/86400).formatted(.number.precision(.fractionLength(2)))+" d",secondary:true)) }
+                    if let health=page.meanHealth { views.append(NOComponents.label(NOL10n.text("worlds.background.health")+": "+health.formatted(.number.precision(.fractionLength(2))),secondary:true)) }
+                    if let events=page.events {
+                        views.append(NOComponents.label(NOL10n.text("worlds.background.events")+" · "+String(page.totalEvents ?? 0),secondary:true))
+                        for event in events {
+                            views.append(NOComponents.label(NOL10n.text(event.kind)+" · #"+String(event.sequence),secondary:true))
+                        }
+                    }
+                    if page.nextOffset != nil {
+                        let more=NOComponents.button(NOL10n.text("worlds.background.next")) { [weak self] in self?.readSummary(row.id,next:true) }
+                        more.isEnabled=canRun && !listing.busy
+                        views.append(more)
+                    }
+                }
+                if let deviceID {
+                    let pref="neonocean.background.events.preference."+deviceID.uuidString.lowercased()+"."+row.id
+                    let opted=UserDefaults.standard.bool(forKey:pref)
+                    let preference=NOComponents.button(NOL10n.text(opted ? "worlds.background.unsubscribe" : "worlds.background.subscribe")) { [weak self] in
+                        UserDefaults.standard.set(!opted,forKey:pref)
+                        self?.draw()
+                    }
+                    preference.isEnabled=canRun
+                    views.append(preference)
+                }
+            }
             rows.addArrangedSubview(NOComponents.card(views))
+        }
+    }
+    private func readSummary(_ world:String,next:Bool) {
+        guard canRun,let generation,let listing,!listing.busy,listing.worlds.contains(where:{$0.id==world}) else { return }
+        let previous=summaries[world]
+        guard !next || previous?.nextOffset != nil else { return }
+        let stamp=next ? previous?.snapshotId : nil
+        let offset=next ? previous?.nextOffset ?? 0 : 0
+        let id=UUID(),session=deviceSession
+        inFlight=id;draw()
+        Task { [weak self] in
+            guard let self else { return }
+            defer { if self.inFlight==id { self.inFlight=nil;self.draw() } }
+            do {
+                let page=try await session.queryBackgroundSummary(worldId:world,revision:listing.revision,snapshotId:stamp,offset:offset,generation:generation)
+                guard self.inFlight==id,session.snapshot.connectionGeneration==generation,self.listing?.revision==listing.revision else { return }
+                self.summaries[world]=page
+            } catch {
+                guard self.inFlight==id else { return }
+                self.summaries.removeValue(forKey:world)
+                self.message.text=NOL10n.text("worlds.background.refreshSummary")
+            }
         }
     }
     private func load() {
@@ -127,6 +190,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
         }
     }
     private func apply(_ value:NOWorlds.Listing) {
+        if listing?.revision != value.revision { summaries.removeAll() }
         listing=value
         message.text=NOL10n.text(value.busy ? "worlds.transition":"worlds.hint")
         if let last=value.last, last.state=="failed" { message.text=NOL10n.text("worlds.failed") }

@@ -764,7 +764,7 @@ final class NODeviceSession {
         guard snapshot.active, snapshot.softwarePending == nil, !snapshot.softwareIntentFault, snapshot.phase == .ready, linkID == generation,
               let lane = transactionLane else { throw NOLifeFailure.disconnected }
         switch command {
-        case .creatures,.companions, .individual, .lineage, .status, .events, .territories, .relations, .bootstrapStatus, .oceanCatalog, .oceanBiomes, .worldList, .foodWeb, .foodWebExtended, .foodWebCurrent, .worldDelta, .scaleRoster: break
+        case .creatures,.companions, .individual, .lineage, .status, .events, .territories, .relations, .bootstrapStatus, .oceanCatalog, .oceanBiomes, .worldList, .foodWeb, .foodWebExtended, .foodWebCurrent, .worldDelta, .scaleRoster, .backgroundSummary: break
         default: throw NOLifeFailure.unsupported
         }
         if let info = snapshot.dashboard.info, !info.capabilities.contains(command.capability) {
@@ -787,6 +787,14 @@ final class NODeviceSession {
             if let worldBefore,snapshot.dashboard.status?.world != worldBefore { throw NOLifeFailure.snapshotChanged }
         }
         return raw
+    }
+
+    func queryBackgroundSummary(worldId:String,revision:Int,snapshotId:Int64?=nil,offset:Int=0,limit:Int=10,generation:UUID) async throws -> NOWorlds.BackgroundPage {
+        guard snapshot.dashboard.info?.capabilities.contains("background_summary_v1")==true else { throw NOLifeFailure.unsupported }
+        let raw=try await queryLife(.backgroundSummary(worldId:worldId,revision:revision,snapshotId:snapshotId,offset:offset,limit:limit),generation:generation)
+        let result=try NODeviceDecoder.decode(NOWorlds.BackgroundPage.self,from:raw)
+        try result.validate(world:worldId,revision:revision,stamp:snapshotId,offset:offset,limit:limit)
+        return result
     }
 
     /// Pinned durable roster pages over the existing authenticated lane.
