@@ -140,7 +140,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
                                 guard let self,self.canRun,self.listing?.revision==listing.revision,
                                       self.summaries[row.id]?.snapshotId==page.snapshotId,
                                       self.summaries[row.id]?.offset==page.offset,
-                                      self.deviceID.map{$0.uuidString.lowercased()+"."+row.id}==scope else { return }
+                                      self.deviceID.map({$0.uuidString.lowercased()+"."+row.id}) == scope else { return }
                                 var latest=NOWorlds.EventInbox(world:row.id,stored:UserDefaults.standard.stringArray(forKey:readKey) ?? [])
                                 latest.markRead(events)
                                 UserDefaults.standard.set(latest.seen,forKey:readKey)
