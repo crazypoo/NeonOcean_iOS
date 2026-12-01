@@ -1767,3 +1767,6 @@
 "worlds.background.feedGap" = "事件歷史已變更或有缺口，請檢查已儲存歷史。";
 "worlds.background.feedReset" = "重新開始事件訂閱";
 "worlds.background.feedResetHint" = "從目前歷史末尾重新訂閱？不會補發已錯過的通知，仍可讀取已儲存事件。";
+
+"worlds.background.feedRecent" = "最近收到的事件";
+"worlds.background.feedRecentHint" = "本機接收記錄（最近 10 條；目前世界狀態以已儲存歷史為準）。";

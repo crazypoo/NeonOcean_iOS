@@ -24,7 +24,7 @@ nonisolated enum NOWorlds {
         }
     }
     struct BackgroundPage: Decodable, Sendable {
-        struct Event: Decodable, Equatable, Sendable {
+        struct Event: Codable, Equatable, Sendable {
             let eventId:String
             let snapshotId:Int64
             let kind:String
@@ -130,6 +130,9 @@ nonisolated enum NOWorlds {
         var cursor:EventCursor?=nil
         var pending:Int=0
         var needsReset:Bool=false
+        // Optional for compatibility with previously persisted cursor-only state.
+        var recent:[BackgroundPage.Event]?=nil
+        static let recentLimit=100
         mutating func consume(_ feed:EventFeed,world:String,revision:Int,limit:Int) throws {
             try feed.validate(world:world,revision:revision,previous:cursor,limit:limit)
             guard !needsReset else { return }
@@ -137,10 +140,17 @@ nonisolated enum NOWorlds {
                 if feed.error=="history_gap" || feed.error=="history_changed" { needsReset=true }
                 return
             }
+            var rows=recent ?? []
+            guard rows.allSatisfy({$0.valid(world:world,snapshot:Int64.max)}) else { throw NOLifeFailure.invalid }
+            var known=Set(rows.map(\.eventId))
+            let incoming=(feed.events ?? []).map(\.event).filter{known.insert($0.eventId).inserted}
+            rows.append(contentsOf:incoming)
+            recent=Array(rows.suffix(Self.recentLimit))
             cursor=feed.cursor
-            pending=min(4096,pending+(feed.events?.count ?? 0))
+            pending=min(4096,pending+incoming.count)
         }
-        var valid:Bool { (cursor?.valid ?? true) && (0...4096).contains(pending) }
+        var valid:Bool { (cursor?.valid ?? true) && (0...4096).contains(pending) && (recent?.count ?? 0)<=Self.recentLimit && Set((recent ?? []).map(\.eventId)).count==(recent?.count ?? 0) }
+        func valid(world:String) -> Bool { valid && (recent ?? []).allSatisfy{$0.valid(world:world,snapshot:Int64.max)} }
     }
 
     /// Device + world + manifest revision + committed page. Never implicitly

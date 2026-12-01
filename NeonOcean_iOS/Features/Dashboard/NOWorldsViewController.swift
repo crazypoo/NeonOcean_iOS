@@ -16,6 +16,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
     private var poll:Task<Void,Never>?
     private var eventPoll:Task<Void,Never>?
     private var eventPollIndex=0
+    private var lastEventListRefresh:Date?
     private lazy var refresh=NOComponents.button(NOL10n.text("device.refresh"),symbol:"arrow.clockwise"){ [weak self] in self?.load() }
     private lazy var reconnect=NOComponents.button(NOL10n.text("ble.reconnect"),symbol:"antenna.radiowaves.left.and.right"){ [weak self] in self?.deviceSession.reconnect() }
     private lazy var create=NOComponents.button(NOL10n.text("worlds.create"),symbol:"plus"){ [weak self] in
@@ -54,6 +55,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
             generation=snapshot.connectionGeneration;deviceID=snapshot.details?.stableID;listing=nil;inFlight=nil;attempted=false;summaries.removeAll()
             poll?.cancel();poll=nil
             eventPollIndex=0
+            lastEventListRefresh=nil
         }
         draw()
         if canRun && !attempted { load() }
@@ -183,6 +185,11 @@ final class NOWorldsViewController:NODeviceAwareViewController {
                             clear.isEnabled=canRun
                             views.append(clear)
                         }
+                        if !state.needsReset,let recent=state.recent,!recent.isEmpty {
+                            let history=NOComponents.button(NOL10n.text("worlds.background.feedRecent")) { [weak self] in self?.showDeliveredEvents(device:deviceID,world:row.id) }
+                            history.isEnabled=canRun && !listing.busy
+                            views.append(history)
+                        }
                     }
                     let preference=NOComponents.button(NOL10n.text(opted ? "worlds.background.unsubscribe" : supported ? "worlds.background.feedSubscribe" : "worlds.background.subscribe")) { [weak self] in
                         guard let self,self.canRun,self.deviceID==deviceID,self.listing?.revision==listing.revision else { return }
@@ -201,7 +208,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
     }
     private func deliveryState(device:UUID,world:String) -> NOWorlds.EventDeliveryState {
         guard let raw=UserDefaults.standard.data(forKey:deliveryKey(device:device,world:world)) else { return .init() }
-        guard let state=try? JSONDecoder().decode(NOWorlds.EventDeliveryState.self,from:raw),state.valid else {
+        guard let state=try? JSONDecoder().decode(NOWorlds.EventDeliveryState.self,from:raw),state.valid(world:world) else {
             var state=NOWorlds.EventDeliveryState()
             state.needsReset=true
             return state
@@ -209,8 +216,19 @@ final class NOWorldsViewController:NODeviceAwareViewController {
         return state
     }
     private func saveDelivery(_ state:NOWorlds.EventDeliveryState,device:UUID,world:String) {
-        guard state.valid,let raw=try? JSONEncoder().encode(state) else { return }
+        guard state.valid(world:world),let raw=try? JSONEncoder().encode(state) else { return }
         UserDefaults.standard.set(raw,forKey:deliveryKey(device:device,world:world))
+    }
+    private func showDeliveredEvents(device:UUID,world:String) {
+        guard canRun,deviceID==device,let row=listing?.worlds.first(where:{$0.id==world}),listing?.busy==false else { return }
+        let state=deliveryState(device:device,world:world)
+        guard !state.needsReset,let events=state.recent,!events.isEmpty else { return }
+        let lines=events.suffix(10).reversed().map {
+            NOL10n.text($0.kind)+" · #"+String($0.sequence)+" · "+$0.lifeTime.formatted(.number.precision(.fractionLength(2)))+" s"
+        }
+        let alert=UIAlertController(title:title(row),message:NOL10n.text("worlds.background.feedRecentHint")+"\n"+lines.joined(separator:"\n"),preferredStyle:.alert)
+        alert.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.default))
+        present(alert,animated:true)
     }
     private func clearFeedCount(device:UUID,world:String) {
         guard canRun,deviceID==device,listing?.worlds.contains(where:{$0.id==world})==true else { return }
@@ -243,6 +261,11 @@ final class NOWorldsViewController:NODeviceAwareViewController {
         guard canRun,presentedViewController==nil,UIApplication.shared.applicationState == .active,
               let device=deviceID,let generation,let listing,!listing.busy,
               deviceSession.snapshot.dashboard.info?.capabilities.contains("background_events_v1")==true else { return }
+        if lastEventListRefresh.map({Date().timeIntervalSince($0)>=60 || Date()<$0}) ?? true {
+            lastEventListRefresh=Date()
+            load()
+            return
+        }
         let candidates=listing.worlds.filter {
             $0.savedAt != nil && UserDefaults.standard.bool(forKey:"neonocean.background.events.preference."+device.uuidString.lowercased()+"."+$0.id)
             && !deliveryState(device:device,world:$0.id).needsReset
@@ -259,6 +282,10 @@ final class NOWorldsViewController:NODeviceAwareViewController {
             guard !Task.isCancelled,visible,inFlight==id,deviceID==device,self.generation==generation,
                   self.listing?.revision==listing.revision,
                   UserDefaults.standard.bool(forKey:"neonocean.background.events.preference."+device.uuidString.lowercased()+"."+world) else { return }
+            if !result.available && result.error=="world_changed" {
+                lastEventListRefresh=nil
+                return
+            }
             try state.consume(result,world:world,revision:listing.revision,limit:10)
             saveDelivery(state,device:device,world:world)
         } catch {
@@ -323,6 +350,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
     }
     private func apply(_ value:NOWorlds.Listing) {
         if listing?.revision != value.revision { summaries.removeAll() }
+        lastEventListRefresh=Date()
         listing=value
         message.text=NOL10n.text(value.busy ? "worlds.transition":"worlds.hint")
         if let last=value.last, last.state=="failed" { message.text=NOL10n.text("worlds.failed") }

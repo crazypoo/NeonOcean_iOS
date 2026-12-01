@@ -1767,3 +1767,6 @@
 "worlds.background.feedGap" = "Event history changed or missed; review saved history.";
 "worlds.background.feedReset" = "Restart event subscription";
 "worlds.background.feedResetHint" = "Restart from the current history head? Missed notifications will not be replayed. Saved history remains readable.";
+
+"worlds.background.feedRecent" = "Recent delivered events";
+"worlds.background.feedRecentHint" = "Local delivery record (latest 10; review saved history for current world state).";
