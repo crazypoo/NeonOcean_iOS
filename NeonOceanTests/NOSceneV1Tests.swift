@@ -12,6 +12,33 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
     private func object(_ command: NOSceneCommand) throws -> [String:Any] {
         try XCTUnwrap(JSONSerialization.jsonObject(with:command.encoded()) as? [String:Any])
     }
+    func testCapacityDiagnosticsAndNoImplicitExpansion() throws {
+        let raw: [String:Any] = [
+            "revision":1,"recommendedInitial":200,"initialCount":0,"runtimeLimit":100,
+            "renderLimit":100,"residentCount":80,"visibleCount":75,"reservedBirths":5,
+            "visitorLimit":0,"visitorCount":0,"lineageCount":4089,"lineageLimit":4096,"foodLimit":180,
+            "available":2,"nativeExplorationMax":500,"expandedCapacityEnabled":false,
+            "worldCoordinates":["width":1280,"height":720,"unit":"logicalPixel"]
+        ]
+        func decode(_ value:[String:Any]) throws -> NOPopulationCapacityV1 {
+            try JSONDecoder().decode(NOPopulationCapacityV1.self,from:JSONSerialization.data(withJSONObject:value))
+        }
+        for ceiling in [100,200,300,500,1000] {
+            var value=raw;value["nativeExplorationMax"]=ceiling
+            let result=try decode(value)
+            XCTAssertEqual(result.nativeExplorationMax,ceiling)
+            XCTAssertTrue(result.valid(legacyAvailable:2))
+        }
+        var bad=raw;bad["runtimeLimit"]=500;bad["expandedCapacityEnabled"]=true
+        XCTAssertFalse(try decode(bad).valid(legacyAvailable:2))
+        bad=raw;bad["visitorCount"]=1
+        XCTAssertFalse(try decode(bad).valid(legacyAvailable:2))
+        bad=raw;bad["available"]=15
+        XCTAssertFalse(try decode(bad).valid(legacyAvailable:15))
+        var legacy=raw
+        for key in ["visitorCount","lineageCount","lineageLimit","foodLimit"] { legacy.removeValue(forKey:key) }
+        XCTAssertTrue(try decode(legacy).valid(legacyAvailable:2))
+    }
     func testCompanionCommandWire() throws {
         let world=NOPopulationWorld(id:"legacy",epoch:5)
         let uid=UUID(),request=UUID()

@@ -510,6 +510,10 @@ nonisolated struct NOPopulationCapacityV1: Decodable, Sendable {
     let visibleCount: Int
     let reservedBirths: Int
     let visitorLimit: Int
+    var visitorCount: Int? = nil
+    var lineageCount: Int? = nil
+    var lineageLimit: Int? = nil
+    var foodLimit: Int? = nil
     let available: Int
     let nativeExplorationMax: Int
     let expandedCapacityEnabled: Bool
@@ -517,7 +521,7 @@ nonisolated struct NOPopulationCapacityV1: Decodable, Sendable {
 
     func valid(legacyAvailable: Int) -> Bool {
         // V1 is diagnostic-only until device-side capacity admission is certified.
-        revision == 1 && recommendedInitial == 200 && runtimeLimit == 100 &&
+        guard revision == 1 && recommendedInitial == 200 && runtimeLimit == 100 &&
         renderLimit == 100 && (0...runtimeLimit).contains(initialCount) &&
         (0...runtimeLimit).contains(residentCount) &&
         (0...residentCount).contains(visibleCount) &&
@@ -525,7 +529,16 @@ nonisolated struct NOPopulationCapacityV1: Decodable, Sendable {
         visitorLimit == 0 && (0...(runtimeLimit-residentCount-reservedBirths)).contains(available) &&
         available == legacyAvailable && (0...1000).contains(nativeExplorationMax) &&
         !expandedCapacityEnabled && worldCoordinates.width == 1280 &&
-        worldCoordinates.height == 720 && worldCoordinates.unit == "logicalPixel"
+        worldCoordinates.height == 720 && worldCoordinates.unit == "logicalPixel" else { return false }
+        // Older capacityV1 devices omit the additive audit fields.
+        guard visitorCount.map({$0 == 0}) ?? true, foodLimit.map({$0 == 180}) ?? true,
+              (lineageCount == nil) == (lineageLimit == nil) else { return false }
+        if let count = lineageCount, let limit = lineageLimit {
+            guard limit == 4096, (residentCount...limit).contains(count),
+                  reservedBirths <= limit - count else { return false }
+            return available == min(runtimeLimit-residentCount-reservedBirths,limit-count-reservedBirths)
+        }
+        return true
     }
 }
 nonisolated struct NOPopulationReply: Decodable, Sendable {
