@@ -68,9 +68,13 @@ nonisolated enum NOWorlds {
         let population:[String:Int]
         let count:Int
         let ready:Bool
+        var scalePlan:NOOceanBootstrap.ScalePlan? = nil
         func validate(_ expected:Config) throws {
             try config.validate()
             guard schemaVersion==1,(0..<2147483647).contains(revision),config==expected,NOOceanBootstrap.validToken(previewToken),population.count<=64,population.allSatisfy({NOSceneSchema.id($0.key) && (1...20).contains($0.value)}),(0...80).contains(count),population.values.reduce(0,+)==count,(!ready || count>0) else { throw NOSceneFailure.invalid }
+            if config.initialCount != nil {
+                guard let scalePlan,scalePlan.valid(config:config,count:count,population:population),!ready || scalePlan.ready else { throw NOSceneFailure.invalid }
+            } else if scalePlan != nil { throw NOSceneFailure.invalid }
         }
     }
     enum Command:Sendable {

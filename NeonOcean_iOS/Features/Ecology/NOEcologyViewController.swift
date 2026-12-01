@@ -647,6 +647,21 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
                 body.addArrangedSubview(NOComponents.label(NOL10n.text("device.population") + ": \(scale.residentCount) / \(scale.runtimeLimit)"))
                 body.addArrangedSubview(NOComponents.label(NOL10n.text("population.scale.visible") + ": \(scale.visibleCount)"))
                 body.addArrangedSubview(NOComponents.label(NOL10n.text("population.reserved") + ": \(scale.reservedBirths)"))
+                if let individual=scale.individualCount,let proxy=scale.proxyCount {
+                    body.addArrangedSubview(NOComponents.label(NOL10n.text("population.scale.individuals") + ": \(individual) · " + NOL10n.text("population.scale.proxies") + ": \(proxy)",secondary:true))
+                }
+                if scale.initialCount>0 {
+                    body.addArrangedSubview(NOComponents.label(NOL10n.text("setup.initialCount") + ": \(scale.initialCount)",secondary:true))
+                }
+                let expansion=NOComponents.button(NOL10n.text("population.scale.expansion"),symbol:"arrow.up.right") { [weak self] in
+                    guard let self else { return }
+                    let message=NOL10n.text("population.scale.expansionHint")+"\n"+NOL10n.text("population.capacity")+": \(scale.available)\n"+NOL10n.text("population.scale.gated")
+                    let alert=UIAlertController(title:NOL10n.text("population.scale.expansion"),message:message,preferredStyle:.alert)
+                    alert.addAction(UIAlertAction(title:NOL10n.text("common.close"),style:.cancel))
+                    self.present(alert,animated:true)
+                }
+                expansion.isEnabled=canRun
+                body.addArrangedSubview(expansion)
                 if !scale.expandedCapacityEnabled {
                     body.addArrangedSubview(NOComponents.label(NOL10n.text("population.scale.gated"),secondary:true))
                 }

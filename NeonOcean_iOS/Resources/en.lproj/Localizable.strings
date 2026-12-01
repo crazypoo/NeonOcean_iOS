@@ -1675,3 +1675,17 @@
 
 "population.scale.visible" = "Visible creatures";
 "population.scale.gated" = "Expanded population capacity requires device validation.";
+
+"setup.initialCount" = "Initial resident slots";
+"setup.initialCountHint" = "Recommended: 200. The device preview verifies the actual limit and reserves 20 slots for births. Stock proxies are not individual animals.";
+"setup.scaleBlocked.capacity_not_certified" = "Requested capacity is not certified on this device.";
+"setup.scaleBlocked.birth_reserve_required" = "Leave 20 slots for births.";
+"setup.scaleBlocked.below_habitat_baseline" = "Requested count is below this habitat's baseline.";
+"setup.scaleBlocked.resource_budget_insufficient" = "The reviewed habitat composition cannot support this request.";
+"population.scale.individuals" = "Individual residents";
+"population.scale.proxies" = "Stock proxy slots";
+"population.scale.expansion" = "Expand existing ocean";
+"population.scale.expansionHint" = "Keep the current world and life history. Add compatible species using the existing population controls; no reset or automatic bulk addition.";
+
+"setup.worldCapacity" = "Requested world capacity";
+"setup.useSupportedInitial" = "Use supported initial count";

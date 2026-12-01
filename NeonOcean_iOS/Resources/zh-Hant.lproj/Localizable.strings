@@ -1675,3 +1675,17 @@
 
 "population.scale.visible" = "可見生物";
 "population.scale.gated" = "擴展族群容量需通過裝置驗收後開放。";
+
+"setup.initialCount" = "初始生物槽位";
+"setup.initialCountHint" = "建議200。裝置預覽核驗實際容量並預留20個出生槽位；資源代理不等於真實個體。";
+"setup.scaleBlocked.capacity_not_certified" = "目前裝置尚未認證該容量。";
+"setup.scaleBlocked.birth_reserve_required" = "必須預留20個出生槽位。";
+"setup.scaleBlocked.below_habitat_baseline" = "請求數量低於目前生境基礎種群。";
+"setup.scaleBlocked.resource_budget_insufficient" = "已審核生境配比無法滿足該數量。";
+"population.scale.individuals" = "獨立生物";
+"population.scale.proxies" = "資源代理槽位";
+"population.scale.expansion" = "擴展現有海域";
+"population.scale.expansionHint" = "保留目前世界和生命歷史，透過現有種群管理新增適宜物種，不重設存檔，也不自動批量新增。";
+
+"setup.worldCapacity" = "請求世界容量";
+"setup.useSupportedInitial" = "使用目前生境支援的初始數量";

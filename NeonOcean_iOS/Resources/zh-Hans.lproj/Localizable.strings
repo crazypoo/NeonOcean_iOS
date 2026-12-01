@@ -1675,3 +1675,17 @@
 
 "population.scale.visible" = "可见生物";
 "population.scale.gated" = "扩展种群容量需通过设备验收后开放。";
+
+"setup.initialCount" = "初始生物槽位";
+"setup.initialCountHint" = "建议200。设备预览核验实际容量并预留20个出生槽位；资源代理不等于真实个体。";
+"setup.scaleBlocked.capacity_not_certified" = "当前设备尚未认证该容量。";
+"setup.scaleBlocked.birth_reserve_required" = "必须预留20个出生槽位。";
+"setup.scaleBlocked.below_habitat_baseline" = "请求数量低于当前生境基础种群。";
+"setup.scaleBlocked.resource_budget_insufficient" = "已审核生境配比无法满足该数量。";
+"population.scale.individuals" = "独立生物";
+"population.scale.proxies" = "资源代理槽位";
+"population.scale.expansion" = "扩展现有海域";
+"population.scale.expansionHint" = "保留当前世界和生命历史，通过现有种群管理添加适宜物种，不重置存档，也不自动批量添加。";
+
+"setup.worldCapacity" = "请求世界容量";
+"setup.useSupportedInitial" = "使用当前生境支持的初始数量";

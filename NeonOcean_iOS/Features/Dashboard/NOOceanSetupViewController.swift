@@ -40,6 +40,12 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
     private let biomeButton=UIButton(type:.system)
     private let mode=UISegmentedControl(items:["view","pet","natural"].map { NOL10n.text("setup.mode."+$0) })
     private let scale=UITextField()
+    private let initialCount=UITextField()
+    private let worldCapacity=UITextField()
+    private let worldCapacityLabel=NOComponents.label(NOL10n.text("setup.worldCapacity"))
+    private let initialLabel=NOComponents.label(NOL10n.text("setup.initialCount"))
+    private let initialHint=NOComponents.label(NOL10n.text("setup.initialCountHint"),secondary:true)
+    private var supportsInitial:Bool { deviceSession.snapshot.dashboard.info?.capabilities.contains("scale_initial_v1")==true }
     private let consent=UISwitch()
     private let ventField=UISwitch()
     private let ventLabel=NOComponents.label(NOL10n.text("setup.ventField"),secondary:true)
@@ -71,6 +77,18 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
         scale.text="1"
         scale.accessibilityLabel=NOL10n.text("setup.scale")
         scale.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive=true
+        initialCount.borderStyle = .roundedRect
+        initialCount.keyboardType = .numberPad
+        initialCount.text="200"
+        initialCount.accessibilityLabel=NOL10n.text("setup.initialCount")
+        initialCount.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive=true
+        initialCount.addAction(UIAction { [weak self] _ in self?.invalidatePreview() },for:.editingChanged)
+        worldCapacity.borderStyle = .roundedRect
+        worldCapacity.keyboardType = .numberPad
+        worldCapacity.text="100"
+        worldCapacity.accessibilityLabel=NOL10n.text("setup.worldCapacity")
+        worldCapacity.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive=true
+        worldCapacity.addAction(UIAction { [weak self] _ in self?.invalidatePreview() },for:.editingChanged)
         consent.accessibilityLabel=NOL10n.text("setup.provisional")
         ventField.accessibilityLabel=NOL10n.text("setup.ventField")
         for control in [mode,consent,ventField] {
@@ -87,6 +105,7 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
             ventLabel,ventField,
             NOComponents.label(NOL10n.text("setup.scale")),scale,
             NOComponents.label(NOL10n.text("setup.scaleHint"),secondary:true),
+            initialLabel,initialCount,worldCapacityLabel,worldCapacity,initialHint,
             NOComponents.label(NOL10n.text("setup.provisional"),secondary:true),consent,
             previewButton,previewBody,confirmButton
         ])
@@ -132,7 +151,15 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
     private var draft:B.Config? {
         guard let ocean,let biome,biome.oceanId==ocean.id,let raw=scale.text,let rate=Int(raw.trimmingCharacters(in:.whitespacesAndNewlines)),(1...365).contains(rate),(0..<3).contains(mode.selectedSegmentIndex),consent.isOn else { return nil }
         let enableVent = biome.runtime?.ventFieldAvailable == true && mode.selectedSegmentIndex == 2 && ventField.isOn
-        return .init(oceanId:ocean.id,biomeId:biome.id,mode:["view","pet","natural"][mode.selectedSegmentIndex],timeScale:rate,ventField:enableVent ? true : nil)
+        var count:Int?
+        var capacity:Int?
+        if supportsInitial {
+            guard let raw=initialCount.text,let value=Int(raw.trimmingCharacters(in:.whitespacesAndNewlines)),(1...1000).contains(value) else { return nil }
+            guard let capacityText=worldCapacity.text,let capacityValue=Int(capacityText.trimmingCharacters(in:.whitespacesAndNewlines)),(1...1000).contains(capacityValue) else { return nil }
+            count=value
+            capacity=capacityValue
+        }
+        return .init(oceanId:ocean.id,biomeId:biome.id,mode:["view","pet","natural"][mode.selectedSegmentIndex],timeScale:rate,ventField:enableVent ? true : nil,initialCount:count,worldCapacity:capacity)
     }
     override func renderDevice(_ snapshot:NODeviceSnapshot) {
         super.renderDevice(snapshot)
@@ -146,11 +173,13 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
             pollTask?.cancel();pollTask=nil
             locating=false;locationTimer?.cancel();locationTimer=nil;locationManager.stopUpdatingLocation()
             recommendations=[];locationLabel.text=NOL10n.text("setup.locationHint")
-            mode.selectedSegmentIndex=1;scale.text="1";consent.isOn=false;ventField.isOn=false
+            mode.selectedSegmentIndex=1;scale.text="1";initialCount.text="200";worldCapacity.text="100";consent.isOn=false;ventField.isOn=false
             pending=id.flatMap { UserDefaults.standard.data(forKey:pendingKey($0)) }.flatMap { try? JSONDecoder().decode(B.Pending.self,from:$0) }
             if let pending {
                 mode.selectedSegmentIndex=["view","pet","natural"].firstIndex(of:pending.config.mode) ?? 1
                 scale.text=String(pending.config.timeScale);consent.isOn=true;ventField.isOn=pending.config.ventField == true
+                initialCount.text=pending.config.initialCount.map { String($0) } ?? "200"
+                worldCapacity.text=pending.config.worldCapacity.map { String($0) } ?? "100"
             }
             feedback.text=""
             drawPreview()
@@ -171,6 +200,10 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
         oceanButton.isEnabled=editing && catalog != nil
         biomeButton.isEnabled=editing && !regions.isEmpty
         scale.isEnabled=editing;mode.isEnabled=editing;consent.isEnabled=editing
+        initialLabel.isHidden = !supportsInitial; initialCount.isHidden = !supportsInitial; initialHint.isHidden = !supportsInitial
+        initialCount.isEnabled = editing && supportsInitial
+        worldCapacityLabel.isHidden = !supportsInitial; worldCapacity.isHidden = !supportsInitial
+        worldCapacity.isEnabled = editing && supportsInitial
         let ventAvailable = biome?.runtime?.ventFieldAvailable == true && mode.selectedSegmentIndex == 2
         ventField.isHidden = !ventAvailable;ventLabel.isHidden = !ventAvailable
         ventField.isEnabled = editing && ventAvailable
@@ -201,6 +234,22 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
         NOLifePresentation.clear(previewBody)
         guard let preview else { return }
         previewBody.addArrangedSubview(NOComponents.label(NOL10n.text("setup.population")+": \(preview.count)",style:.headline))
+        if let plan=preview.scalePlan {
+            previewBody.addArrangedSubview(NOComponents.label(NOL10n.text("setup.initialCount") + ": \(plan.requestedInitial) / \(plan.maxFeasibleInitial)",secondary:true))
+            previewBody.addArrangedSubview(NOComponents.label(NOL10n.text("setup.worldCapacity") + ": \(plan.requestedCapacity) / \(plan.runtimeLimit)",secondary:true))
+            previewBody.addArrangedSubview(NOComponents.label(NOL10n.text("population.reserved") + ": \(plan.birthReserve)",secondary:true))
+            previewBody.addArrangedSubview(NOComponents.label(NOL10n.text("population.scale.individuals") + ": \(plan.individualCount) · " + NOL10n.text("population.scale.proxies") + ": \(plan.proxyCount)",secondary:true))
+            if let reason=plan.blockedReason {
+                previewBody.addArrangedSubview(NOComponents.label(NOL10n.text("setup.scaleBlocked."+reason),secondary:true))
+                let useSupported=NOComponents.button(NOL10n.text("setup.useSupportedInitial") + " · \(plan.maxFeasibleInitial)") { [weak self] in
+                    guard let self,self.canRun,self.status?.state=="paired" else { return }
+                    self.initialCount.text=String(plan.maxFeasibleInitial)
+                    self.worldCapacity.text=String(plan.runtimeLimit)
+                    self.invalidatePreview()
+                }
+                previewBody.addArrangedSubview(useSupported)
+            }
+        }
         for id in preview.population.keys.sorted() {
             previewBody.addArrangedSubview(NOComponents.label(NOLifePresentation.species(id)+" · \(preview.population[id] ?? 0)",secondary:true))
         }
@@ -331,7 +380,7 @@ final class NOOceanSetupViewController: NODeviceAwareViewController, @preconcurr
                 try result.validate(draft)
                 guard let self,self.current(g,session) else { return }
                 self.worldRevision=result.revision
-                p = .init(schemaVersion:1,state:"configuring",config:result.config,previewToken:result.previewToken,population:result.population,count:result.count,ready:result.ready,provisional:true,blockedReason:nil,requirements:[])
+                p = .init(schemaVersion:1,state:"configuring",config:result.config,previewToken:result.previewToken,population:result.population,count:result.count,ready:result.ready,provisional:true,blockedReason:result.scalePlan?.blockedReason,requirements:[],scalePlan:result.scalePlan)
             } else {
                 let receipt=try await session.queryScene(.bootstrapPreview(draft),generation:g)
                 p=try NODeviceDecoder.decode(B.Preview.self,from:receipt.bytes)
