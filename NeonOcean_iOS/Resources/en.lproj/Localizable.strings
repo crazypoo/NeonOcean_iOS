@@ -1672,3 +1672,6 @@
 "live.recoveryExhausted" = "Connection not restored. Tap Play to retry.";
 
 "live.evidence" = "Evidence";
+
+"population.scale.visible" = "Visible creatures";
+"population.scale.gated" = "Expanded population capacity requires device validation.";

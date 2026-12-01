@@ -643,6 +643,14 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
             }
         } else if let catalog,let revision = catalog.revision,let capacity = catalog.capacity {
             body.addArrangedSubview(NOComponents.label(NOL10n.text("population.capacity") + ": \(capacity)",style:.headline))
+            if let scale = catalog.capacityV1 {
+                body.addArrangedSubview(NOComponents.label(NOL10n.text("device.population") + ": \(scale.residentCount) / \(scale.runtimeLimit)"))
+                body.addArrangedSubview(NOComponents.label(NOL10n.text("population.scale.visible") + ": \(scale.visibleCount)"))
+                body.addArrangedSubview(NOComponents.label(NOL10n.text("population.reserved") + ": \(scale.reservedBirths)"))
+                if !scale.expandedCapacityEnabled {
+                    body.addArrangedSubview(NOComponents.label(NOL10n.text("population.scale.gated"),secondary:true))
+                }
+            }
             if let policy = catalog.habitatPolicy {
                 let mode = NOComponents.button(NOL10n.text("habitat.policy") + ": " + NOL10n.text("habitat.policy."+policy),symbol:"globe") { [weak self] in
                     self?.chooseHabitatPolicy(revision:revision,current:policy,world:catalog.world)

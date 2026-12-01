@@ -1672,3 +1672,6 @@
 "live.recoveryExhausted" = "連線尚未恢復，請點擊播放重試。";
 
 "live.evidence" = "驗收";
+
+"population.scale.visible" = "可見生物";
+"population.scale.gated" = "擴展族群容量需通過裝置驗收後開放。";

@@ -1672,3 +1672,6 @@
 "live.recoveryExhausted" = "连接尚未恢复，请点击播放重试。";
 
 "live.evidence" = "验收";
+
+"population.scale.visible" = "可见生物";
+"population.scale.gated" = "扩展种群容量需通过设备验收后开放。";

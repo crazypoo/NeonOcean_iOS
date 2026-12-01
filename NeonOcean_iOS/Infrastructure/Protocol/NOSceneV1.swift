@@ -494,11 +494,46 @@ nonisolated struct NOPopulationIndividual: Decodable, Sendable {
     var favorite:Bool? = nil
     var protected:Bool? = nil
 }
+// Additive SCALE capacity diagnostics. Exploration is not authorization to expand.
+nonisolated struct NOPopulationCapacityV1: Decodable, Sendable {
+    nonisolated struct Coordinates: Decodable, Sendable {
+        let width: Int
+        let height: Int
+        let unit: String
+    }
+    let revision: Int
+    let recommendedInitial: Int
+    let initialCount: Int
+    let runtimeLimit: Int
+    let renderLimit: Int
+    let residentCount: Int
+    let visibleCount: Int
+    let reservedBirths: Int
+    let visitorLimit: Int
+    let available: Int
+    let nativeExplorationMax: Int
+    let expandedCapacityEnabled: Bool
+    let worldCoordinates: Coordinates
+
+    func valid(legacyAvailable: Int) -> Bool {
+        // V1 is diagnostic-only until device-side capacity admission is certified.
+        revision == 1 && recommendedInitial == 200 && runtimeLimit == 100 &&
+        renderLimit == 100 && (0...runtimeLimit).contains(initialCount) &&
+        (0...runtimeLimit).contains(residentCount) &&
+        (0...residentCount).contains(visibleCount) &&
+        (0...(runtimeLimit-residentCount)).contains(reservedBirths) &&
+        visitorLimit == 0 && (0...(runtimeLimit-residentCount-reservedBirths)).contains(available) &&
+        available == legacyAvailable && (0...1000).contains(nativeExplorationMax) &&
+        !expandedCapacityEnabled && worldCoordinates.width == 1280 &&
+        worldCoordinates.height == 720 && worldCoordinates.unit == "logicalPixel"
+    }
+}
 nonisolated struct NOPopulationReply: Decodable, Sendable {
     let ok: Bool
     let error: String?
     let revision: Int?
     let capacity: Int?
+    var capacityV1: NOPopulationCapacityV1? = nil
     let species: [NOPopulationSpecies]?
     let individuals: [NOPopulationIndividual]?
     let affected: [UUID]?
@@ -534,7 +569,8 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
                           row.count<=100 && row.keys.allSatisfy(NOSceneSchema.id) && row.values.allSatisfy { (1...100).contains($0) } && row.values.reduce(0,+)<=100
                       }
                   }) ?? true,
-                  let capacity,(0...100).contains(capacity),let species,species.count <= 12,
+                  let capacity,(0...100).contains(capacity),capacityV1.map({$0.valid(legacyAvailable:capacity)}) ?? true,
+                  let species,species.count <= 12,
                   next.map({ $0 == species.last?.id && NOSceneSchema.id($0) }) ?? true,
                   Set(species.map(\.id)).count == species.count,
                   species.allSatisfy({NOSceneSchema.id($0.id) && (0...100).contains($0.count) && ($0.displayName.map { (1...60).contains($0.unicodeScalars.count) && $0.rangeOfCharacter(from:.controlCharacters) == nil } ?? true)}),
