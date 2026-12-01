@@ -311,9 +311,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
             message.text=NOL10n.text("worlds.background.refreshSummary")
             return
         }
-        let text=title(row)+"\n"+NOL10n.text("worlds.background.eventSequence")+": "+String(event.sequence)+"\n"+
-            NOL10n.text("worlds.background.eventLifeTime")+": "+event.lifeTime.formatted(.number.precision(.fractionLength(2)))+" s\n"+
-            NOL10n.text("worlds.background.eventCreature")+": "+event.creatureId
+        let text = title(row)+"\n"+NOL10n.text("worlds.background.eventSequence") + ": " + String(event.sequence) + "\n" + NOL10n.text("worlds.background.eventLifeTime") + ": " + event.lifeTime.formatted(.number.precision(.fractionLength(2))) + " s\n" + NOL10n.text("worlds.background.eventCreature") + ": " + event.creatureId
         let alert=UIAlertController(title:NOL10n.text(event.kind),message:text,preferredStyle:.alert)
         alert.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.default))
         present(alert,animated:true)
