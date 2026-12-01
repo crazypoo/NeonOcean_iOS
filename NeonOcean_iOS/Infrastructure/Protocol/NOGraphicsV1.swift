@@ -92,6 +92,8 @@ nonisolated enum NOGraphicsV1 {
 }
 
 nonisolated enum NODisplayV2 {
+    static let control = "8d7e0063" + NOProtocolV1.suffix
+    static let status = "8d7e0064" + NOProtocolV1.suffix
     struct Status: Equatable, Sendable {
         let aspect: UInt8
         let orientation: UInt8

@@ -1710,6 +1710,8 @@
 "graphics.fit" = "等比";
 "graphics.expand" = "扩展";
 "graphics.presentationTitle" = "海洋馆显示 V2";
-"graphics.presentationHint" = "仅修改海洋馆画面，不修改 HDMI 模式。需授权 Wi-Fi 连接；扩展有面积限制，未确认配置会自动回退。";
-"graphics.presentationUnavailable" = "显示 V2 不可用，请连接授权 Wi-Fi 后刷新。";
+"graphics.presentationHint" = "仅修改海洋馆画面，不修改 HDMI 模式。需要授权蓝牙或 Wi-Fi 连接，未确认配置自动回退。";
+"graphics.presentationUnavailable" = "显示 V2 不可用，请连接授权蓝牙或 Wi-Fi 后刷新。";
 "graphics.presentationPending" = "等待渲染确认，请刷新查看；20 秒内未确认将自动回退。";
+
+"graphics.activeModes" = "会话当前输出模式";

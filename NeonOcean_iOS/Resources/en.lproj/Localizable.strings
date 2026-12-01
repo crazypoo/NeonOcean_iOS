@@ -1710,6 +1710,8 @@
 "graphics.fit" = "Fit";
 "graphics.expand" = "Expand";
 "graphics.presentationTitle" = "Aquarium presentation V2";
-"graphics.presentationHint" = "Changes aquarium content only, not HDMI mode. Requires an authorized Wi-Fi session. Expansion is bounded; unconfirmed changes roll back.";
-"graphics.presentationUnavailable" = "Presentation V2 unavailable. Connect via authorized Wi-Fi and refresh.";
+"graphics.presentationHint" = "Changes aquarium content only, not HDMI mode. Requires an authorized Bluetooth or Wi-Fi connection. Unconfirmed changes roll back.";
+"graphics.presentationUnavailable" = "Presentation V2 unavailable. Connect via authorized Bluetooth or Wi-Fi and refresh.";
 "graphics.presentationPending" = "Waiting for renderer confirmation. Refresh within 20 seconds to check; unconfirmed settings roll back.";
+
+"graphics.activeModes" = "Session active modes";

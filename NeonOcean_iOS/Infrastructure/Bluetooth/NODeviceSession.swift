@@ -1014,17 +1014,47 @@ final class NODeviceSession {
         return .persisted(lastPersisted)
     }
 
-    // Presentation V2 is explicitly LAN-only, with the same owner reservation.
+    // Presentation V2: shared owner reservation, LAN preferred. Never retry SET.
     func queryDisplay(generation: UUID, frame: Data? = nil) async throws -> NODisplayV2.Status {
-        guard snapshot.graphicsAuthorized, snapshot.dashboard.info?.capabilities.contains("display_v2_lan")==true,
-              let lane=transactionLane,lane.canUseLANSettings else { throw NOGraphicsV1.Failure.unsupported }
+        let caps=snapshot.dashboard.info?.capabilities ?? []
+        guard snapshot.graphicsAuthorized, caps.contains("display_v2_lan") || caps.contains("display_v2_ble") else { throw NOGraphicsV1.Failure.unsupported }
         guard snapshot.canQueryGraphics,linkID==generation,lifeID==nil,feedingRun==nil,dashboardTask==nil,authorizationTask==nil else { throw NOGraphicsV1.Failure.busy }
         let token=UUID()
         lifeID=token; snapshot.lifeBusy=true; publish()
         defer { if lifeID==token { lifeID=nil; snapshot.lifeBusy=false; publish() } }
-        let raw=try await lane.settings(kind:"display-v2",frame:frame)
-        guard snapshot.active,snapshot.graphicsAuthorized,linkID==generation,lifeID==token else { throw NOGraphicsV1.Failure.disconnected }
-        return try NODisplayV2.decode(raw)
+        func check() throws {
+            try Task.checkCancellation()
+            guard snapshot.active,snapshot.graphicsAuthorized,linkID==generation,lifeID==token else { throw NOGraphicsV1.Failure.disconnected }
+        }
+        func bleRead(_ write: Data? = nil) async throws -> NODisplayV2.Status {
+            try check()
+            guard !snapshot.lanOnly,caps.contains("display_v2_ble"),let connection=link else { throw NOGraphicsV1.Failure.unsupported }
+            let descriptions=try await connection.characteristics().map {
+                NOCharacteristicDescription(service:$0.serviceUUID.rawValue,characteristic:$0.characteristicUUID.rawValue,properties:$0.properties)
+            }
+            try check()
+            guard descriptions.contains(where: { $0.service==NOGraphicsV1.service.uppercased() && $0.characteristic==NODisplayV2.status.uppercased() && $0.properties & 0x02 != 0 }),
+                  descriptions.contains(where: { $0.service==NOGraphicsV1.service.uppercased() && $0.characteristic==NODisplayV2.control.uppercased() && $0.properties & 0x08 != 0 }) else { throw NOGraphicsV1.Failure.unsupported }
+            if let write {
+                try await connection.write(write,service:.init(rawValue:NOGraphicsV1.service),characteristic:.init(rawValue:NODisplayV2.control),withResponse:true,timeout:5)
+                try check()
+            }
+            let raw=try await connection.read(service:.init(rawValue:NOGraphicsV1.service),characteristic:.init(rawValue:NODisplayV2.status),timeout:5)
+            try check()
+            return try NODisplayV2.decode(raw)
+        }
+        try check()
+        if caps.contains("display_v2_lan"),let lane=transactionLane,lane.canUseLANSettings {
+            do {
+                let raw=try await lane.settings(kind:"display-v2",frame:frame)
+                try check()
+                return try NODisplayV2.decode(raw)
+            } catch {
+                try check()
+                if frame != nil { throw NOGraphicsV1.Failure.uncertain }
+            }
+        }
+        return try await bleRead(frame)
     }
 
     // MARK: - EcologySettings V1, owner-only shared business reservation

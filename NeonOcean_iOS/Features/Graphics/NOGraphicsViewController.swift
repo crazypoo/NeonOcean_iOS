@@ -132,7 +132,8 @@ final class NOGraphicsViewController: NODeviceAwareViewController {
         if visible,token == nil,!attempted,snapshot.canQueryGraphics,generation != nil { load() }
     }
     private func updatePresentation(_ snapshot: NODeviceSnapshot) {
-        let supported=snapshot.graphicsAuthorized && snapshot.dashboard.info?.capabilities.contains("display_v2_lan")==true
+        let caps=snapshot.dashboard.info?.capabilities ?? []
+        let supported=snapshot.graphicsAuthorized && (caps.contains("display_v2_lan") || caps.contains("display_v2_ble"))
         let available=visible && supported && snapshot.canQueryGraphics && token==nil && presentationToken==nil
         if !supported { presentationBaseline=nil; presentationFeedback.text=NOL10n.text("graphics.presentationUnavailable") }
         presentationLoad.isEnabled=available
@@ -187,6 +188,7 @@ final class NOGraphicsViewController: NODeviceAwareViewController {
         displayStatus.text = [
             line("graphics.displayScreen",NODeviceDiagnostics.Display.dimensions(display.reportedScreen)),
             line("graphics.displayWindow",NODeviceDiagnostics.Display.dimensions(display.window)),
+            line("graphics.activeModes",display.sessionAvailable == true ? display.activeModes?.compactMap { NODeviceDiagnostics.Display.dimensions($0) }.joined(separator:", ") : nil),
             line("graphics.displayRender",NODeviceDiagnostics.Display.dimensions(display.render)),
             line("graphics.displayConnector",connected),
             line("graphics.displayBackend",display.backend.flatMap { ["X11","Wayland","x11","wayland","headless"].contains($0) ? $0 : nil })

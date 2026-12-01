@@ -126,6 +126,8 @@ nonisolated struct NODeviceDiagnostics: Decodable, Equatable, Sendable {
         let version: Int
         let backend: String?
         let reportedScreen: [Int]?
+        let activeModes: [[Int]]?
+        let sessionAvailable: Bool?
         let window: [Int]?
         let render: [Int]?
         let world: [Int]?
