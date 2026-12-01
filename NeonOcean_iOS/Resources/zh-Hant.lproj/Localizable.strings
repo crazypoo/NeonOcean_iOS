@@ -1770,3 +1770,7 @@
 
 "worlds.background.feedRecent" = "最近收到的事件";
 "worlds.background.feedRecentHint" = "本機接收記錄（最近 10 條；目前世界狀態以已儲存歷史為準）。";
+
+"worlds.background.retiring" = "正在儲存後暫停，生命模擬已停止推進。";
+"worlds.background.livePopulation" = "即時生物數量（可能尚未儲存）";
+"worlds.background.committedSnapshot" = "最近確認的快照";

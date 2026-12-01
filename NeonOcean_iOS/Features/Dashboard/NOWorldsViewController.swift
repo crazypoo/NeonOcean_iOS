@@ -79,6 +79,15 @@ final class NOWorldsViewController:NODeviceAwareViewController {
                 NOComponents.label(NOL10n.text("worlds.state."+row.state)+" · "+NOL10n.text("setup.population")+": "+String(row.population),secondary:true)]
             if let background=row.backgroundV1 {
                 views.append(NOComponents.label(NOL10n.text("worlds.background.state."+background.state)+" · "+NOL10n.text("worlds.background.policy."+background.policy),secondary:true))
+                if background.retiring==true {
+                    views.append(NOComponents.label(NOL10n.text("worlds.background.retiring"),secondary:true))
+                }
+                if let live=background.livePopulation,background.state=="background" || background.retiring==true {
+                    views.append(NOComponents.label(NOL10n.text("worlds.background.livePopulation")+": "+String(live),secondary:true))
+                }
+                if let stamp=background.snapshotId,stamp>0 {
+                    views.append(NOComponents.label(NOL10n.text("worlds.background.committedSnapshot")+": #"+String(stamp),secondary:true))
+                }
                 if let ticks=background.completedTicks {
                     views.append(NOComponents.label(NOL10n.text("worlds.background.ticks")+": "+String(ticks),secondary:true))
                 }
@@ -91,7 +100,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
                 if row.id != listing.activeWorldId && row.state=="paused" {
                     let policy=background.policy=="continue" ? "sleep" : "continue"
                     let button=NOComponents.button(NOL10n.text("worlds.background.action."+policy)) { [weak self] in self?.confirmBackground(row,policy:policy) }
-                    button.isEnabled=canRun && !listing.busy
+                    button.isEnabled=canRun && !listing.busy && background.retiring != true
                     views.append(button)
                 }
             }
@@ -103,7 +112,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
             }
             if row.id != listing.activeWorldId && row.state=="paused" {
                 let button=NOComponents.button(NOL10n.text("worlds.switch"),symbol:"arrow.left.arrow.right"){ [weak self] in self?.confirm(row) }
-                button.isEnabled=canRun && !listing.busy
+                button.isEnabled=canRun && !listing.busy && row.backgroundV1?.retiring != true && row.backgroundV1?.state != "unavailable"
                 views.append(button)
             }
             if listing.archiveLimit != nil {

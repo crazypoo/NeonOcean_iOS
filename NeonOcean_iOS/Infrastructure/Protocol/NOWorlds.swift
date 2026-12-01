@@ -15,11 +15,16 @@ nonisolated enum NOWorlds {
         var lifeClock:Double? = nil
         var elapsed:Double? = nil
         var saveErrors:Int? = nil
+        var retiring:Bool? = nil
+        var livePopulation:Int? = nil
+        var snapshotId:Int64? = nil
         func valid() -> Bool {
             version==1 && ["continue","sleep"].contains(policy) &&
                 ["foreground","background","sleeping","limited","unavailable","creating"].contains(state) &&
                 (reason.map { ["validation_required","device_budget","ecology_fault","save_failed","snapshot_unavailable","status_stale"].contains($0) } ?? true) &&
                 (completedTicks.map{$0>=0} ?? true) && (saveErrors.map{$0>=0} ?? true) &&
+                (retiring != true || state=="limited") && (livePopulation.map{(0...1000).contains($0)} ?? true) &&
+                (snapshotId.map{$0>=0 && $0<9_007_199_254_740_992} ?? true) &&
                 [debtSeconds,pausedSeconds,cpuUs,lifeClock,elapsed].compactMap{$0}.allSatisfy{$0.isFinite && $0>=0}
         }
     }

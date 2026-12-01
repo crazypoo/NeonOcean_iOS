@@ -122,3 +122,18 @@ extension NOWorldsTests {
         XCTAssertEqual(state.cursor?.position,5)
     }
 }
+
+extension NOWorldsTests {
+    func testRetiringStatusCompatibilityAndBounds() throws {
+        let raw=Data(#"{"version":1,"policy":"sleep","state":"limited","reason":"device_budget","retiring":true,"livePopulation":100,"snapshotId":12}"#.utf8)
+        let status=try JSONDecoder().decode(NOWorlds.Background.self,from:raw)
+        XCTAssertTrue(status.valid())
+        XCTAssertEqual(status.retiring,true)
+        XCTAssertEqual(status.livePopulation,100)
+        XCTAssertEqual(status.snapshotId,12)
+        let invalid=Data(#"{"version":1,"policy":"sleep","state":"sleeping","retiring":true}"#.utf8)
+        XCTAssertFalse(try JSONDecoder().decode(NOWorlds.Background.self,from:invalid).valid())
+        let legacy=Data(#"{"version":1,"policy":"sleep","state":"sleeping"}"#.utf8)
+        XCTAssertTrue(try JSONDecoder().decode(NOWorlds.Background.self,from:legacy).valid())
+    }
+}

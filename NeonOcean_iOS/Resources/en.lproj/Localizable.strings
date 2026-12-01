@@ -1770,3 +1770,7 @@
 
 "worlds.background.feedRecent" = "Recent delivered events";
 "worlds.background.feedRecentHint" = "Local delivery record (latest 10; review saved history for current world state).";
+
+"worlds.background.retiring" = "Saving before pausing; live updates are stopped.";
+"worlds.background.livePopulation" = "Live population (not yet necessarily saved)";
+"worlds.background.committedSnapshot" = "Latest confirmed snapshot";
