@@ -107,3 +107,44 @@ nonisolated final class NORenderCeilingV2Tests: XCTestCase {
         XCTAssertThrowsError(try NORenderCeilingV2.decode(Data([2,32,3,1,0,0,0,0,5,1])))
     }
 }
+
+extension NORenderCeilingV2Tests {
+    func testAll26CustomCeilingsAndLegacyPreset() throws {
+        let baseline=try NORenderCeilingV2.decode(Data([2,0,0,0,0,0,0,0,0,0]))
+        let widths:[UInt16]=[0]+stride(from:480,through:1280,by:32).map(UInt16.init)
+        XCTAssertEqual(widths.count,27)
+        for width in widths {
+            let data=try NORenderCeilingV2.encode(width:width,baseline:baseline)
+            XCTAssertEqual(data.count,8)
+            let raw=Array(data)
+            XCTAssertEqual(NOTransactionV1.read16(raw,2),Int(width))
+            let actual:UInt16=width==0 ? 640 : width
+            let status=try NORenderCeilingV2.decode(Data([2,UInt8(truncatingIfNeeded:width),UInt8(width>>8),1,0,0,0,UInt8(truncatingIfNeeded:actual),UInt8(actual>>8),1]))
+            XCTAssertEqual(status.width,width)
+            XCTAssertEqual(status.actualWidth,actual)
+            XCTAssertTrue(status.applied)
+        }
+        for width:UInt16 in [1,479,481,1279,1281,3840] {
+            XCTAssertThrowsError(try NORenderCeilingV2.encode(width:width,baseline:baseline))
+        }
+        XCTAssertThrowsError(try NORenderCeilingV2.decode(Data([2,0,0,0,0,0,0,0,0,1])))
+    }
+}
+
+extension NODisplayV2Tests {
+    func testAllAspectAndOrientationFrames() throws {
+        let baseline=try NODisplayV2.decode(Data([2,0,0,0,0,0,0,0,255,255]))
+        for aspect:UInt8 in [0,1] {
+            for orientation:UInt8 in [0,1,2] {
+                let frame=try NODisplayV2.encode(aspect:aspect,orientation:orientation,baseline:baseline)
+                let request=try NODisplayV2.request(frame)
+                let applied=try NODisplayV2.decode(Data([2,aspect,orientation,2,1,0,0,0,aspect,orientation]))
+                XCTAssertEqual(NODisplayV2.outcome(applied,request:request),.applied)
+                XCTAssertEqual(request.orientation,orientation)
+                XCTAssertEqual(request.aspect,aspect)
+            }
+        }
+        XCTAssertThrowsError(try NODisplayV2.encode(aspect:2,orientation:0,baseline:baseline))
+        XCTAssertThrowsError(try NODisplayV2.encode(aspect:0,orientation:3,baseline:baseline))
+    }
+}
