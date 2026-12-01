@@ -153,6 +153,22 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         XCTAssertFalse(NOSceneSchema.color("#ffffff\n"))
         XCTAssertThrowsError(try config("a-b").validate())
     }
+    func testOptionalCognitionSummaryCompatibility() throws {
+        let base: [String:Any] = ["uuid":"00000000-0000-4000-8000-000000000001","sex":"female","stage":"adult","age":20,"health":100,"energy":80,"satiety":80,"stress":10,"action":"cruise"]
+        func decode(_ value: [String:Any]) throws -> NOPopulationIndividual {
+            try JSONDecoder().decode(NOPopulationIndividual.self,from:JSONSerialization.data(withJSONObject:value))
+        }
+        XCTAssertNil(try decode(base).cognition)
+        var current = base
+        current["cognition"]=["version":1,"tier":"advanced","evidence":"game_approximation","enabled":true,"recordCount":3]
+        XCTAssertEqual(try decode(current).cognition?.supported,true)
+        current["cognition"]=["version":2,"unknownPayload":["future":true]]
+        XCTAssertEqual(try decode(current).cognition?.supported,false)
+        current["cognition"]=["version":1,"tier":"response_only","evidence":"game_approximation","enabled":true,"recordCount":9]
+        XCTAssertEqual(try decode(current).cognition?.supported,false)
+        current["cognition"]="malformed"
+        XCTAssertEqual(try decode(current).cognition?.supported,false)
+    }
     func testNumericAndPopulationBounds() throws {
         var v = config(); v.environment.currentX = 36
         XCTAssertThrowsError(try v.validate())

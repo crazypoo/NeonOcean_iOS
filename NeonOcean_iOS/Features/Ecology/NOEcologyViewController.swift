@@ -627,6 +627,12 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
                 }
                 button.isEnabled = canRun && uncertainCommand == nil && !pendingFault && individual.protected != true
                 var rows:[UIView]=[NOComponents.label(individual.companionName.flatMap { $0.isEmpty ? nil : $0 } ?? (speciesNames[sid] ?? f.species(sid)),style:.headline),NOComponents.label(text,secondary:true)]
+                if let cognitive = individual.cognition, cognitive.supported {
+                    let detail = NOL10n.text("cognition.tier."+cognitive.tier) + " · " +
+                        NOL10n.text(cognitive.enabled ? "cognition.enabled" : "cognition.disabled") + " · " +
+                        NOL10n.text("cognition.records") + " " + String(cognitive.recordCount)
+                    rows.append(NOComponents.label(NOL10n.text("cognition.model") + ": " + detail,secondary:true))
+                }
                 if let world=detail.world, deviceSession.snapshot.dashboard.info?.capabilities.contains("population_companion_v1")==true {
                     let edit=NOComponents.button(NOL10n.text("companion.edit"),symbol:"heart") { [weak self] in self?.editCompanion(sid,individual:individual,revision:revision,world:world) }
                     edit.isEnabled=canRun && uncertainCommand == nil && !pendingFault

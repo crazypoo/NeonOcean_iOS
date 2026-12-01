@@ -1787,3 +1787,14 @@
 "scene.field.microhabitat" = "编辑微生境";
 "scene.field.microSubstrates" = "底质 JSON 数据（region 0～23、kind）";
 "scene.field.microShelters" = "避难所 JSON 数据（id、entrance、slots）";
+
+"cognition.model" = "认知模型（近似）";
+"cognition.enabled" = "开启";
+"cognition.disabled" = "关闭";
+"cognition.records" = "经验记录";
+"cognition.tier.response_only" = "局部响应";
+"cognition.tier.lightweight" = "轻量";
+"cognition.tier.advanced" = "高级";
+"cognition.tier.independent" = "独立探索";
+"cognition.tier.social" = "社会型";
+"cognition.tier.experience" = "经验型";

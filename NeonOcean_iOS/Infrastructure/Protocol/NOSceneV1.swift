@@ -526,6 +526,28 @@ nonisolated struct NOPopulationSpecies: Decodable, Sendable {
     var favorite:Bool? = nil
     var shape:String? = nil
 }
+// Unknown or malformed optional cognition metadata must not invalidate
+// the canonical population page or authorize any mutation.
+nonisolated struct NOCognitionSummary: Decodable, Sendable {
+    let version: Int
+    let tier: String
+    let evidence: String
+    let enabled: Bool
+    let recordCount: Int
+    private enum CodingKeys: String, CodingKey { case version,tier,evidence,enabled,recordCount }
+    init(from decoder: Decoder) throws {
+        let c = try? decoder.container(keyedBy:CodingKeys.self)
+        version = (try? c?.decode(Int.self,forKey:.version)) ?? 0
+        tier = (try? c?.decode(String.self,forKey:.tier)) ?? ""
+        evidence = (try? c?.decode(String.self,forKey:.evidence)) ?? ""
+        enabled = (try? c?.decode(Bool.self,forKey:.enabled)) ?? false
+        recordCount = (try? c?.decode(Int.self,forKey:.recordCount)) ?? -1
+    }
+    var supported: Bool {
+        version == 1 && ["response_only","lightweight","advanced","independent","social","experience"].contains(tier) &&
+        evidence == "game_approximation" && (0...8).contains(recordCount) && (tier != "response_only" || recordCount == 0)
+    }
+}
 nonisolated struct NOPopulationIndividual: Decodable, Sendable {
     let uuid: UUID
     let sex: String
@@ -539,6 +561,7 @@ nonisolated struct NOPopulationIndividual: Decodable, Sendable {
     var companionName:String? = nil
     var favorite:Bool? = nil
     var protected:Bool? = nil
+    var cognition:NOCognitionSummary? = nil
 }
 // Additive SCALE capacity diagnostics. Exploration is not authorization to expand.
 nonisolated struct NOPopulationCapacityV1: Decodable, Sendable {

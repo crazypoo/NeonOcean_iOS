@@ -1787,3 +1787,14 @@
 "scene.field.microhabitat" = "Edit microhabitat";
 "scene.field.microSubstrates" = "Substrates JSON rows (region 0–23, kind)";
 "scene.field.microShelters" = "Shelter JSON rows (id, entrance, slots)";
+
+"cognition.model" = "Cognition model (approximation)";
+"cognition.enabled" = "On";
+"cognition.disabled" = "Off";
+"cognition.records" = "Experience records";
+"cognition.tier.response_only" = "Local response";
+"cognition.tier.lightweight" = "Lightweight";
+"cognition.tier.advanced" = "Advanced";
+"cognition.tier.independent" = "Independent";
+"cognition.tier.social" = "Social";
+"cognition.tier.experience" = "Experience-based";
