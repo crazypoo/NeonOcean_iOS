@@ -139,3 +139,29 @@ nonisolated enum NODisplayV2 {
         return Data(b)
     }
 }
+
+nonisolated enum NORenderCeilingV2 {
+    static let control="8d7e0065" + NOProtocolV1.suffix
+    static let status="8d7e0066" + NOProtocolV1.suffix
+    struct Status: Equatable, Sendable {
+        let width: UInt16
+        let revision: UInt32
+        let actualWidth: UInt16
+        let applied: Bool
+    }
+    static func valid(_ w: UInt16) -> Bool { w==0 || (480...1280).contains(w) && w%32==0 }
+    static func dimensions(_ w: UInt16) -> String { "\(w) × \(Int(w)*9/16)" }
+    static func decode(_ raw: Data) throws -> Status {
+        let b=Array(raw)
+        guard b.count==10,b[0]==2,b[9]<=1 else { throw NOGraphicsV1.Failure.invalidFrame }
+        let w=UInt16(NOTransactionV1.read16(b,1)),actual=UInt16(NOTransactionV1.read16(b,7))
+        guard valid(w),valid(actual), (b[9]==1 ? actual>0 && (w==0 || actual<=w) : actual==0) else { throw NOGraphicsV1.Failure.invalidFrame }
+        return .init(width:w,revision:NOTransactionV1.read32(b,3),actualWidth:actual,applied:b[9]==1)
+    }
+    static func encode(width: UInt16,baseline: Status) throws -> Data {
+        guard valid(width),baseline.revision<UInt32.max else { throw NOGraphicsV1.Failure.invalidFrame }
+        var b:[UInt8]=[2,1,UInt8(truncatingIfNeeded:width),UInt8(width>>8)]
+        NOTransactionV1.append32(baseline.revision,to:&b)
+        return Data(b)
+    }
+}

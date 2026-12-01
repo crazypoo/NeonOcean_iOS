@@ -1089,6 +1089,63 @@ final class NODeviceSession {
         return latest
     }
 
+    func queryRenderCeiling(generation: UUID,width: UInt16? = nil,baseline: NORenderCeilingV2.Status? = nil) async throws -> NORenderCeilingV2.Status {
+        guard snapshot.graphicsAuthorized,snapshot.dashboard.info?.capabilities.contains("render_ceiling_v2")==true else { throw NOGraphicsV1.Failure.unsupported }
+        guard snapshot.canQueryGraphics,linkID==generation,lifeID==nil,feedingRun==nil,dashboardTask==nil,authorizationTask==nil else { throw NOGraphicsV1.Failure.busy }
+        let id=UUID()
+        lifeID=id; snapshot.lifeBusy=true; publish()
+        defer { if lifeID==id { lifeID=nil; snapshot.lifeBusy=false; publish() } }
+        func check() throws {
+            try Task.checkCancellation()
+            guard snapshot.active,snapshot.graphicsAuthorized,linkID==generation,lifeID==id else { throw NOGraphicsV1.Failure.disconnected }
+        }
+        func transfer(_ frame: Data? = nil) async throws -> NORenderCeilingV2.Status {
+            try check()
+            if let lane=transactionLane,lane.canUseLANSettings {
+                do {
+                    let raw=try await lane.settings(kind:"render-v2",frame:frame)
+                    try check()
+                    return try NORenderCeilingV2.decode(raw)
+                } catch {
+                    try check()
+                    if frame != nil { throw NOGraphicsV1.Failure.uncertain }
+                }
+            }
+            guard !snapshot.lanOnly,let connection=link else { throw NOGraphicsV1.Failure.unsupported }
+            let descriptions=try await connection.characteristics().map {
+                NOCharacteristicDescription(service:$0.serviceUUID.rawValue,characteristic:$0.characteristicUUID.rawValue,properties:$0.properties)
+            }
+            try check()
+            guard descriptions.contains(where: { $0.service==NOGraphicsV1.service.uppercased() && $0.characteristic==NORenderCeilingV2.control.uppercased() && $0.properties & 0x08 != 0 }),
+                  descriptions.contains(where: { $0.service==NOGraphicsV1.service.uppercased() && $0.characteristic==NORenderCeilingV2.status.uppercased() && $0.properties & 0x02 != 0 }) else { throw NOGraphicsV1.Failure.unsupported }
+            if let frame {
+                try await connection.write(frame,service:.init(rawValue:NOGraphicsV1.service),characteristic:.init(rawValue:NORenderCeilingV2.control),withResponse:true,timeout:5)
+                try check()
+            }
+            let raw=try await connection.read(service:.init(rawValue:NOGraphicsV1.service),characteristic:.init(rawValue:NORenderCeilingV2.status),timeout:5)
+            try check()
+            return try NORenderCeilingV2.decode(raw)
+        }
+        let before=try await transfer()
+        guard let width else { return before }
+        guard let baseline,baseline.revision==before.revision,baseline.width==before.width else { throw NOGraphicsV1.Failure.conflict }
+        guard before.width != width else { return before }
+        let frame=try NORenderCeilingV2.encode(width:width,baseline:before)
+        var result: NORenderCeilingV2.Status
+        do { result=try await transfer(frame) }
+        catch {
+            try check()
+            guard let actual=try? await transfer() else { throw NOGraphicsV1.Failure.uncertain }
+            result=actual
+        }
+        let deadline=ContinuousClock().now.advanced(by:.seconds(10))
+        while result.revision==before.revision+1,result.width==width,!result.applied,ContinuousClock().now<deadline {
+            do { try await Task.sleep(for:.seconds(1)); result=try await transfer() }
+            catch { try check(); break }
+        }
+        return result
+    }
+
     // MARK: - EcologySettings V1, owner-only shared business reservation
     /// Read fresh state or explicitly apply one draft. The SET is never retried.
     func queryEcologySettings(generation: UUID, draft: NOEcologySettingsV1.Settings? = nil,

@@ -20,6 +20,13 @@ final class NOGraphicsViewController: NODeviceAwareViewController {
     private var presentationToken: UUID?
     private lazy var presentationLoad = NOComponents.button(NOL10n.text("graphics.refresh"),symbol:"arrow.clockwise") { [weak self] in self?.runPresentation(write:false) }
     private lazy var presentationApply = NOComponents.button(NOL10n.text("graphics.apply"),symbol:"checkmark") { [weak self] in self?.runPresentation(write:true) }
+    private let ceilingStepper=UIStepper()
+    private let ceilingLabel=NOComponents.label("",secondary:true)
+    private let ceilingFeedback=NOComponents.label("",secondary:true)
+    private var ceilingBaseline: NORenderCeilingV2.Status?
+    private var ceilingToken: UUID?
+    private lazy var ceilingLoad=NOComponents.button(NOL10n.text("graphics.refresh"),symbol:"arrow.clockwise") { [weak self] in self?.runCeiling(write:false) }
+    private lazy var ceilingApply=NOComponents.button(NOL10n.text("graphics.apply"),symbol:"checkmark") { [weak self] in self?.runCeiling(write:true) }
     private let feedback = NOComponents.label("",secondary:true)
     private let spinner = UIActivityIndicatorView(style:.medium)
     private var generation: UUID?
@@ -71,6 +78,17 @@ final class NOGraphicsViewController: NODeviceAwareViewController {
             NOComponents.label(NOL10n.text("graphics.presentationTitle"),style:.headline),
             NOComponents.label(NOL10n.text("graphics.presentationHint"),secondary:true),
             aspectV2,orientationV2,presentationLoad,presentationApply,presentationFeedback
+        ]))
+        ceilingStepper.minimumValue=0; ceilingStepper.maximumValue=26; ceilingStepper.stepValue=1
+        ceilingStepper.accessibilityLabel=NOL10n.text("graphics.ceilingTitle")
+        ceilingStepper.addAction(UIAction { [weak self] _ in
+            guard let self else { return }; self.updateCeiling(self.deviceSession.snapshot)
+        },for:.valueChanged)
+        ceilingFeedback.numberOfLines=0
+        add(NOComponents.card([
+            NOComponents.label(NOL10n.text("graphics.ceilingTitle"),style:.headline),
+            NOComponents.label(NOL10n.text("graphics.ceilingHint"),secondary:true),
+            ceilingLabel,ceilingStepper,ceilingLoad,ceilingApply,ceilingFeedback
         ]))
         quality.accessibilityLabel = NOL10n.text("graphics.quality")
         resolution.accessibilityLabel = NOL10n.text("graphics.resolution")
@@ -127,6 +145,8 @@ final class NOGraphicsViewController: NODeviceAwareViewController {
             generation = snapshot.connectionGeneration
             token = nil; writing = false; attempted = false; clearState()
             presentationToken=nil; presentationBaseline=nil
+            ceilingToken=nil; ceilingBaseline=nil; ceilingStepper.value=0
+            ceilingFeedback.text=NOL10n.text("graphics.notRead")
             aspectV2.selectedSegmentIndex=UISegmentedControl.noSegment; orientationV2.selectedSegmentIndex=UISegmentedControl.noSegment
             presentationFeedback.text=NOL10n.text("graphics.notRead")
         }
@@ -134,12 +154,56 @@ final class NOGraphicsViewController: NODeviceAwareViewController {
         updateControls(snapshot)
         renderDisplay(snapshot)
         updatePresentation(snapshot)
+        updateCeiling(snapshot)
         if visible,token == nil,!attempted,snapshot.canQueryGraphics,generation != nil { load() }
+    }
+    private var ceilingDraft: UInt16 {
+        let index=Int(ceilingStepper.value)
+        return index==0 ? 0 : UInt16((index+14)*32)
+    }
+    private func updateCeiling(_ snapshot: NODeviceSnapshot) {
+        let supported=snapshot.graphicsAuthorized && snapshot.dashboard.info?.capabilities.contains("render_ceiling_v2")==true
+        if !supported { ceilingBaseline=nil; ceilingFeedback.text=NOL10n.text("graphics.presentationUnavailable") }
+        let ready=visible && supported && snapshot.canQueryGraphics && token==nil && presentationToken==nil && ceilingToken==nil
+        ceilingLoad.isEnabled=ready
+        ceilingStepper.isEnabled=ready && ceilingBaseline != nil && ceilingBaseline?.revision != UInt32.max
+        ceilingApply.isEnabled=ceilingStepper.isEnabled && ceilingDraft != ceilingBaseline?.width
+        ceilingLabel.text=ceilingDraft==0 ? NOL10n.text("graphics.ceilingPreset") : NORenderCeilingV2.dimensions(ceilingDraft)
+        ceilingStepper.accessibilityValue=ceilingLabel.text
+    }
+    private func runCeiling(write: Bool) {
+        let session=deviceSession
+        guard ceilingToken==nil,token==nil,presentationToken==nil,visible,let generation,generation==session.snapshot.connectionGeneration else { return }
+        let width: UInt16?=write ? ceilingDraft : nil
+        let baseline=ceilingBaseline
+        let id=UUID(); ceilingToken=id
+        ceilingFeedback.text=NOL10n.text("state.loading")
+        updateCeiling(session.snapshot)
+        Task { [weak self] in
+            do {
+                let result=try await session.queryRenderCeiling(generation:generation,width:width,baseline:baseline)
+                guard let self,self.ceilingToken==id,session.snapshot.connectionGeneration==generation else { return }
+                self.ceilingBaseline=result
+                self.ceilingStepper.value=result.width==0 ? 0 : Double(Int(result.width)/32-14)
+                let key: String
+                if let width,let baseline {
+                    if result.revision==baseline.revision+1,result.width==width { key=result.applied ? "graphics.applied" : "graphics.persisted" }
+                    else { key=result.revision==baseline.revision ? "graphics.uncertain" : "graphics.conflict" }
+                } else { key="graphics.read" }
+                self.ceilingFeedback.text=NOL10n.text(key)+"\n"+NOL10n.text("graphics.effective")+": "+(result.applied ? NORenderCeilingV2.dimensions(result.actualWidth) : "—")
+            } catch {
+                guard let self,self.ceilingToken==id,session.snapshot.connectionGeneration==generation else { return }
+                self.ceilingBaseline=nil
+                self.ceilingFeedback.text=NOL10n.text(write ? "graphics.uncertain" : "graphics.presentationUnavailable")
+            }
+            guard let self,self.ceilingToken==id else { return }
+            self.ceilingToken=nil; self.renderDevice(session.snapshot)
+        }
     }
     private func updatePresentation(_ snapshot: NODeviceSnapshot) {
         let caps=snapshot.dashboard.info?.capabilities ?? []
         let supported=snapshot.graphicsAuthorized && (caps.contains("display_v2_lan") || caps.contains("display_v2_ble"))
-        let available=visible && supported && snapshot.canQueryGraphics && token==nil && presentationToken==nil
+        let available=visible && supported && snapshot.canQueryGraphics && token==nil && presentationToken==nil && ceilingToken==nil
         if !supported { presentationBaseline=nil; presentationFeedback.text=NOL10n.text("graphics.presentationUnavailable") }
         presentationLoad.isEnabled=available
         let editable=available && presentationBaseline?.pending==false && (presentationBaseline?.revision ?? UInt32.max)<UInt32.max-1
@@ -148,7 +212,7 @@ final class NOGraphicsViewController: NODeviceAwareViewController {
     }
     private func runPresentation(write: Bool) {
         let session=deviceSession
-        guard presentationToken==nil,token==nil,visible,let generation,generation==session.snapshot.connectionGeneration else { return }
+        guard presentationToken==nil,token==nil,ceilingToken==nil,visible,let generation,generation==session.snapshot.connectionGeneration else { return }
         var frame: Data?
         if write {
             guard let baseline=presentationBaseline,let a=UInt8(exactly:aspectV2.selectedSegmentIndex),let o=UInt8(exactly:orientationV2.selectedSegmentIndex),

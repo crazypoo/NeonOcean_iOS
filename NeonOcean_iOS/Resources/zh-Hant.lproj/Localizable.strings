@@ -1718,3 +1718,7 @@
 
 "graphics.presentationRollback" = "顯示配置已回到先前設定，請檢查實際值再套用。";
 "graphics.renderSuspended" = "渲染休眠";
+
+"graphics.ceilingTitle" = "自訂內部渲染上限";
+"graphics.ceilingHint" = "選擇可選的 16:9 渲染上限。V1 檔位、動態解析度及溫度／記憶體保護可能使實際解析度更低。";
+"graphics.ceilingPreset" = "使用 V1 檔位";

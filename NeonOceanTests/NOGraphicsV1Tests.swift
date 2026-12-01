@@ -94,3 +94,16 @@ extension NODisplayV2Tests {
         XCTAssertEqual(NODisplayV2.outcome(try NODisplayV2.decode(Data([2,1,2,2,3,0,0,0,1,2])),request:request),.conflict)
     }
 }
+
+nonisolated final class NORenderCeilingV2Tests: XCTestCase {
+    func testGoldenFrame() throws {
+        let baseline=try NORenderCeilingV2.decode(Data([2,0,0,0,0,0,0,0,0,0]))
+        XCTAssertEqual(try NORenderCeilingV2.encode(width:800,baseline:baseline),Data([2,1,32,3,0,0,0,0]))
+        XCTAssertEqual(NORenderCeilingV2.dimensions(800),"800 × 450")
+        XCTAssertThrowsError(try NORenderCeilingV2.encode(width:801,baseline:baseline))
+        let status=try NORenderCeilingV2.decode(Data([2,32,3,1,0,0,0,128,2,1]))
+        XCTAssertEqual(status.actualWidth,640)
+        XCTAssertTrue(status.applied)
+        XCTAssertThrowsError(try NORenderCeilingV2.decode(Data([2,32,3,1,0,0,0,0,5,1])))
+    }
+}

@@ -1718,3 +1718,7 @@
 
 "graphics.presentationRollback" = "Display configuration returned to a previous setting. Review the actual values before applying again.";
 "graphics.renderSuspended" = "Rendering suspended";
+
+"graphics.ceilingTitle" = "Custom internal render ceiling";
+"graphics.ceilingHint" = "Select an optional 16:9 ceiling. The V1 preset, dynamic scaling and thermal/memory limits may reduce the actual resolution.";
+"graphics.ceilingPreset" = "Use V1 preset";
