@@ -192,13 +192,14 @@ final class NOSceneEditorViewController: NOScenePage {
                     value.microhabitat = .init()
                 }
             }
-            let command: NOSceneCommand = preview ? .preview(value,revision:revision) : .patch(value,revision:revision)
+            let submitted = value
+            let command: NOSceneCommand = preview ? .preview(submitted,revision:revision) : .patch(submitted,revision:revision)
             confirm(preview ? "scene.previewConfirm" : "scene.saveConfirm") { [weak self] in
                 self?.execute(command) { [weak self] result in
                     guard let self,case .mutation(let receipt) = result else { return }
                     // A preview increments the server revision, even though the saved scene is unchanged.
                     self.revision = receipt.revision
-                    if !preview { self.source = value; self.revision = nil }
+                    if !preview { self.source = submitted; self.revision = nil }
                     self.message.text = NOL10n.text(preview ? "scene.previewSent" : "scene.savedReload")
                 } failed: { [weak self] _ in self?.revision = nil }
             }
