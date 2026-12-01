@@ -82,3 +82,18 @@ extension NOWorldsTests {
         XCTAssertTrue(NOWorlds.EventInbox(world:other,stored:inbox.seen).seen.isEmpty)
     }
 }
+
+extension NOWorldsTests {
+    func testBackgroundEventRouteRejectsOtherDeviceAndSnapshot() throws {
+        let world="legacy",device=UUID(),key="legacy:"+String(repeating:"a",count:64)
+        let listingRaw=Data(#"{"schemaVersion":1,"revision":2,"activeWorldId":"legacy","worlds":[{"id":"legacy","population":3,"state":"active"}],"limit":8}"#.utf8)
+        let pageRaw=Data(#"{"available":true,"version":1,"worldId":"legacy","revision":2,"snapshotId":5,"savedAt":100,"population":3,"events":[{"eventId":"legacy:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","snapshotId":4,"kind":"creature.life.birth","creatureId":"00000000-0000-4000-8000-000000000001","sequence":1,"lifeTime":10}],"totalEvents":1,"offset":0}"#.utf8)
+        let list=try JSONDecoder().decode(NOWorlds.Listing.self,from:listingRaw)
+        let page=try JSONDecoder().decode(NOWorlds.BackgroundPage.self,from:pageRaw)
+        let route=NOWorlds.BackgroundEventRoute(device:device,world:world,revision:2,snapshot:5,eventID:key)
+        XCTAssertEqual(route.resolve(device:device,listing:list,page:page)?.eventId,key)
+        XCTAssertNil(route.resolve(device:UUID(),listing:list,page:page))
+        XCTAssertNil(NOWorlds.BackgroundEventRoute(device:device,world:world,revision:2,snapshot:6,eventID:key).resolve(device:device,listing:list,page:page))
+        XCTAssertNil(NOWorlds.BackgroundEventRoute(device:device,world:world,revision:3,snapshot:5,eventID:key).resolve(device:device,listing:list,page:page))
+    }
+}

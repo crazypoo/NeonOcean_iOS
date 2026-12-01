@@ -133,7 +133,12 @@ final class NOWorldsViewController:NODeviceAwareViewController {
                         }
                         for event in events {
                             let prefix=unread.contains(event.eventId) ? "● " : ""
-                            views.append(NOComponents.label(prefix+NOL10n.text(event.kind)+" · #"+String(event.sequence),secondary:true))
+                            if let deviceID,let stamp=page.snapshotId {
+                                let route=NOWorlds.BackgroundEventRoute(device:deviceID,world:row.id,revision:listing.revision,snapshot:stamp,eventID:event.eventId)
+                                let open=NOComponents.button(prefix+NOL10n.text(event.kind)+" · #"+String(event.sequence)) { [weak self] in self?.openEvent(route) }
+                                open.isEnabled=canRun && !listing.busy
+                                views.append(open)
+                            }
                         }
                         if subscribed,let readKey,!unread.isEmpty {
                             let mark=NOComponents.button(NOL10n.text("worlds.background.markPageRead")) { [weak self] in
@@ -169,6 +174,20 @@ final class NOWorldsViewController:NODeviceAwareViewController {
             }
             rows.addArrangedSubview(NOComponents.card(views))
         }
+    }
+    private func openEvent(_ route:NOWorlds.BackgroundEventRoute) {
+        guard canRun,let deviceID,let listing,let page=summaries[route.world],
+              let event=route.resolve(device:deviceID,listing:listing,page:page),
+              let row=listing.worlds.first(where:{$0.id==route.world}) else {
+            message.text=NOL10n.text("worlds.background.refreshSummary")
+            return
+        }
+        let text=title(row)+"\n"+NOL10n.text("worlds.background.eventSequence")+": "+String(event.sequence)+"\n"+
+            NOL10n.text("worlds.background.eventLifeTime")+": "+event.lifeTime.formatted(.number.precision(.fractionLength(2)))+" s\n"+
+            NOL10n.text("worlds.background.eventCreature")+": "+event.creatureId
+        let alert=UIAlertController(title:NOL10n.text(event.kind),message:text,preferredStyle:.alert)
+        alert.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.default))
+        present(alert,animated:true)
     }
     private func readSummary(_ world:String,next:Bool) {
         guard canRun,let generation,let listing,!listing.busy,listing.worlds.contains(where:{$0.id==world}) else { return }

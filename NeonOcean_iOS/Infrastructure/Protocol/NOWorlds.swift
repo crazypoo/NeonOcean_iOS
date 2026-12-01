@@ -73,6 +73,23 @@ nonisolated enum NOWorlds {
                   nextOffset == (offset+events.count<totalEvents ? offset+events.count:nil) else { throw NOLifeFailure.invalid }
         }
     }
+    /// Device + world + manifest revision + committed page. Never implicitly
+    /// switch the active aquarium or route to a similarly named resident.
+    struct BackgroundEventRoute: Equatable, Sendable {
+        let device:UUID
+        let world:String
+        let revision:Int
+        let snapshot:Int64
+        let eventID:String
+        func resolve(device current:UUID,listing:Listing,page:BackgroundPage) -> BackgroundPage.Event? {
+            guard current==device,validID(world),listing.revision==revision,!listing.busy,
+                  listing.worlds.contains(where:{$0.id==world}),page.available,page.version==1,
+                  page.worldId==world,page.revision==revision,page.snapshotId==snapshot,
+                  EventInbox.validKey(eventID,world:world) else { return nil }
+            return page.events?.first(where:{$0.eventId==eventID && $0.valid(world:world,snapshot:snapshot)})
+        }
+    }
+
     /// A local inbox only. No APNs or unseen-page delivery guarantee.
     struct EventInbox: Sendable {
         static let limit=4096

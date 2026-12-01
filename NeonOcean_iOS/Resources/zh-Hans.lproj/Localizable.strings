@@ -1756,3 +1756,7 @@
 
 "worlds.background.unreadPage" = "本页未读";
 "worlds.background.markPageRead" = "将本页标为已读";
+
+"worlds.background.eventSequence" = "事件序号";
+"worlds.background.eventLifeTime" = "事件生命时钟";
+"worlds.background.eventCreature" = "生物 ID";
