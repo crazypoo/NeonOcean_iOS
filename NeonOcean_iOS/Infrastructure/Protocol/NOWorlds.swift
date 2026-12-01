@@ -58,7 +58,7 @@ nonisolated enum NOWorlds {
             for w in worlds+archives {
                 guard NOWorlds.validID(w.id),(0...1000).contains(w.population),["active","paused","creating","error","archived"].contains(w.state),w.mode.map({NOSceneSchema.modes.contains($0)}) ?? true,w.timeScale.map({(1...365).contains($0)}) ?? true,w.savedAt.map({$0.isFinite && $0>0}) ?? true else { throw NOSceneFailure.invalid }
                 if let background=w.backgroundV1 {
-                    guard background.valid(),w.state != "archived",(background.state=="foreground")== (w.state=="active"),background.state != "background" || background.policy=="continue" else { throw NOSceneFailure.invalid }
+                    guard background.valid(),w.state != "archived",(background.state == "foreground") == (w.state == "active"),background.state != "background" || background.policy=="continue" else { throw NOSceneFailure.invalid }
                 }
                 if let name=w.name, !NOWorlds.validName(name) { throw NOSceneFailure.invalid }
                 if let config=w.config { try config.validate() }
