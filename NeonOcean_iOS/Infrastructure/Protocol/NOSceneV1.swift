@@ -188,8 +188,11 @@ nonisolated struct NOSceneCatalog: Decodable, Equatable, Sendable {
     let active: String
     let scenes: [NOSceneEntry]
     let schedule: [NOSceneScheduleEntry]
+    var microhabitatVersion: Int? = nil
+    var supportsMicrohabitat: Bool { microhabitatVersion == 1 }
     func validate() throws {
         guard (worldId==nil && worldEpoch==nil) || world != nil else { throw NOSceneFailure.invalid }
+        guard microhabitatVersion == nil || microhabitatVersion == 1 else { throw NOSceneFailure.invalid }
         guard NOSceneSchema.id(active), scenes.count <= 2048,
               scenes.allSatisfy({NOSceneSchema.id($0.id) && NOSceneSchema.name($0.name)}),
               Set(scenes.map(\.id)).count == scenes.count else { throw NOSceneFailure.invalid }
@@ -303,7 +306,7 @@ nonisolated enum NOSceneCommand: Sendable {
             try config.validate()
             guard !NOSceneSchema.presets.contains(config.id) else { throw NOSceneFailure.invalid }
             request = .init(op:"patch",id:config.id,revision:revision,
-                            patch:.init(name:config.name,visual:config.visual,environment:config.environment,rules:config.rules,population:config.population,decorations:config.decorations,schemaVersion:config.schemaVersion,ecology:config.ecology,microhabitat:config.schemaVersion==2 ? (config.microhabitat ?? .init()) : nil))
+                            patch:.init(name:config.name,visual:config.visual,environment:config.environment,rules:config.rules,population:config.population,decorations:config.decorations,schemaVersion:config.schemaVersion==2 ? 2 : nil,ecology:config.ecology,microhabitat:config.microhabitat))
         case .save(let config,let revision):
             try config.validate()
             guard !NOSceneSchema.presets.contains(config.id) else { throw NOSceneFailure.invalid }

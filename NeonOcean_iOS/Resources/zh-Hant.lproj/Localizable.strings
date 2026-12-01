@@ -1783,3 +1783,7 @@
 "creator.profile.field.version" = "版本（1）";
 "creator.profile.field.substrates" = "底質 JSON 陣列：[{\"region\":19,\"kind\":\"sand\"}]";
 "creator.profile.field.shelters" = "避難所 JSON 陣列：[{\"id\":\"cave_1\",\"entrance\":8,\"slots\":2}]";
+
+"scene.field.microhabitat" = "編輯微生境";
+"scene.field.microSubstrates" = "底質 JSON 資料（region 0～23、kind）";
+"scene.field.microShelters" = "避難所 JSON 資料（id、entrance、slots）";

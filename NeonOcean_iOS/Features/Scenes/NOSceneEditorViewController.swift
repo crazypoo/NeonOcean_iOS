@@ -123,6 +123,15 @@ final class NOSceneEditorViewController: NOScenePage {
             form.addArrangedSubview(flag(key,v))
         }
         form.addArrangedSubview(NOComponents.label(NOL10n.text("scene.populationHint"),secondary:true))
+        if catalog.supportsMicrohabitat {
+            form.addArrangedSubview(flag("microhabitat",value.microhabitat != nil))
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            let substrates = (try? encoder.encode(value.microhabitat?.substrates ?? [])) ?? Data("[]".utf8)
+            let shelters = (try? encoder.encode(value.microhabitat?.shelters ?? [])) ?? Data("[]".utf8)
+            form.addArrangedSubview(field("microSubstrates",String(decoding:substrates,as:UTF8.self),numeric:false))
+            form.addArrangedSubview(field("microShelters",String(decoding:shelters,as:UTF8.self),numeric:false))
+        }
     }
     private func draft() throws -> NOSceneConfig {
         let value = try NOScenePresentation.parseConfig(json.text ?? "")
@@ -149,6 +158,19 @@ final class NOSceneEditorViewController: NOScenePage {
             value.environment = .init(currentX:try num("currentX"),currentY:try num("currentY"),temperature:try num("temperature"),salinity:try num("salinity"),aeration:try num("aeration"),light:try num("light"))
             guard NOSceneSchema.modes.indices.contains(mode.selectedSegmentIndex) else { throw NOSceneFailure.invalid }
             value.rules = .init(mode:NOSceneSchema.modes[mode.selectedSegmentIndex],breeding:flag("breeding"),genetics:flag("genetics"),predation:flag("predation"),lethal:flag("lethal"),territory:flag("territory"),symbiosis:flag("symbiosis"),environment:flag("environment"))
+            if catalog.supportsMicrohabitat {
+                if flag("microhabitat") {
+                    let decoder = JSONDecoder()
+                    let substrates = try decoder.decode([NOSceneConfig.Microhabitat.Substrate].self,from:Data(str("microSubstrates").utf8))
+                    let shelters = try decoder.decode([NOSceneConfig.Microhabitat.Shelter].self,from:Data(str("microShelters").utf8))
+                    value.microhabitat = .init(substrates:substrates,shelters:shelters)
+                    value.schemaVersion = 2
+                    if value.ecology == nil { value.ecology = .init(lightFactor:1,currentFactor:1,reefGrowthFactor:1,sedimentTrapFactor:1,vegetationGrowthFactor:1,erosionFactor:1) }
+                } else if value.microhabitat != nil || source?.microhabitat != nil {
+                    // An explicit empty V2 object clears metadata without omitting the patch key.
+                    value.microhabitat = .init()
+                }
+            }
             try value.validate()
             json.text = NOScenePresentation.pretty(value) ?? ""
             message.text = NOL10n.text("scene.draftUpdated")
@@ -161,8 +183,15 @@ final class NOSceneEditorViewController: NOScenePage {
     private func sendDraft(preview: Bool) {
         do {
             guard let revision,let sceneID else { return }
-            let value = try draft()
+            var value = try draft()
             guard preview || !NOSceneSchema.presets.contains(sceneID) else { throw NOSceneFailure.invalid }
+            if !preview {
+                guard value.microhabitat == nil || catalog.supportsMicrohabitat else { throw NOSceneFailure.unsupported }
+                if source?.microhabitat != nil && value.microhabitat == nil {
+                    guard value.schemaVersion == 2,catalog.supportsMicrohabitat else { throw NOSceneFailure.invalid }
+                    value.microhabitat = .init()
+                }
+            }
             let command: NOSceneCommand = preview ? .preview(value,revision:revision) : .patch(value,revision:revision)
             confirm(preview ? "scene.previewConfirm" : "scene.saveConfirm") { [weak self] in
                 self?.execute(command) { [weak self] result in
@@ -216,6 +245,7 @@ final class NOSceneEditorViewController: NOScenePage {
             guard let revision else { return }
             let value = try draft()
             guard !catalog.scenes.contains(where:{$0.id == value.id}),!NOSceneSchema.presets.contains(value.id) else { throw NOSceneFailure.invalid }
+            guard value.microhabitat == nil || catalog.supportsMicrohabitat else { throw NOSceneFailure.unsupported }
             confirm("scene.importConfirm") { [weak self] in
                 self?.execute(.importScene(value,revision:revision)) { [weak self] _ in
                     self?.revision = nil; self?.message.text = NOL10n.text("scene.catalogReload")

@@ -23,6 +23,10 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(NOSceneConfig.self,from:bytes),value)
         let patch = try XCTUnwrap(try object(.patch(value,revision:3))["patch"] as? [String:Any])
         XCTAssertNotNil(patch["microhabitat"])
+        var old = value
+        old.microhabitat = nil
+        let oldPatch = try XCTUnwrap(try object(.patch(old,revision:3))["patch"] as? [String:Any])
+        XCTAssertNil(oldPatch["microhabitat"])
         value.microhabitat?.substrates.append(.init(region:19,kind:"reef"))
         XCTAssertThrowsError(try value.validate())
         value.microhabitat = .init(shelters:[.init(id:"missing",entrance:8,slots:2)])
