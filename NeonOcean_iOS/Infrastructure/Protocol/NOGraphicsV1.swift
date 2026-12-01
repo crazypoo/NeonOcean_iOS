@@ -90,3 +90,26 @@ nonisolated enum NOGraphicsV1 {
         return status.confirmedApplied ? .applied(status) : .persisted(status)
     }
 }
+
+nonisolated enum NODisplayV2 {
+    struct Status: Equatable, Sendable {
+        let aspect: UInt8
+        let orientation: UInt8
+        let revision: UInt32
+        let pending: Bool
+        let applied: Bool
+    }
+    static func decode(_ data: Data) throws -> Status {
+        let b=Array(data)
+        guard b.count==10,b[0]==2,b[1]<=1,b[2]<=2,b[3]<=3,
+              b[8]<=1 || b[8]==255,b[9]<=2 || b[9]==255,
+              b[3]&2==0 || (b[8]==b[1] && b[9]==b[2]) else { throw NOGraphicsV1.Failure.invalidFrame }
+        return .init(aspect:b[1],orientation:b[2],revision:NOTransactionV1.read32(b,4),pending:b[3]&1 != 0,applied:b[3]&2 != 0)
+    }
+    static func encode(aspect: UInt8, orientation: UInt8, baseline: Status) throws -> Data {
+        guard aspect<=1,orientation<=2,!baseline.pending,baseline.revision<UInt32.max-1 else { throw NOGraphicsV1.Failure.invalidFrame }
+        var b: [UInt8]=[2,1,aspect,orientation]
+        NOTransactionV1.append32(baseline.revision,to:&b)
+        return Data(b)
+    }
+}

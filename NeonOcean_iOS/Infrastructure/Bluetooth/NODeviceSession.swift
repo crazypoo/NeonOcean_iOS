@@ -1014,6 +1014,19 @@ final class NODeviceSession {
         return .persisted(lastPersisted)
     }
 
+    // Presentation V2 is explicitly LAN-only, with the same owner reservation.
+    func queryDisplay(generation: UUID, frame: Data? = nil) async throws -> NODisplayV2.Status {
+        guard snapshot.graphicsAuthorized, snapshot.dashboard.info?.capabilities.contains("display_v2_lan")==true,
+              let lane=transactionLane,lane.canUseLANSettings else { throw NOGraphicsV1.Failure.unsupported }
+        guard snapshot.canQueryGraphics,linkID==generation,lifeID==nil,feedingRun==nil,dashboardTask==nil,authorizationTask==nil else { throw NOGraphicsV1.Failure.busy }
+        let token=UUID()
+        lifeID=token; snapshot.lifeBusy=true; publish()
+        defer { if lifeID==token { lifeID=nil; snapshot.lifeBusy=false; publish() } }
+        let raw=try await lane.settings(kind:"display-v2",frame:frame)
+        guard snapshot.active,snapshot.graphicsAuthorized,linkID==generation,lifeID==token else { throw NOGraphicsV1.Failure.disconnected }
+        return try NODisplayV2.decode(raw)
+    }
+
     // MARK: - EcologySettings V1, owner-only shared business reservation
     /// Read fresh state or explicitly apply one draft. The SET is never retried.
     func queryEcologySettings(generation: UUID, draft: NOEcologySettingsV1.Settings? = nil,

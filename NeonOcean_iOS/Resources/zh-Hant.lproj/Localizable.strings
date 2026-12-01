@@ -1706,3 +1706,10 @@
 "graphics.displayConnected" = "已連線";
 "graphics.displayDisconnected" = "已斷開";
 "graphics.displayBackend" = "顯示後端";
+
+"graphics.fit" = "等比";
+"graphics.expand" = "擴展";
+"graphics.presentationTitle" = "海洋館顯示 V2";
+"graphics.presentationHint" = "僅修改海洋館畫面，不修改 HDMI 模式。需授權 Wi-Fi 連線；擴展有面積限制，未確認配置會自動回復。";
+"graphics.presentationUnavailable" = "顯示 V2 不可用，請連線授權 Wi-Fi 後重新整理。";
+"graphics.presentationPending" = "等待渲染確認，請重新整理查看；20 秒內未確認將自動回復。";

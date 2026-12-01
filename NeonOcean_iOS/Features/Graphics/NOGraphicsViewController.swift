@@ -13,6 +13,13 @@ final class NOGraphicsViewController: NODeviceAwareViewController {
     private let actual = NOComponents.label("",secondary:true)
     private let displayStatus = NOComponents.label("",secondary:true)
     private lazy var displayRefresh = NOComponents.button(NOL10n.text("graphics.displayRefresh"),symbol:"arrow.clockwise") { [weak self] in self?.deviceSession.refreshDashboard() }
+    private let aspectV2 = UISegmentedControl(items:["graphics.fit","graphics.expand"].map { NOL10n.text($0) })
+    private let orientationV2 = UISegmentedControl(items:["0°","90°","−90°"])
+    private let presentationFeedback = NOComponents.label("",secondary:true)
+    private var presentationBaseline: NODisplayV2.Status?
+    private var presentationToken: UUID?
+    private lazy var presentationLoad = NOComponents.button(NOL10n.text("graphics.refresh"),symbol:"arrow.clockwise") { [weak self] in self?.runPresentation(write:false) }
+    private lazy var presentationApply = NOComponents.button(NOL10n.text("graphics.apply"),symbol:"checkmark") { [weak self] in self?.runPresentation(write:true) }
     private let feedback = NOComponents.label("",secondary:true)
     private let spinner = UIActivityIndicatorView(style:.medium)
     private var generation: UUID?
@@ -51,6 +58,14 @@ final class NOGraphicsViewController: NODeviceAwareViewController {
             NOComponents.label(NOL10n.text("graphics.displayTitle"),style:.headline),
             displayStatus,displayRefresh,
             NOComponents.label(NOL10n.text("graphics.displayHint"),secondary:true)
+        ]))
+        presentationFeedback.numberOfLines = 0
+        aspectV2.selectedSegmentIndex = UISegmentedControl.noSegment
+        orientationV2.selectedSegmentIndex = UISegmentedControl.noSegment
+        add(NOComponents.card([
+            NOComponents.label(NOL10n.text("graphics.presentationTitle"),style:.headline),
+            NOComponents.label(NOL10n.text("graphics.presentationHint"),secondary:true),
+            aspectV2,orientationV2,presentationLoad,presentationApply,presentationFeedback
         ]))
         quality.accessibilityLabel = NOL10n.text("graphics.quality")
         resolution.accessibilityLabel = NOL10n.text("graphics.resolution")
@@ -106,11 +121,52 @@ final class NOGraphicsViewController: NODeviceAwareViewController {
             else if generation != nil { feedback.text = NOL10n.text("life.connectionChanged") }
             generation = snapshot.connectionGeneration
             token = nil; writing = false; attempted = false; clearState()
+            presentationToken=nil; presentationBaseline=nil
+            aspectV2.selectedSegmentIndex=UISegmentedControl.noSegment; orientationV2.selectedSegmentIndex=UISegmentedControl.noSegment
+            presentationFeedback.text=NOL10n.text("graphics.notRead")
         }
         if !snapshot.graphicsAuthorized { clearState() }
         updateControls(snapshot)
         renderDisplay(snapshot)
+        updatePresentation(snapshot)
         if visible,token == nil,!attempted,snapshot.canQueryGraphics,generation != nil { load() }
+    }
+    private func updatePresentation(_ snapshot: NODeviceSnapshot) {
+        let supported=snapshot.graphicsAuthorized && snapshot.dashboard.info?.capabilities.contains("display_v2_lan")==true
+        let available=visible && supported && snapshot.canQueryGraphics && token==nil && presentationToken==nil
+        if !supported { presentationBaseline=nil; presentationFeedback.text=NOL10n.text("graphics.presentationUnavailable") }
+        presentationLoad.isEnabled=available
+        let editable=available && presentationBaseline?.pending==false && (presentationBaseline?.revision ?? UInt32.max)<UInt32.max-1
+        aspectV2.isEnabled=editable; orientationV2.isEnabled=editable; presentationApply.isEnabled=editable
+    }
+    private func runPresentation(write: Bool) {
+        let session=deviceSession
+        guard presentationToken==nil,token==nil,visible,let generation,generation==session.snapshot.connectionGeneration else { return }
+        var frame: Data?
+        if write {
+            guard let baseline=presentationBaseline,let a=UInt8(exactly:aspectV2.selectedSegmentIndex),let o=UInt8(exactly:orientationV2.selectedSegmentIndex),
+                  let data=try? NODisplayV2.encode(aspect:a,orientation:o,baseline:baseline) else { return }
+            frame=data
+        }
+        let id=UUID(); presentationToken=id
+        presentationFeedback.text=NOL10n.text("state.loading")
+        updatePresentation(session.snapshot)
+        Task { [weak self] in
+            do {
+                let result=try await session.queryDisplay(generation:generation,frame:frame)
+                guard let self,self.presentationToken==id,session.snapshot.connectionGeneration==generation else { return }
+                self.presentationBaseline=result
+                self.aspectV2.selectedSegmentIndex=Int(result.aspect)
+                self.orientationV2.selectedSegmentIndex=Int(result.orientation)
+                self.presentationFeedback.text=NOL10n.text(result.pending ? "graphics.presentationPending" : result.applied ? "graphics.applied" : "graphics.persisted")
+            } catch {
+                guard let self,self.presentationToken==id,session.snapshot.connectionGeneration==generation else { return }
+                self.presentationBaseline=nil
+                self.presentationFeedback.text=NOL10n.text(write ? "graphics.uncertain" : "graphics.presentationUnavailable")
+            }
+            guard let self,self.presentationToken==id else { return }
+            self.presentationToken=nil; self.renderDevice(session.snapshot)
+        }
     }
     private func renderDisplay(_ snapshot: NODeviceSnapshot) {
         displayRefresh.isEnabled = visible && snapshot.phase == .ready && token == nil && !snapshot.dashboard.loading
