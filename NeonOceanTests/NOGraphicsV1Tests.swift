@@ -64,3 +64,23 @@ nonisolated final class NOGraphicsV1Tests: XCTestCase {
         XCTAssertTrue(try NOProtocolV1.decodeInfo(Data([1,127])).contains(.graphics))
     }
 }
+
+nonisolated final class NODisplayV2Tests: XCTestCase {
+    func testGoldenFrameAndPendingStatus() throws {
+        let baseline=try NODisplayV2.decode(Data([2,0,0,0,0x78,0x56,0x34,0x12,255,255]))
+        XCTAssertEqual(try NODisplayV2.encode(aspect:1,orientation:2,baseline:baseline),Data([2,1,1,2,0x78,0x56,0x34,0x12]))
+        let pending=try NODisplayV2.decode(Data([2,1,2,1,0x79,0x56,0x34,0x12,0,0]))
+        XCTAssertTrue(pending.pending)
+        XCTAssertFalse(pending.applied)
+        XCTAssertThrowsError(try NODisplayV2.encode(aspect:0,orientation:0,baseline:pending))
+    }
+    func testAppliedAndRollback() throws {
+        let applied=try NODisplayV2.decode(Data([2,1,2,2,1,0,0,0,1,2]))
+        XCTAssertTrue(applied.applied)
+        let rollback=try NODisplayV2.decode(Data([2,0,0,0,2,0,0,0,1,2]))
+        XCTAssertFalse(rollback.applied)
+        XCTAssertEqual(rollback.revision,2)
+        XCTAssertThrowsError(try NODisplayV2.decode(Data([2,0,0,2,2,0,0,0,1,2])))
+        XCTAssertThrowsError(try NODisplayV2.decode(Data([1,0,0,0,0,0,0,0,0,0])))
+    }
+}
