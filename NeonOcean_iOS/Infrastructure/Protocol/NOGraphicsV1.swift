@@ -108,6 +108,30 @@ nonisolated enum NODisplayV2 {
               b[3]&2==0 || (b[8]==b[1] && b[9]==b[2]) else { throw NOGraphicsV1.Failure.invalidFrame }
         return .init(aspect:b[1],orientation:b[2],revision:NOTransactionV1.read32(b,4),pending:b[3]&1 != 0,applied:b[3]&2 != 0)
     }
+    struct Request: Equatable, Sendable {
+        let aspect: UInt8
+        let orientation: UInt8
+        let revision: UInt32
+    }
+    static func request(_ data: Data) throws -> Request {
+        let b=Array(data)
+        guard b.count==8,b[0]==2,b[1]==1,b[2]<=1,b[3]<=2 else { throw NOGraphicsV1.Failure.invalidFrame }
+        let revision=NOTransactionV1.read32(b,4)
+        guard revision<UInt32.max-1 else { throw NOGraphicsV1.Failure.invalidFrame }
+        return .init(aspect:b[2],orientation:b[3],revision:revision)
+    }
+    enum Outcome: Equatable, Sendable {
+        case applied, pending, rolledBack, conflict, uncertain
+    }
+    static func outcome(_ status: Status, request: Request) -> Outcome {
+        if status.revision==request.revision+1,status.aspect==request.aspect,status.orientation==request.orientation {
+            return status.pending ? .pending : status.applied ? .applied : .uncertain
+        }
+        if status.revision==request.revision+2,!status.pending,
+           status.aspect != request.aspect || status.orientation != request.orientation { return .rolledBack }
+        if status.revision==request.revision { return .uncertain }
+        return .conflict
+    }
     static func encode(aspect: UInt8, orientation: UInt8, baseline: Status) throws -> Data {
         guard aspect<=1,orientation<=2,!baseline.pending,baseline.revision<UInt32.max-1 else { throw NOGraphicsV1.Failure.invalidFrame }
         var b: [UInt8]=[2,1,aspect,orientation]

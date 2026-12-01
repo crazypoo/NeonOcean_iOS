@@ -1715,3 +1715,6 @@
 "graphics.presentationPending" = "等待渲染確認，請重新整理查看；20 秒內未確認將自動回復。";
 
 "graphics.activeModes" = "工作階段目前輸出模式";
+
+"graphics.presentationRollback" = "顯示配置已回到先前設定，請檢查實際值再套用。";
+"graphics.renderSuspended" = "渲染休眠";

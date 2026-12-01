@@ -62,6 +62,11 @@ final class NOGraphicsViewController: NODeviceAwareViewController {
         presentationFeedback.numberOfLines = 0
         aspectV2.selectedSegmentIndex = UISegmentedControl.noSegment
         orientationV2.selectedSegmentIndex = UISegmentedControl.noSegment
+        for control in [aspectV2,orientationV2] {
+            control.addAction(UIAction { [weak self] _ in
+                guard let self else { return }; self.updatePresentation(self.deviceSession.snapshot)
+            },for:.valueChanged)
+        }
         add(NOComponents.card([
             NOComponents.label(NOL10n.text("graphics.presentationTitle"),style:.headline),
             NOComponents.label(NOL10n.text("graphics.presentationHint"),secondary:true),
@@ -138,7 +143,8 @@ final class NOGraphicsViewController: NODeviceAwareViewController {
         if !supported { presentationBaseline=nil; presentationFeedback.text=NOL10n.text("graphics.presentationUnavailable") }
         presentationLoad.isEnabled=available
         let editable=available && presentationBaseline?.pending==false && (presentationBaseline?.revision ?? UInt32.max)<UInt32.max-1
-        aspectV2.isEnabled=editable; orientationV2.isEnabled=editable; presentationApply.isEnabled=editable
+        aspectV2.isEnabled=editable; orientationV2.isEnabled=editable
+        presentationApply.isEnabled=editable && (aspectV2.selectedSegmentIndex != Int(presentationBaseline?.aspect ?? 255) || orientationV2.selectedSegmentIndex != Int(presentationBaseline?.orientation ?? 255))
     }
     private func runPresentation(write: Bool) {
         let session=deviceSession
@@ -152,14 +158,27 @@ final class NOGraphicsViewController: NODeviceAwareViewController {
         let id=UUID(); presentationToken=id
         presentationFeedback.text=NOL10n.text("state.loading")
         updatePresentation(session.snapshot)
+        let submitted=frame
         Task { [weak self] in
             do {
-                let result=try await session.queryDisplay(generation:generation,frame:frame)
+                let result=try await session.queryDisplay(generation:generation,frame:submitted)
                 guard let self,self.presentationToken==id,session.snapshot.connectionGeneration==generation else { return }
                 self.presentationBaseline=result
                 self.aspectV2.selectedSegmentIndex=Int(result.aspect)
                 self.orientationV2.selectedSegmentIndex=Int(result.orientation)
-                self.presentationFeedback.text=NOL10n.text(result.pending ? "graphics.presentationPending" : result.applied ? "graphics.applied" : "graphics.persisted")
+                let key: String
+                if let submitted,let request=try? NODisplayV2.request(submitted) {
+                    switch NODisplayV2.outcome(result,request:request) {
+                    case .applied: key="graphics.applied"
+                    case .pending: key="graphics.presentationPending"
+                    case .rolledBack: key="graphics.presentationRollback"
+                    case .conflict: key="graphics.conflict"
+                    case .uncertain: key="graphics.uncertain"
+                    }
+                } else {
+                    key=result.pending ? "graphics.presentationPending" : result.applied ? "graphics.read" : "graphics.persisted"
+                }
+                self.presentationFeedback.text=NOL10n.text(key)
             } catch {
                 guard let self,self.presentationToken==id,session.snapshot.connectionGeneration==generation else { return }
                 self.presentationBaseline=nil
@@ -189,6 +208,7 @@ final class NOGraphicsViewController: NODeviceAwareViewController {
             line("graphics.displayScreen",NODeviceDiagnostics.Display.dimensions(display.reportedScreen)),
             line("graphics.displayWindow",NODeviceDiagnostics.Display.dimensions(display.window)),
             line("graphics.activeModes",display.sessionAvailable == true ? display.activeModes?.compactMap { NODeviceDiagnostics.Display.dimensions($0) }.joined(separator:", ") : nil),
+            line("graphics.renderSuspended",display.renderSuspended.map { NOL10n.text($0 ? "graphics.on" : "graphics.off") }),
             line("graphics.displayRender",NODeviceDiagnostics.Display.dimensions(display.render)),
             line("graphics.displayConnector",connected),
             line("graphics.displayBackend",display.backend.flatMap { ["X11","Wayland","x11","wayland","headless"].contains($0) ? $0 : nil })

@@ -1715,3 +1715,6 @@
 "graphics.presentationPending" = "Waiting for renderer confirmation. Refresh within 20 seconds to check; unconfirmed settings roll back.";
 
 "graphics.activeModes" = "Session active modes";
+
+"graphics.presentationRollback" = "Display configuration returned to a previous setting. Review the actual values before applying again.";
+"graphics.renderSuspended" = "Rendering suspended";

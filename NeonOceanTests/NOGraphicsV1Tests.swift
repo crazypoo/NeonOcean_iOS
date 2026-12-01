@@ -84,3 +84,13 @@ nonisolated final class NODisplayV2Tests: XCTestCase {
         XCTAssertThrowsError(try NODisplayV2.decode(Data([1,0,0,0,0,0,0,0,0,0])))
     }
 }
+
+extension NODisplayV2Tests {
+    func testOutcomeRevisionFence() throws {
+        let request=try NODisplayV2.request(Data([2,1,1,2,0,0,0,0]))
+        XCTAssertEqual(NODisplayV2.outcome(try NODisplayV2.decode(Data([2,1,2,2,1,0,0,0,1,2])),request:request),.applied)
+        XCTAssertEqual(NODisplayV2.outcome(try NODisplayV2.decode(Data([2,0,0,0,2,0,0,0,1,2])),request:request),.rolledBack)
+        XCTAssertEqual(NODisplayV2.outcome(try NODisplayV2.decode(Data([2,1,2,1,1,0,0,0,0,0])),request:request),.pending)
+        XCTAssertEqual(NODisplayV2.outcome(try NODisplayV2.decode(Data([2,1,2,2,3,0,0,0,1,2])),request:request),.conflict)
+    }
+}

@@ -1043,18 +1043,50 @@ final class NODeviceSession {
             try check()
             return try NODisplayV2.decode(raw)
         }
-        try check()
-        if caps.contains("display_v2_lan"),let lane=transactionLane,lane.canUseLANSettings {
-            do {
+        func read() async throws -> NODisplayV2.Status {
+            try check()
+            if caps.contains("display_v2_lan"),let lane=transactionLane,lane.canUseLANSettings {
+                do {
+                    let raw=try await lane.settings(kind:"display-v2")
+                    try check()
+                    return try NODisplayV2.decode(raw)
+                } catch { try check() }
+            }
+            return try await bleRead()
+        }
+        guard let frame else { return try await read() }
+        let request=try NODisplayV2.request(frame)
+        let before=try await read()
+        guard !before.pending,before.revision==request.revision else { return before }
+        guard before.aspect != request.aspect || before.orientation != request.orientation else { return before }
+        var latest: NODisplayV2.Status?
+        do {
+            try check()
+            if caps.contains("display_v2_lan"),let lane=transactionLane,lane.canUseLANSettings {
                 let raw=try await lane.settings(kind:"display-v2",frame:frame)
                 try check()
-                return try NODisplayV2.decode(raw)
+                latest=try NODisplayV2.decode(raw)
+            } else {
+                latest=try await bleRead(frame)
+            }
+        } catch {
+            // An ambiguous write response is not permission to send again.
+            try check()
+            guard let after=try? await read() else { throw NOGraphicsV1.Failure.uncertain }
+            latest=after
+        }
+        let deadline=ContinuousClock().now.advanced(by:.seconds(24))
+        while let current=latest,current.revision==request.revision+1,current.pending,ContinuousClock().now<deadline {
+            do {
+                try await Task.sleep(for:.seconds(1))
+                latest=try await read()
             } catch {
                 try check()
-                if frame != nil { throw NOGraphicsV1.Failure.uncertain }
+                return current
             }
         }
-        return try await bleRead(frame)
+        guard let latest else { throw NOGraphicsV1.Failure.uncertain }
+        return latest
     }
 
     // MARK: - EcologySettings V1, owner-only shared business reservation

@@ -128,6 +128,7 @@ nonisolated struct NODeviceDiagnostics: Decodable, Equatable, Sendable {
         let reportedScreen: [Int]?
         let activeModes: [[Int]]?
         let sessionAvailable: Bool?
+        let renderSuspended: Bool?
         let window: [Int]?
         let render: [Int]?
         let world: [Int]?
