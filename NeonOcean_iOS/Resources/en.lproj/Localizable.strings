@@ -1925,3 +1925,26 @@
 "observe.behavior.hint" = "These are the action and co-observed saved vitals, not proof of the specific reason for the decision.";
 "observe.access.collapsed" = "Collapsed";
 "observe.access.expanded" = "Expanded";
+
+"observe.route.title" = "Retained migration route";
+"observe.route.hint" = "Actual committed transfers between biomes; older legs may be missing. Not a tracked swimming path.";
+"observe.decision.title" = "Recorded steering decision";
+"observe.decision.hint" = "This branch was selected by the simulation at the recorded tick. It does not prove all contributing causes.";
+"observe.decision.reason" = "Selected branch";
+"observe.decision.tick" = "Simulation tick";
+"observe.decision.anchored" = "Anchored movement";
+"observe.decision.nearby_threat" = "Nearby threat response";
+"observe.decision.eligible_prey" = "Eligible prey pursuit";
+"observe.decision.surface_route" = "Surface route selected";
+"observe.decision.air_due" = "Air requirement";
+"observe.decision.territory_retreat" = "Territorial retreat";
+"observe.decision.compatible_food" = "Compatible food detected";
+"observe.decision.active_pair" = "Active pair";
+"observe.decision.territory_goal" = "Territory goal";
+"observe.decision.parental_guard" = "Parental guard";
+"observe.decision.combat_goal" = "Combat goal";
+"observe.decision.nursery_goal" = "Nursery goal";
+"observe.occurrence.title" = "Event creation dates";
+"observe.occurrence.hint" = "Only recorded runtime event creation times are counted. Offline or old events may have no time.";
+"observe.occurrence.time" = "Created (local time)";
+"observe.occurrence.unknown" = "Creation time unknown";
