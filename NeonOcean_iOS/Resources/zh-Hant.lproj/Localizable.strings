@@ -2024,3 +2024,10 @@
 "shared.layout.title" = "實體螢幕排列";
 "shared.layout.hint" = "青色白框為目前海洋館，藍色為遠端螢幕。僅供預覽，請在海洋館本機校準。";
 "shared.layout.screens" = "塊螢幕";
+
+"shared.events.title" = "最近觀測事件";
+"shared.events.members_changed" = "認證成員數量變化";
+"shared.events.regions_changed" = "觀測區域集合變化";
+"shared.events.layout_changed" = "螢幕排列變化";
+"shared.events.layoutReady" = "排列可用";
+"shared.events.layoutUnavailable" = "排列不可用";
