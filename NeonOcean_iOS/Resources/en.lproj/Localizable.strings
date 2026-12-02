@@ -1904,3 +1904,6 @@
 "observe.child.incomplete" = "Some moments may not have been saved. This is a simulation, not a record of a real wild animal.";
 "observe.child.details" = "Show or hide detailed records";
 "observe.child.detailsHint" = "Expands or collapses the technical archive below.";
+
+"observe.roster.title" = "Full ocean species roster";
+"observe.roster.hint" = "Browse all species in the committed world, then filter individuals. Pages cannot mix snapshots; refresh if the snapshot changes.";
