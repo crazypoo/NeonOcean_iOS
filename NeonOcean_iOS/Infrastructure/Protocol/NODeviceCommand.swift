@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import Security
 
 /// Closed read-only command set. No arbitrary JSON or mutation API.
 nonisolated enum NODeviceCommand: Sendable {
@@ -297,5 +298,40 @@ nonisolated enum NOSharedContract {
         guard publicKey.count==32,signature.count==64,(1...2048).contains(transcript.count),pinnedKey==publicKey,
               (try? identity(publicKey))==peer,let key=try? Curve25519.Signing.PublicKey(rawRepresentation:publicKey) else { return false }
         return key.isValidSignature(signature,for:transcript)
+    }
+}
+
+
+/// Shared-ocean key is independent of BLE binding, resource signatures and
+/// other application secrets. ThisDeviceOnly prevents device backup migration.
+/// No key material is sent in discovery metadata.
+nonisolated enum NOSharedIdentity {
+    enum Failure:Error { case keychain(OSStatus), invalidKey }
+    private static var query:[String:Any] {
+        [kSecClass as String:kSecClassGenericPassword,
+         kSecAttrService as String:"NeonOcean.Shared.Identity.v1",
+         kSecAttrAccount as String:"ed25519"]
+    }
+    private static func read() throws -> Curve25519.Signing.PrivateKey? {
+        var request=query
+        request[kSecReturnData as String]=true
+        request[kSecMatchLimit as String]=kSecMatchLimitOne
+        var item:CFTypeRef?
+        let status=SecItemCopyMatching(request as CFDictionary,&item)
+        if status==errSecItemNotFound { return nil }
+        guard status==errSecSuccess else { throw Failure.keychain(status) }
+        guard let raw=item as? Data,raw.count==32 else { throw Failure.invalidKey }
+        return try Curve25519.Signing.PrivateKey(rawRepresentation:raw)
+    }
+    static func loadOrCreate() throws -> Curve25519.Signing.PrivateKey {
+        if let existing=try read() { return existing }
+        let key=Curve25519.Signing.PrivateKey()
+        var request=query
+        request[kSecValueData as String]=key.rawRepresentation
+        request[kSecAttrAccessible as String]=kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status=SecItemAdd(request as CFDictionary,nil)
+        if status==errSecDuplicateItem,let existing=try read() { return existing }
+        guard status==errSecSuccess else { throw Failure.keychain(status) }
+        return key
     }
 }
