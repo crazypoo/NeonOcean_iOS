@@ -1915,3 +1915,13 @@
 "observe.migration.reason" = "Transfer type";
 "observe.migration.manual" = "Manual";
 "observe.migration.seasonal" = "Seasonal";
+
+"observe.calendar.zoneTitle" = "Recorded events";
+"observe.calendar.zoneHint" = "Counts use first retained save time in the displayed timezone, not actual occurrence time. Week starts Monday; unknown dates are excluded.";
+"observe.calendar.zone.day" = "Today";
+"observe.calendar.zone.week" = "This week";
+"observe.calendar.zone.month" = "This month";
+"observe.behavior.title" = "Committed behavior evidence";
+"observe.behavior.hint" = "These are the action and co-observed saved vitals, not proof of the specific reason for the decision.";
+"observe.access.collapsed" = "Collapsed";
+"observe.access.expanded" = "Expanded";
