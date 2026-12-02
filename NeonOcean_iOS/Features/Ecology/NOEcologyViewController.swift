@@ -540,7 +540,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
         let alert=UIAlertController(title:NOL10n.text(byBiome ? "population.filterBiome":"population.filterShape"),message:nil,preferredStyle:.alert)
         let values=byBiome ? NOFoodWebPage.biomes.sorted().filter{$0 != "legacy"} : NOCreatureVisual.shapes.sorted()
         for id in [""]+values {
-            let title=id.isEmpty ? NOL10n.text("population.showAll") : byBiome ? regionName(id) : id
+            let title=id.isEmpty ? NOL10n.text("population.showAll") : byBiome ? regionName(id) : NOEcologyPresentation.bodyType(id)
             alert.addAction(UIAlertAction(title:title,style:.default) { [weak self] _ in
                 guard let self else { return }
                 if byBiome { self.biomeFilter=id } else { self.shapeFilter=id }
@@ -698,7 +698,7 @@ private final class NOPopulationViewController: NODeviceAwareViewController, UIS
                     guard let self else { return };self.favoritesOnly.toggle();self.loadFiltered()
                 }
                 let region=NOComponents.button(NOL10n.text("population.filterBiome")+(biomeFilter.isEmpty ? "" : ": "+regionName(biomeFilter))) { [weak self] in self?.chooseCatalogFilter(true) }
-                let shape=NOComponents.button(NOL10n.text("population.filterShape")+(shapeFilter.isEmpty ? "" : ": "+shapeFilter)) { [weak self] in self?.chooseCatalogFilter(false) }
+                let shape=NOComponents.button(NOL10n.text("population.filterShape")+(shapeFilter.isEmpty ? "" : ": "+NOEcologyPresentation.bodyType(shapeFilter))) { [weak self] in self?.chooseCatalogFilter(false) }
                 for button in [favorite,region,shape] { button.isEnabled=canRun;body.addArrangedSubview(button) }
             }
             let matches=supportsFilters ? catalogRows : catalogRows.filter { item in
