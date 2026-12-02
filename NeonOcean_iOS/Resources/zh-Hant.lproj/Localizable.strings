@@ -1904,3 +1904,6 @@
 "observe.child.incomplete" = "有些生活片段可能沒有儲存。這是模擬海洋館，並非真實野生動物的紀錄。";
 "observe.child.details" = "展開或收起詳細檔案";
 "observe.child.detailsHint" = "展開或收起下方的技術檔案。";
+
+"observe.roster.title" = "全海域物種名冊";
+"observe.roster.hint" = "瀏覽目前正式存檔中的全部物種，並篩選個體。不同存檔的頁面不會混合，存檔變化時請重新整理。";
