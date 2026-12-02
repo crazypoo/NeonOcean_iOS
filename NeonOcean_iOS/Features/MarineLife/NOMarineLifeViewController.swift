@@ -427,6 +427,13 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
             rows.addArrangedSubview(NOLifePresentation.field("shared.compatibility",NOL10n.text(region.compatible ? "shared.match":"shared.restricted")))
             rows.addArrangedSubview(NOLifePresentation.field("shared.visitors",String(region.visitors)))
         }
+        if let layout=value.displayLayout {
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text("shared.layout.title"),style:.headline))
+            let preview=NOSharedLayoutPreview(layout:layout)
+            preview.heightAnchor.constraint(equalToConstant:160).isActive=true
+            rows.addArrangedSubview(preview)
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text("shared.layout.hint"),secondary:true))
+        }
         if let readAt { rows.addArrangedSubview(NOLifePresentation.field("shared.readAt",readAt.formatted(date:.omitted,time:.standard))) }
     }
     private func load() {
@@ -444,6 +451,44 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                 self.value=status;self.readAt=Date()
             } catch {
                 if self.valid { self.failed=true }
+            }
+        }
+    }
+}
+
+
+@MainActor
+private final class NOSharedLayoutPreview:UIView {
+    private let geometry:NOSharedStatusV1.DisplayLayout
+    init(layout:NOSharedStatusV1.DisplayLayout) {
+        self.geometry=layout
+        super.init(frame:.zero)
+        backgroundColor = .secondarySystemBackground
+        layer.cornerRadius=12
+        isAccessibilityElement=true
+        accessibilityLabel=NOL10n.text("shared.layout.title")
+        accessibilityValue=String(layout.screens.count)+" "+NOL10n.text("shared.layout.screens")
+        accessibilityHint=NOL10n.text("shared.layout.hint")
+        contentMode = .redraw
+    }
+    required init?(coder:NSCoder) { nil }
+    override func draw(_ rect:CGRect) {
+        guard let context=UIGraphicsGetCurrentContext() else { return }
+        let extent=CGSize(width:CGFloat(geometry.extent[0]),height:CGFloat(geometry.extent[1]))
+        let area=bounds.insetBy(dx:12,dy:12)
+        guard area.width>0,area.height>0 else { return }
+        let scale=min(area.width/extent.width,area.height/extent.height)
+        let origin=CGPoint(x:area.midX-extent.width*scale/2,y:area.midY-extent.height*scale/2)
+        for screen in geometry.screens {
+            let r=screen.rect
+            let box=CGRect(x:origin.x+CGFloat(r[0])*scale,y:origin.y+CGFloat(r[1])*scale,
+                           width:CGFloat(r[2])*scale,height:CGFloat(r[3])*scale)
+            context.setFillColor((screen.local ? UIColor.systemTeal : UIColor.systemBlue).cgColor)
+            context.fill(box)
+            if screen.local && box.width>=20 && box.height>=20 {
+                context.setStrokeColor(UIColor.white.cgColor)
+                context.setLineWidth(2)
+                context.stroke(box.insetBy(dx:3,dy:3))
             }
         }
     }
