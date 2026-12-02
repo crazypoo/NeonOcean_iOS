@@ -4,6 +4,24 @@ import CryptoKit
 @testable import NeonOcean_iOS
 
 nonisolated final class NODeviceContractTests: XCTestCase {
+    func testSharedDisplayPreviewBoundsAndBackwardCompatibility() throws {
+        let base:[String:Any]=["available":true,"version":1,"state":"observation_only","members":1,
+            "visitors":2,"visitorLimit":32,"regions":[["region":String(repeating:"a",count:64),"compatible":true,"visitors":2]],"ecologyWrites":false]
+        func decode(_ object:[String:Any]) throws -> NOSharedStatusV1 {
+            let value=try JSONDecoder().decode(NOSharedStatusV1.self,from:JSONSerialization.data(withJSONObject:object))
+            try value.validate()
+            return value
+        }
+        XCTAssertNil(try decode(base).displayLayout)
+        var value=base
+        value["displayLayout"]=["extent":[1.0,0.5],"screens":[["local":true,"rect":[0.02,0.02,0.44,0.46]],["local":false,"rect":[0.54,0.02,0.44,0.46]]]]
+        XCTAssertEqual(try decode(value).displayLayout?.screens.count,2)
+        value["displayLayout"]=["extent":[1.0,0.5],"screens":[["local":true,"rect":[0.02,0.02,0.44,0.46]],["local":false,"rect":[0.10,0.02,0.44,0.46]]]]
+        XCTAssertThrowsError(try decode(value))
+        value["displayLayout"]=["extent":[1.0,0.5],"screens":[["local":true,"rect":[0.02,0.02,0.44,0.46]],["local":true,"rect":[0.54,0.02,0.44,0.46]]]]
+        XCTAssertThrowsError(try decode(value))
+    }
+
     func testSharedStatusBoundsAndReadOnlyContract() throws {
         let good=Data("""
         {"available":true,"version":1,"state":"observation_only","members":1,"visitors":2,"visitorLimit":32,"regions":[{"region":"\(String(repeating:"a",count:64))","compatible":true,"visitors":2}],"ecologyWrites":false}
