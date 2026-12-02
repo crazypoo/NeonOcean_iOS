@@ -2020,3 +2020,7 @@
 "population.shape.whale_shark" = "鲸鲨型";
 "population.shape.zoo" = "浮游动物";
 "population.shape.unknown" = "未知生物类型";
+
+"shared.layout.title" = "物理屏幕排列";
+"shared.layout.hint" = "青色白框为当前海洋馆，蓝色为远端屏幕。仅供预览，请在海洋馆本机校准。";
+"shared.layout.screens" = "块屏幕";
