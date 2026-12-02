@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 /// Closed read-only command set. No arbitrary JSON or mutation API.
 nonisolated enum NODeviceCommand: Sendable {
@@ -242,5 +243,59 @@ nonisolated struct NOObserveSpeciesPage:Decodable,Sendable {
         let stamp=NOScaleRosterPage.Stamp(snapshotId:snapshotId,worldId:worldId,worldEpoch:worldEpoch)
         guard stamp.valid,expected.map({$0==stamp}) ?? true else { throw NOLifeFailure.snapshotChanged }
         return stamp
+    }
+}
+
+
+/// Independent shared-ocean handshake, not an existing paired-device command.
+/// No transport, automatic trust, or ecological mutations are enabled here.
+nonisolated enum NOSharedContract {
+    static let service="_neonshare._tcp"
+    static let version=1
+    static let maxPeers=4
+    static let maxVisitors=32
+    static let maxFrameBytes=16384
+    static let leaseSeconds=15
+    static let discovery=["v":"1","role":"guest_observe"]
+    enum Failure:Error { case invalid }
+    struct Offer:Codable,Sendable,Equatable {
+        let version:Int
+        let capabilities:[String]
+        let maxVisitors:Int
+        let maxFrameBytes:Int
+        let leaseSeconds:Int
+        func validate() throws {
+            guard version==NOSharedContract.version,capabilities.count<=8,
+                  Set(capabilities).count==capabilities.count,
+                  capabilities.allSatisfy({ !$0.isEmpty && $0.utf8.count<=32 && $0.utf8.allSatisfy{ (97...122).contains($0) || (48...57).contains($0) || $0==95 } }),
+                  (1...NOSharedContract.maxVisitors).contains(maxVisitors),
+                  (256...NOSharedContract.maxFrameBytes).contains(maxFrameBytes),
+                  (1...NOSharedContract.leaseSeconds).contains(leaseSeconds) else { throw Failure.invalid }
+        }
+    }
+    static var offer:Offer { Offer(version:version,capabilities:["observe_v1"],maxVisitors:maxVisitors,maxFrameBytes:maxFrameBytes,leaseSeconds:leaseSeconds) }
+    static func hex64(_ value:String) -> Bool {
+        value.utf8.count==64 && value.utf8.allSatisfy{ (48...57).contains($0) || (97...102).contains($0) }
+    }
+    static func identity(_ publicKey:Data) throws -> String {
+        guard publicKey.count==32 else { throw Failure.invalid }
+        return SHA256.hash(data:publicKey).map{String(format:"%02x",$0)}.joined()
+    }
+    static func negotiate(_ a:Offer,_ b:Offer) throws -> Offer {
+        try a.validate();try b.validate()
+        guard a.capabilities.contains("observe_v1"),b.capabilities.contains("observe_v1") else { throw Failure.invalid }
+        return Offer(version:version,capabilities:["observe_v1"],maxVisitors:min(a.maxVisitors,b.maxVisitors),maxFrameBytes:min(a.maxFrameBytes,b.maxFrameBytes),leaseSeconds:min(a.leaseSeconds,b.leaseSeconds))
+    }
+    static func transcript(initiator:String,responder:String,initiatorNonce:String,responderNonce:String,signer:String,agreed:Offer) throws -> Data {
+        try agreed.validate()
+        guard [initiator,responder,initiatorNonce,responderNonce,signer].allSatisfy(hex64),
+              initiator != responder,initiatorNonce != responderNonce,[initiator,responder].contains(signer),
+              agreed.capabilities==["observe_v1"] else { throw Failure.invalid }
+        return Data(["NeonOcean-SHARED-V1",initiator,responder,initiatorNonce,responderNonce,signer,"guest_observe","observe_v1",String(agreed.maxVisitors),String(agreed.maxFrameBytes),String(agreed.leaseSeconds)].joined(separator:"\n").utf8)
+    }
+    static func verify(publicKey:Data,peer:String,transcript:Data,signature:Data,pinnedKey:Data?) -> Bool {
+        guard publicKey.count==32,signature.count==64,(1...2048).contains(transcript.count),pinnedKey==publicKey,
+              (try? identity(publicKey))==peer,let key=try? Curve25519.Signing.PublicKey(rawRepresentation:publicKey) else { return false }
+        return key.isValidSignature(signature,for:transcript)
     }
 }
