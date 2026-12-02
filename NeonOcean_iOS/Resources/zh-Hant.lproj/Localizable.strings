@@ -1925,3 +1925,26 @@
 "observe.behavior.hint" = "顯示同一存檔中的行為與狀態，不代表已確認該次行為決策的具體原因。";
 "observe.access.collapsed" = "已收起";
 "observe.access.expanded" = "已展開";
+
+"observe.route.title" = "保留的跨海域遷徙鏈";
+"observe.route.hint" = "真實提交的生境間轉移紀錄；較早的遷徙可能缺失。這不是游動軌跡。";
+"observe.decision.title" = "已紀錄的轉向決策";
+"observe.decision.hint" = "模擬引擎在所示步次選擇了該分支，不代表全部影響因素已知。";
+"observe.decision.reason" = "選中分支";
+"observe.decision.tick" = "模擬步次";
+"observe.decision.anchored" = "固著運動";
+"observe.decision.nearby_threat" = "附近威脅回應";
+"observe.decision.eligible_prey" = "追逐符合條件的獵物";
+"observe.decision.surface_route" = "選擇上浮路線";
+"observe.decision.air_due" = "呼吸需求";
+"observe.decision.territory_retreat" = "領地撤退";
+"observe.decision.compatible_food" = "發現適合的食物";
+"observe.decision.active_pair" = "活躍配對";
+"observe.decision.territory_goal" = "領地目標";
+"observe.decision.parental_guard" = "親代守護";
+"observe.decision.combat_goal" = "攻防目標";
+"observe.decision.nursery_goal" = "育幼區目標";
+"observe.occurrence.title" = "事件生成日期";
+"observe.occurrence.hint" = "僅統計具有執行時源頭時間的事件，舊事件或離線補算可能沒有時間。";
+"observe.occurrence.time" = "生成時間（本地）";
+"observe.occurrence.unknown" = "生成時間未知";
