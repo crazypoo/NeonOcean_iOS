@@ -13,6 +13,8 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
     private var visible = false
     private var attempted = false
     private let search = UISearchBar()
+    private var speciesFilter:String?
+    private lazy var speciesButton=NOComponents.button(NOL10n.text("observe.species.all"),symbol:"line.3.horizontal.decrease.circle") { [weak self] in self?.chooseSpecies() }
     private let summary = NOComponents.label("", secondary: true)
     private let rows = UIStackView()
     private let spinner = UIActivityIndicatorView(style: .medium)
@@ -39,7 +41,8 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
         search.placeholder = NOL10n.text("life.search")
         search.autocapitalizationType = .none
         search.delegate = self
-        add(search); add(summary); add(reload); add(spinner)
+        add(search); add(speciesButton); add(summary); add(reload); add(spinner)
+        speciesButton.accessibilityHint=NOL10n.text("observe.species.hint")
         rows.axis = .vertical; rows.spacing = 12
         add(rows); add(more)
         built = true
@@ -61,7 +64,7 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
         guard built else { return }
         if generation != snapshot.connectionGeneration {
             generation = snapshot.connectionGeneration
-            list = .init(); requestID = nil; loading = false; errorKey = nil; changed = false; attempted = false
+            list = .init(); speciesFilter=nil; requestID = nil; loading = false; errorKey = nil; changed = false; attempted = false
         }
         if visible && snapshot.canQueryLife && !attempted { load(reset: true); return }
         draw(snapshot)
@@ -107,6 +110,25 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
         requestID == id && self.generation == generation && deviceSession.snapshot.connectionGeneration == generation
     }
 
+    private func chooseSpecies() {
+        let ids=Set(list.rows.map(\.species)).sorted()
+        guard !ids.isEmpty else { return }
+        let sheet=UIAlertController(title:NOL10n.text("observe.species.title"),message:NOL10n.text("observe.species.hint"),preferredStyle:.actionSheet)
+        sheet.addAction(UIAlertAction(title:NOL10n.text("observe.species.all"),style:.default) { [weak self] _ in
+            guard let self else { return }
+            self.speciesFilter=nil;self.draw(self.deviceSession.snapshot)
+        })
+        for id in ids {
+            sheet.addAction(UIAlertAction(title:NOLifePresentation.species(id),style:.default) { [weak self] _ in
+                guard let self else { return }
+                self.speciesFilter=id;self.draw(self.deviceSession.snapshot)
+            })
+        }
+        sheet.addAction(UIAlertAction(title:NOL10n.text("common.cancel"),style:.cancel))
+        sheet.popoverPresentationController?.sourceView=speciesButton
+        sheet.popoverPresentationController?.sourceRect=speciesButton.bounds
+        present(sheet,animated:true)
+    }
     private func draw(_ snapshot: NODeviceSnapshot) {
         let ready = snapshot.phase == .ready && snapshot.details?.capabilities.contains(.device) == true
         companionAlbum.isHidden = snapshot.dashboard.info?.capabilities.contains("companions") != true
@@ -126,9 +148,15 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
             rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.loaded") + " \(list.rows.count)/\(total)", secondary: true))
         }
         let term = (search.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        speciesButton.isEnabled = !list.rows.isEmpty && !loading
+        speciesButton.setTitle(speciesFilter.map{NOLifePresentation.species($0)} ?? NOL10n.text("observe.species.all"),for:.normal)
         let filtered = list.rows.filter {
-            term.isEmpty || $0.uuid.localizedCaseInsensitiveContains(term) ||
-            $0.species.localizedCaseInsensitiveContains(term) || ($0.displayName ?? NOLifePresentation.species($0.species)).localizedCaseInsensitiveContains(term)
+            (speciesFilter==nil || $0.species==speciesFilter) &&
+            (term.isEmpty || $0.uuid.localizedCaseInsensitiveContains(term) ||
+             $0.species.localizedCaseInsensitiveContains(term) || ($0.displayName ?? NOLifePresentation.species($0.species)).localizedCaseInsensitiveContains(term))
+        }
+        if speciesFilter != nil {
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text("observe.species.hint")+" · "+String(filtered.count)+"/"+String(list.rows.count),secondary:true))
         }
         if !term.isEmpty && filtered.isEmpty && !list.rows.isEmpty {
             rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.noMatch"), secondary: true))

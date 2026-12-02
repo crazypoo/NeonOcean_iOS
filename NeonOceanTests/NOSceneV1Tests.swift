@@ -17,6 +17,14 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         let receipt=try JSONDecoder().decode(NOObserveCameraReceipt.self,from:Data(#"{"version":1,"worldId":"legacy","worldEpoch":2,"request":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","queued":true}"#.utf8))
         try receipt.validate(world:world)
         XCTAssertThrowsError(try receipt.validate(world:NOPopulationWorld(id:"legacy",epoch:3)))
+        let read=NOSceneCommand.observeCameraStatus(request:receipt.request,world:world)
+        XCTAssertFalse(read.isMutation)
+        let body=try XCTUnwrap(JSONSerialization.jsonObject(with:read.encoded()) as? [String:Any])
+        XCTAssertEqual(body["op"] as? String,"observe_camera_status_v1")
+        XCTAssertThrowsError(try NOSceneCommand.observeCameraStatus(request:"../private",world:world).encoded())
+        let status=try JSONDecoder().decode(NOObserveCameraStatus.self,from:Data(#"{"version":1,"worldId":"legacy","worldEpoch":2,"request":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","rendered":true}"#.utf8))
+        try status.validate(world:world,request:receipt.request)
+        XCTAssertThrowsError(try status.validate(world:world,request:String(repeating:"b",count:32)))
     }
     private func config(_ id: String = "custom_a") -> NOSceneConfig {
         .init(schemaVersion:1,id:id,name:"Ocean",visual:.init(background:"#020B12",glow:1,brightness:1,bubbles:30,seaweed:18,scale:0,dayNight:false,expressions:["life","eco"]),

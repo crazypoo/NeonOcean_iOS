@@ -67,9 +67,9 @@ final class NOWorldsViewController:NODeviceAwareViewController {
         Task { [weak self] in
             guard let self else { return }
             do {
-                try await self.deviceSession.queueObservationCamera(mode:mode,generation:generation)
+                let rendered=try await self.deviceSession.queueObservationCamera(mode:mode,generation:generation)
                 guard self.inFlight==id else { return }
-                self.message.text=NOL10n.text("observe.camera.queued")
+                self.message.text=NOL10n.text(rendered ? "observe.camera.rendered" : "observe.camera.queued")
             } catch {
                 guard self.inFlight==id else { return }
                 self.message.text=NOL10n.text("observe.camera.unconfirmed")

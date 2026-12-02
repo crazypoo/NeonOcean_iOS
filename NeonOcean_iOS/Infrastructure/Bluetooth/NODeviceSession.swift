@@ -898,13 +898,25 @@ final class NODeviceSession {
         try? removePopulationIntent()
     }
 
-    func queueObservationCamera(mode:String,uuid:String?=nil,generation:UUID) async throws {
+    /// One write only. Bounded read-only receipt queries, no replay.
+    func queueObservationCamera(mode:String,uuid:String?=nil,generation:UUID) async throws -> Bool {
         guard snapshot.details?.authorization?.role == .owner,
               snapshot.dashboard.info?.capabilities.contains("observe_camera_v1")==true,
               let world=snapshot.dashboard.status?.world,world.valid else { throw NOSceneFailure.unsupported }
         let reply=try await queryScene(.observeCamera(mode:mode,uuid:uuid,world:world),generation:generation)
         guard snapshot.dashboard.status?.world==world,snapshot.details?.authorization?.role == .owner else { throw NOSceneFailure.uncertain }
-        try NODeviceDecoder.decode(NOObserveCameraReceipt.self,from:reply.bytes).validate(world:world)
+        let receipt=try NODeviceDecoder.decode(NOObserveCameraReceipt.self,from:reply.bytes)
+        try receipt.validate(world:world)
+        for _ in 0..<3 {
+            try await Task.sleep(for:.milliseconds(700))
+            guard snapshot.dashboard.status?.world==world,snapshot.connectionGeneration==generation,
+                  snapshot.details?.authorization?.role == .owner else { throw NOSceneFailure.uncertain }
+            let status=try await queryScene(.observeCameraStatus(request:receipt.request,world:world),generation:generation)
+            let confirmation=try NODeviceDecoder.decode(NOObserveCameraStatus.self,from:status.bytes)
+            try confirmation.validate(world:world,request:receipt.request)
+            if confirmation.rendered { return true }
+        }
+        return false
     }
 
     func queryScene(_ command: NOSceneCommand, generation: UUID, world:NOPopulationWorld?=nil) async throws -> NOTransactionReceipt {
@@ -912,7 +924,7 @@ final class NODeviceSession {
               let lane = transactionLane else { throw NOLifeFailure.disconnected }
         guard snapshot.sceneAuthorized else { throw NOSceneFailure.unsupported }
         switch command {
-        case .observeCamera(_,_,let target):
+        case .observeCamera(_,_,let target), .observeCameraStatus(_,let target):
             guard snapshot.details?.authorization?.role == .owner,
                   snapshot.dashboard.info?.capabilities.contains("observe_camera_v1")==true,
                   snapshot.dashboard.status?.world==target else { throw NOSceneFailure.unsupported }

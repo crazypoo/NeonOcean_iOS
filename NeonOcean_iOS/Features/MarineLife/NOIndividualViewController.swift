@@ -99,8 +99,8 @@ final class NOIndividualViewController: NODeviceAwareViewController {
             guard let self else { return }
             defer { self.cameraBusy=false;self.draw(valid:self.generation==self.deviceSession.snapshot.connectionGeneration) }
             do {
-                try await self.deviceSession.queueObservationCamera(mode:"follow",uuid:self.uuid,generation:self.generation)
-                self.cameraMessage="observe.camera.queued"
+                let rendered=try await self.deviceSession.queueObservationCamera(mode:"follow",uuid:self.uuid,generation:self.generation)
+                self.cameraMessage=rendered ? "observe.camera.rendered" : "observe.camera.queued"
             } catch {
                 self.cameraMessage="observe.camera.unconfirmed"
             }

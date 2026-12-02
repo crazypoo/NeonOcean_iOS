@@ -231,6 +231,7 @@ nonisolated enum NOSceneCommand: Sendable {
     case population(NOPopulationCommand)
     case worldSetting(kind:String,frame:Data?,world:NOPopulationWorld?)
     case observeCamera(mode:String,uuid:String?,world:NOPopulationWorld)
+    case observeCameraStatus(request:String,world:NOPopulationWorld)
     case world(NOWorlds.Command)
     case bootstrapPreview(NOOceanBootstrap.Config)
     case bootstrapConfirm(NOOceanBootstrap.Config, token: String, request: UUID)
@@ -255,7 +256,7 @@ nonisolated enum NOSceneCommand: Sendable {
 
     var expectedRevision: UInt32? {
         switch self {
-        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera: nil
+        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus: nil
         case .clone(_,_,_,let r),.patch(_,let r),.save(_,let r),.importScene(_,let r),.preview(_,let r),
              .cancelPreview(let r),.activate(_,let r),.delete(_,let r),.schedule(_,let r): r
         }
@@ -295,6 +296,9 @@ nonisolated enum NOSceneCommand: Sendable {
                 payload["worldId"]=world.id;payload["worldEpoch"]=world.epoch
             }
             return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
+        case .observeCameraStatus(let request,let world):
+            guard world.valid,NOObserveCameraReceipt.validRequest(request) else { throw NOSceneFailure.invalid }
+            return try JSONSerialization.data(withJSONObject:["op":"observe_camera_status_v1","worldId":world.id,"worldEpoch":world.epoch,"request":request],options:.sortedKeys)
         case .observeCamera(let mode,let uuid,let world):
             guard world.valid,["manual","auto","follow"].contains(mode),
                   mode=="follow" ? (uuid.map{NOLifeValidation.validID($0)} ?? false) : uuid==nil else { throw NOSceneFailure.invalid }
@@ -352,9 +356,23 @@ nonisolated struct NOObserveCameraReceipt: Decodable, Sendable {
     let worldEpoch:Int
     let request:String
     let queued:Bool
+    static func validRequest(_ request:String)->Bool {
+        request.utf8.count==32 && request.utf8.allSatisfy{(48...57).contains($0) || (97...102).contains($0)}
+    }
     func validate(world:NOPopulationWorld) throws {
         guard version==1,queued,world.valid,world.id==worldId,world.epoch==worldEpoch,
-              request.utf8.count==32,request.utf8.allSatisfy({(48...57).contains($0) || (97...102).contains($0)}) else { throw NOSceneFailure.uncertain }
+              Self.validRequest(request) else { throw NOSceneFailure.uncertain }
+    }
+}
+nonisolated struct NOObserveCameraStatus: Decodable, Sendable {
+    let version:Int
+    let worldId:String
+    let worldEpoch:Int
+    let request:String
+    let rendered:Bool
+    func validate(world:NOPopulationWorld,request expected:String) throws {
+        guard version==1,world.valid,world.id==worldId,world.epoch==worldEpoch,request==expected,
+              NOObserveCameraReceipt.validRequest(request) else { throw NOSceneFailure.uncertain }
     }
 }
 nonisolated struct NOWorldSettingReply: Decodable, Sendable {

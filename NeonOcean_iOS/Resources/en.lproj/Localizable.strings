@@ -1850,3 +1850,9 @@
 "observe.camera.hint" = "Changes the shared display only. No creature movement or ecological change.";
 "observe.camera.queued" = "Camera request queued. Check the aquarium display for the actual result.";
 "observe.camera.unconfirmed" = "Camera application not confirmed. Check the display before trying again.";
+
+/* NEON-OBSERVE rendered receipt and list filter */
+"observe.camera.rendered" = "Camera frame rendered. The display may change again after this request.";
+"observe.species.title" = "Filter observed species";
+"observe.species.all" = "All loaded species";
+"observe.species.hint" = "Filters only loaded individuals, not the aquarium or unloaded records.";

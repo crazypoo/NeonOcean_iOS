@@ -1850,3 +1850,9 @@
 "observe.camera.hint" = "仅改变共享屏幕镜头，不移动生物或改变生态。";
 "observe.camera.queued" = "镜头请求已排队，请查看海洋馆屏幕的实际结果。";
 "observe.camera.unconfirmed" = "尚未确认镜头已应用，请先查看屏幕再重试。";
+
+/* NEON-OBSERVE rendered receipt and list filter */
+"observe.camera.rendered" = "已确认镜头画面完成绘制，之后镜头仍可能变化。";
+"observe.species.title" = "筛选观察物种";
+"observe.species.all" = "全部已加载物种";
+"observe.species.hint" = "仅筛选已加载个体，不改变海洋馆或未加载记录。";
