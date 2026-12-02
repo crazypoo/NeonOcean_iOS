@@ -4,6 +4,22 @@ import CryptoKit
 @testable import NeonOcean_iOS
 
 nonisolated final class NODeviceContractTests: XCTestCase {
+    func testSharedStatusBoundsAndReadOnlyContract() throws {
+        let good=Data("""
+        {"available":true,"version":1,"state":"observation_only","members":1,"visitors":2,"visitorLimit":32,"regions":[{"region":"\(String(repeating:"a",count:64))","compatible":true,"visitors":2}],"ecologyWrites":false}
+        """.utf8)
+        try JSONDecoder().decode(NOSharedStatusV1.self,from:good).validate()
+        var data=try XCTUnwrap(JSONSerialization.jsonObject(with:good) as? [String:Any])
+        data["ecologyWrites"]=true
+        XCTAssertThrowsError(try JSONDecoder().decode(NOSharedStatusV1.self,from:JSONSerialization.data(withJSONObject:data)).validate())
+        data["ecologyWrites"]=false
+        data["visitors"]=33
+        XCTAssertThrowsError(try JSONDecoder().decode(NOSharedStatusV1.self,from:JSONSerialization.data(withJSONObject:data)).validate())
+        let request=try XCTUnwrap(JSONSerialization.jsonObject(with:NODeviceCommand.sharedStatus.encoded()) as? [String:String])
+        XCTAssertEqual(request,["op":"shared_status_v1"])
+        try JSONDecoder().decode(NOSharedStatusV1.self,from:Data(#"{"available":false,"version":1,"ecologyWrites":false}"#.utf8)).validate()
+    }
+
     func testSharedNegotiationAndPinnedProof() throws {
         let a=Curve25519.Signing.PrivateKey()
         let b=Curve25519.Signing.PrivateKey()
