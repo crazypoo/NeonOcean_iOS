@@ -4,7 +4,7 @@ import Security
 
 /// Closed read-only command set. No arbitrary JSON or mutation API.
 nonisolated enum NODeviceCommand: Sendable {
-    case info, status, diagnostics
+    case info, status, diagnostics, sharedStatus
     case worldDelta(NOWorldDelta.Cursor?)
     case scaleRoster(offset:Int,limit:Int,stamp:NOScaleRosterPage.Stamp?)
     case bootstrapStatus, oceanCatalog, oceanBiomes(String), worldList
@@ -37,6 +37,7 @@ nonisolated enum NODeviceCommand: Sendable {
         case .scaleRoster: "scale_roster_v1"
         case .info: "info"
         case .status: "status"
+        case .sharedStatus: "shared_status_v1"
         case .diagnostics: "diagnostics"
         case .observeRoster: "observe_roster_v1"
         case .creatures: "creatures"
@@ -333,5 +334,37 @@ nonisolated enum NOSharedIdentity {
         if status==errSecDuplicateItem,let existing=try read() { return existing }
         guard status==errSecSuccess else { throw Failure.keychain(status) }
         return key
+    }
+}
+
+
+/// Redacted paired-device status. Counts represent ephemeral guest
+/// projections, never a merged resident roster or ecological authority.
+nonisolated struct NOSharedStatusV1: Decodable, Sendable {
+    struct Region: Decodable, Sendable {
+        let region:String
+        let compatible:Bool
+        let visitors:Int
+    }
+    let available:Bool
+    let version:Int
+    let ecologyWrites:Bool
+    let state:String?
+    let members:Int?
+    let visitors:Int?
+    let visitorLimit:Int?
+    let regions:[Region]?
+    func validate() throws {
+        guard version==1,!ecologyWrites else { throw NOLifeFailure.invalid }
+        if !available {
+            guard state==nil,members==nil,visitors==nil,visitorLimit==nil,regions==nil else { throw NOLifeFailure.invalid }
+            return
+        }
+        guard let state,let members,let visitors,visitorLimit==32,let regions,
+              (0...4).contains(members),(0...32).contains(visitors),
+              state==(members==0 ? "independent":"observation_only"),regions.count<=members,
+              Set(regions.map(\.region)).count==regions.count,
+              regions.allSatisfy({NOSharedContract.hex64($0.region) && (0...8).contains($0.visitors)}),
+              regions.reduce(0,{$0+$1.visitors})==visitors else { throw NOLifeFailure.invalid }
     }
 }
