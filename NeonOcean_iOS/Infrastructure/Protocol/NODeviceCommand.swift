@@ -11,6 +11,7 @@ nonisolated enum NODeviceCommand: Sendable {
     case foodWeb(biome: String, offset: Int, limit: Int)
     case foodWebExtended(biome: String, offset: Int, limit: Int)
     case foodWebCurrent(offset:Int,limit:Int,stamp:NOCurrentFoodWebPage.Stamp?,includeInteractions:Bool=false)
+    case observeRoster(kind:String,species:String?,offset:Int,limit:Int,stamp:NOScaleRosterPage.Stamp?)
     case creatures(offset: Int, limit: Int)
     case companions(offset:Int,limit:Int)
     case events(offset: Int, limit: Int)
@@ -35,6 +36,7 @@ nonisolated enum NODeviceCommand: Sendable {
         case .info: "info"
         case .status: "status"
         case .diagnostics: "diagnostics"
+        case .observeRoster: "observe_roster_v1"
         case .creatures: "creatures"
         case .companions: "companions"
         case .events: "events"
@@ -62,6 +64,7 @@ nonisolated enum NODeviceCommand: Sendable {
             var cursor:NOWorldDelta.Cursor? = nil
             var eventCursor:NOWorlds.EventCursor? = nil
             var kind:String? = nil
+            var species:String? = nil
         }
         var request = Request(op: rawValue)
         switch self {
@@ -88,6 +91,12 @@ nonisolated enum NODeviceCommand: Sendable {
         case .worldDelta(let cursor):
             guard cursor?.valid ?? true else { throw NOLifeFailure.invalid }
             request.cursor = cursor
+        case .observeRoster(let kind,let species,let offset,let limit,let stamp):
+            guard ["species","individuals"].contains(kind),species.map({kind=="individuals" && NOSceneSchema.id($0)}) ?? true,
+                  (0...1000).contains(offset),(1...20).contains(limit),
+                  stamp.map({$0.valid}) ?? (offset==0) else { throw NOLifeFailure.invalid }
+            request.kind=kind;request.species=species;request.offset=offset;request.limit=limit
+            request.snapshotId=stamp?.snapshotId;request.worldId=stamp?.worldId;request.worldEpoch=stamp?.worldEpoch
         case .scaleRoster(let offset,let limit,let stamp):
             guard (0...1000).contains(offset),(1...20).contains(limit),
                   stamp.map({$0.valid}) ?? (offset == 0) else { throw NOLifeFailure.invalid }
@@ -195,5 +204,41 @@ nonisolated struct NOScaleRosterPage: Decodable, Sendable {
             stamp=page.stamp;self.total=total;individualCount=individuals;proxyCount=proxies
             rows=closing;seen.formUnion(items.map(\.uuid));finished=page.nextOffset==nil
         }
+    }
+}
+
+
+nonisolated struct NOObserveSpeciesPage:Decodable,Sendable {
+    struct Item:Decodable,Sendable {
+        let species:String
+        let count:Int
+    }
+    let available:Bool
+    let version:Int?
+    let error:String?
+    let kind:String?
+    let snapshotId:Int64?
+    let worldId:String?
+    let worldEpoch:Int?
+    let total:Int?
+    let population:Int?
+    let offset:Int?
+    let items:[Item]?
+    let nextOffset:Int?
+    func validate(offset requested:Int,limit:Int,expected:NOScaleRosterPage.Stamp?) throws -> NOScaleRosterPage.Stamp {
+        guard available else {
+            if error=="snapshot_changed" { throw NOLifeFailure.snapshotChanged }
+            throw NOLifeFailure.invalid
+        }
+        guard version==1,kind=="species",let snapshotId,let total,let population,(0...1000).contains(population),
+              (0...population).contains(total),let offset,offset==requested,(0...total).contains(offset),
+              (1...20).contains(limit),let items,items.count==min(limit,total-offset),
+              Set(items.map(\.species)).count==items.count,
+              items.allSatisfy({NOSceneSchema.id($0.species) && (1...max(1,population)).contains($0.count)}),
+              items.reduce(0,{$0+$1.count})<=population,
+              nextOffset==(offset+items.count<total ? offset+items.count:nil) else { throw NOLifeFailure.invalid }
+        let stamp=NOScaleRosterPage.Stamp(snapshotId:snapshotId,worldId:worldId,worldEpoch:worldEpoch)
+        guard stamp.valid,expected.map({$0==stamp}) ?? true else { throw NOLifeFailure.snapshotChanged }
+        return stamp
     }
 }
