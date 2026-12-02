@@ -9,8 +9,9 @@ final class NOLineageViewController: NODeviceAwareViewController {
     private let uuid: String
     private let path: [String]
     private let expectedWorld: NOPopulationWorld?
+    private var invalidated = false
     private var valid: Bool {
-        deviceSession.snapshot.connectionGeneration == generation &&
+        !invalidated && deviceSession.snapshot.connectionGeneration == generation &&
         deviceSession.snapshot.dashboard.status?.world == expectedWorld
     }
     private var record: NOLineageRecord?
@@ -41,7 +42,7 @@ final class NOLineageViewController: NODeviceAwareViewController {
         super.renderDevice(snapshot)
         guard built else { return }
         let valid = self.valid
-        if !valid { record = nil; stamp = nil; available = nil; attempted = false; childOffset = 0 }
+        if !valid { invalidated = true; record = nil; stamp = nil; available = nil; attempted = false; childOffset = 0 }
         refresh.isEnabled = valid && snapshot.canQueryLife && !loading
         if valid && snapshot.canQueryLife && !attempted { load(); return }
         draw(valid: valid)
