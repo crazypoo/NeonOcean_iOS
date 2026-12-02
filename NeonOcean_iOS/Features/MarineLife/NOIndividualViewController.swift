@@ -21,16 +21,19 @@ final class NOIndividualViewController: NODeviceAwareViewController {
     private var previewSpecies: String?
     private var previewVisible = false
     private var freshnessTask:Task<Void,Never>?
-    private var expectedWorld:NOPopulationWorld?
+    private let expectedWorld:NOPopulationWorld?
+    private var invalidated=false
+    private var valid:Bool { !invalidated && generation==deviceSession.snapshot.connectionGeneration && expectedWorld==deviceSession.snapshot.dashboard.status?.world }
     private lazy var refresh = NOComponents.button(NOL10n.text("life.refresh")) { [weak self] in self?.load() }
     private lazy var lineage = NOComponents.button(NOL10n.text("life.lineage"), symbol: "point.3.connected.trianglepath.dotted") { [weak self] in
-        guard let self, self.deviceSession.snapshot.connectionGeneration == self.generation else { return }
+        guard let self, self.valid else { return }
         self.navigationController?.pushViewController(NOLineageViewController(deviceSession: self.deviceSession,
             generation: self.generation, uuid: self.uuid, path: []), animated: true)
     }
 
     init(deviceSession: NODeviceSession, generation: UUID, uuid: String) {
         self.generation = generation; self.uuid = uuid
+        self.expectedWorld=deviceSession.snapshot.dashboard.status?.world
         super.init(deviceSession: deviceSession)
     }
     required init?(coder: NSCoder) { nil }
@@ -76,12 +79,9 @@ final class NOIndividualViewController: NODeviceAwareViewController {
     override func renderDevice(_ snapshot: NODeviceSnapshot) {
         super.renderDevice(snapshot)
         guard built else { return }
-        let valid = generation == snapshot.connectionGeneration
-        if let expectedWorld, snapshot.dashboard.status?.world != expectedWorld {
-            value=nil;stamp=nil;available=nil;attempted=false
-            creaturePreview?.stopPreview();creaturePreview=nil;previewVisual=nil;previewSpecies=nil
-        }
         if !valid {
+            invalidated=true;cameraMessage=nil;errorKey=nil;loading=false
+            freshnessTask?.cancel();freshnessTask=nil
             value = nil; stamp = nil; available = nil
             creaturePreview?.stopPreview()
             creaturePreview = nil; previewVisual = nil; previewSpecies = nil
@@ -92,24 +92,24 @@ final class NOIndividualViewController: NODeviceAwareViewController {
         draw(valid: valid)
     }
     private func followOnDisplay() {
-        guard !cameraBusy,generation==deviceSession.snapshot.connectionGeneration,deviceSession.snapshot.canQueryScene else { return }
+        guard !cameraBusy,valid,deviceSession.snapshot.canQueryScene,deviceSession.snapshot.details?.authorization?.role == .owner else { return }
         cameraBusy=true;cameraMessage=nil
         draw(valid:true)
         Task { [weak self] in
             guard let self else { return }
-            defer { self.cameraBusy=false;self.draw(valid:self.generation==self.deviceSession.snapshot.connectionGeneration) }
+            defer { self.cameraBusy=false;self.draw(valid:self.valid) }
             do {
                 let rendered=try await self.deviceSession.queueObservationCamera(mode:"follow",uuid:self.uuid,generation:self.generation)
+                guard self.valid else { return }
                 self.cameraMessage=rendered ? "observe.camera.rendered" : "observe.camera.queued"
             } catch {
-                self.cameraMessage="observe.camera.unconfirmed"
+                if self.valid { self.cameraMessage="observe.camera.unconfirmed" }
             }
         }
     }
     private func load() {
-        guard !loading, deviceSession.snapshot.canQueryLife, generation == deviceSession.snapshot.connectionGeneration else { return }
+        guard !loading, valid, deviceSession.snapshot.canQueryLife else { return }
         attempted = true; loading = true; errorKey = nil
-        expectedWorld=deviceSession.snapshot.dashboard.status?.world
         renderDevice(deviceSession.snapshot)
         let session = deviceSession, generation = generation, uuid = uuid, world=expectedWorld
         Task { [weak self] in
@@ -118,15 +118,15 @@ final class NOIndividualViewController: NODeviceAwareViewController {
                 let envelope = try NODeviceDecoder.decode(NOLifeRecordEnvelope<NOIndividual>.self, from: raw)
                 let stamp = try envelope.stamp()
                 if envelope.available { try envelope.record?.validate(id: uuid) }
-                guard let self, session.snapshot.connectionGeneration == generation else { return }
-                if let world,session.snapshot.dashboard.status?.world != world || (envelope.available && stamp?.world != world) { throw NOLifeFailure.snapshotChanged }
+                guard let self,self.valid else { return }
+                if envelope.available && stamp?.world != world { throw NOLifeFailure.snapshotChanged }
                 self.value = envelope.available ? envelope.record : nil
                 self.stamp = stamp; self.available = envelope.available
             } catch {
-                guard let self, session.snapshot.connectionGeneration == generation else { return }
+                guard let self,self.valid else { return }
                 self.errorKey = NOLifePresentation.error(error)
             }
-            guard let self, session.snapshot.connectionGeneration == generation else { return }
+            guard let self,self.valid else { return }
             self.loading = false; self.renderDevice(session.snapshot)
         }
     }
@@ -266,6 +266,7 @@ final class NOObserveHistoryViewController:NODeviceAwareViewController {
     private let expectedWorld:NOPopulationWorld?
     private let rows=UIStackView()
     private var kind="all"
+    private var calendarTimezone:String?
     private var stamp:NOLifeStamp?
     private var page:NOObserveHistoryPage?
     private var busy=false
@@ -320,18 +321,21 @@ final class NOObserveHistoryViewController:NODeviceAwareViewController {
     }
     private func load(offset:Int,reset:Bool) {
         guard valid,!busy,deviceSession.snapshot.canQueryLife else { return }
-        if reset { stamp=nil;page=nil }
+        if reset {
+            stamp=nil;page=nil
+            calendarTimezone=deviceSession.snapshot.dashboard.info?.capabilities.contains("observe_calendar_zone_v1")==true ? TimeZone.current.identifier : nil
+        }
         busy=true;errorKey=nil
-        let session=deviceSession,generation=generation,world=expectedWorld,uuid=uuid,kind=kind,sid=stamp?.id
+        let session=deviceSession,generation=generation,world=expectedWorld,uuid=uuid,kind=kind,sid=stamp?.id,zone=calendarTimezone
         draw()
         Task { [weak self] in
             defer {
                 if let self { self.busy=false;self.draw() }
             }
             do {
-                let raw=try await session.queryLife(.observeHistory(uuid:uuid,world:world,snapshotId:sid,offset:offset,limit:12,kind:kind),generation:generation)
+                let raw=try await session.queryLife(.observeHistory(uuid:uuid,world:world,snapshotId:sid,offset:offset,limit:12,kind:kind,timezone:zone),generation:generation)
                 let incoming=try NODeviceDecoder.decode(NOObserveHistoryPage.self,from:raw)
-                let incomingStamp=try incoming.validate(uuid:uuid,world:world,kind:kind,snapshot:sid,offset:offset,limit:12)
+                let incomingStamp=try incoming.validate(uuid:uuid,world:world,kind:kind,snapshot:sid,offset:offset,limit:12,timezone:zone ?? "UTC")
                 guard let self,self.valid,self.kind==kind else { return }
                 self.page=incoming;self.stamp=incomingStamp
             } catch {
@@ -360,10 +364,10 @@ final class NOObserveHistoryViewController:NODeviceAwareViewController {
             rows.addArrangedSubview(f.field("observe.history.days."+days,String(windows[days] ?? 0)))
         }
         if let calendar=page.recordedCalendar {
-            rows.addArrangedSubview(NOComponents.label(NOL10n.text("observe.calendar.title"),style:.headline))
-            rows.addArrangedSubview(NOComponents.label(NOL10n.text("observe.calendar.hint"),secondary:true))
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text("observe.calendar.zoneTitle")+" · "+calendar.timezone,style:.headline))
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text("observe.calendar.zoneHint"),secondary:true))
             for period in ["day","week","month"] {
-                rows.addArrangedSubview(f.field("observe.calendar."+period,String(calendar.counts[period] ?? 0)))
+                rows.addArrangedSubview(f.field("observe.calendar.zone."+period,String(calendar.counts[period] ?? 0)))
             }
             rows.addArrangedSubview(f.field("observe.calendar.unknown",String(calendar.unknown)))
         }
