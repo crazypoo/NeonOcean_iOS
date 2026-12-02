@@ -1879,3 +1879,6 @@
 "observe.learning.kind.orca_shark_attack" = "鲨鱼 · 攻击技巧";
 "observe.learning.kind.orca_shark_drive" = "鲨鱼 · 驱赶技巧";
 "observe.learning.kind.orca_shark_intercept" = "鲨鱼 · 拦截技巧";
+
+"observe.growth.longTitle" = "成长时间线";
+"observe.growth.longHint" = "最多展示12份已保存的采样，并非连续的终生曲线。保存时间为本地时间，年龄为模拟生物时间；恢复存档或迁徙可能缩短记录。";
