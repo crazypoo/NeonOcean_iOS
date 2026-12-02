@@ -349,3 +349,109 @@ nonisolated enum NOWorlds {
         }
     }
 }
+
+/// Read-only presentation projection. The server retains ecological authority.
+nonisolated struct NOWorldDelta: Decodable, Equatable, Sendable {
+    struct Cursor: Codable, Equatable, Sendable {
+        let session: String
+        let vector: [String]
+        var valid: Bool {
+            let parts = session.split(separator: ":", omittingEmptySubsequences: false)
+            return parts.count == 2 && parts.allSatisfy {
+                !$0.isEmpty && $0.utf8.count <= 20 && $0.utf8.allSatisfy { (48...57).contains($0) }
+            } && vector.count == 3 && vector.allSatisfy {
+                guard let n = Int64($0), n >= -1 else { return false }
+                return String(n) == $0
+            }
+        }
+    }
+    struct Vitals: Decodable, Equatable, Sendable {
+        let reset: Bool
+        let ids: [String]
+        let removed: [String]
+        let masks: [Int]
+        let width: Int
+        let rows: [Double]
+    }
+    struct Ages: Decodable, Equatable, Sendable {
+        let reset: Bool
+        let ready: Bool
+        let ids: [String]
+        let masks: [Int]
+        let width: Int
+        let rows: [Double]
+    }
+    let available: Bool
+    let version: Int
+    let cursor: Cursor?
+    let fields: [Int]?
+    let environment: [Double]?
+    let nutrients: Double?
+    let stocks: [String:Double]?
+    let vitals: Vitals?
+    let ages: Ages?
+    let worldId: String?
+    let worldEpoch: Int?
+    var world: NOPopulationWorld? { NOPopulationWorld.decode(id:worldId,epoch:worldEpoch) }
+
+    struct Cache: Equatable, Sendable {
+        private(set) var cursor: Cursor?
+        private(set) var world: NOPopulationWorld?
+        private(set) var residents: [String:[Double]] = [:]
+        private(set) var ages: [String:[Double]] = [:]
+        private(set) var environment: [Double] = []
+        private(set) var nutrients: Double?
+        private(set) var stocks: [String:Double] = [:]
+        private(set) var fields: [Int] = []
+
+        mutating func apply(_ reply: NOWorldDelta, expectedWorld: NOPopulationWorld?) throws {
+            guard reply.version == 1 else { throw NOLifeFailure.invalid }
+            guard reply.available else { throw NOLifeFailure.unsupported }
+            guard (reply.worldId == nil) == (reply.worldEpoch == nil),
+                  (reply.worldId == nil || reply.world != nil),
+                  expectedWorld == nil || reply.world == expectedWorld,
+                  let next=reply.cursor, next.valid, next.vector.allSatisfy({ (Int64($0) ?? -1) >= 0 }),
+                  let vital=reply.vitals, let age=reply.ages, let fieldMasks=reply.fields,
+                  fieldMasks.count == 6, fieldMasks.allSatisfy({ (0...0x7fffffff).contains($0) }),
+                  let env=reply.environment, env.count == 6, env.allSatisfy({ $0.isFinite }),
+                  (0...100).contains(env[0]), (0...100).contains(env[1]),
+                  let nutrient=reply.nutrients, (0...100).contains(nutrient),
+                  let stock=reply.stocks, Set(stock.keys)==Set(["phyto","zoo","krill","seaweed","forage","benthos"]),
+                  stock.values.allSatisfy({ (0...1000).contains($0) }),
+                  vital.width == 8, age.width == 4,
+                  vital.ids.count <= 100, vital.removed.count <= 256, age.ids.count <= 100,
+                  Set(vital.ids).count == vital.ids.count, Set(vital.removed).count == vital.removed.count,
+                  Set(age.ids).count == age.ids.count,
+                  (vital.ids + vital.removed + age.ids).allSatisfy(NOLifeValidation.validID),
+                  Set(vital.ids).isDisjoint(with: Set(vital.removed)),
+                  vital.masks.count == vital.ids.count, vital.masks.allSatisfy({ (1...0x3fff).contains($0) }),
+                  age.masks.count == age.ids.count, age.masks.allSatisfy({ (1...15).contains($0) }),
+                  vital.rows.count == vital.ids.count*8, age.rows.count == age.ids.count*4,
+                  vital.rows.allSatisfy({ $0.isFinite }), age.rows.allSatisfy({ $0.isFinite && $0 >= 0 })
+            else { throw NOLifeFailure.invalid }
+            let same = cursor?.session == next.session && world == reply.world
+            if !same && !vital.reset { throw NOLifeFailure.snapshotChanged }
+            if same, let previous=cursor {
+                guard zip(previous.vector,next.vector).allSatisfy({ (Int64($0.0) ?? -1) <= (Int64($0.1) ?? -1) }) else {
+                    throw NOLifeFailure.snapshotChanged
+                }
+            }
+            var nextResidents = vital.reset ? [:] : residents
+            var nextAges = age.reset || !same || !age.ready ? [:] : ages
+            for id in vital.removed { nextResidents.removeValue(forKey:id); nextAges.removeValue(forKey:id) }
+            for (i,id) in vital.ids.enumerated() {
+                nextResidents[id] = Array(vital.rows[(i*8)..<(i*8+8)])
+            }
+            if age.ready {
+                for (i,id) in age.ids.enumerated() where nextResidents[id] != nil {
+                    nextAges[id] = Array(age.rows[(i*4)..<(i*4+4)])
+                }
+            }
+            nextAges = nextAges.filter { nextResidents[$0.key] != nil }
+            guard nextResidents.count <= 100 else { throw NOLifeFailure.invalid }
+            // Publish only after the entire receipt passes validation.
+            residents=nextResidents; ages=nextAges; cursor=next; world=reply.world
+            environment=env; nutrients=nutrient; stocks=stock; fields=fieldMasks
+        }
+    }
+}
