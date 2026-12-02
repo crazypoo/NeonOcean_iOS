@@ -1882,3 +1882,12 @@
 
 "observe.growth.longTitle" = "成長時間線";
 "observe.growth.longHint" = "最多顯示12份已儲存的採樣，並非連續的終生曲線。儲存時間為本地時間，年齡為模擬生物時間；恢復存檔或遷徙可能縮短紀錄。";
+
+"observe.calendar.title" = "紀錄日期統計 · UTC";
+"observe.calendar.hint" = "按首次保留的存檔時間統計，不代表事件實際發生時間。週一為一週起點，統計截至目前存檔，未知日期不計入。";
+"observe.calendar.day" = "今日（UTC）";
+"observe.calendar.week" = "本週（UTC）";
+"observe.calendar.month" = "本月（UTC）";
+"observe.calendar.unknown" = "紀錄日期未知";
+"observe.calendar.recorded" = "首次紀錄（本地時間）";
+"observe.calendar.missing" = "無紀錄時間";
