@@ -4,6 +4,28 @@ import CryptoKit
 @testable import NeonOcean_iOS
 
 nonisolated final class NODeviceContractTests: XCTestCase {
+    func testSharedObservationEventsAreOptionalAndBounded() throws {
+        let base:[String:Any]=["available":true,"version":1,"state":"observation_only","members":1,
+            "visitors":0,"visitorLimit":32,"regions":[],"ecologyWrites":false]
+        func decode(_ object:[String:Any]) throws -> NOSharedStatusV1 {
+            let value=try JSONDecoder().decode(NOSharedStatusV1.self,from:JSONSerialization.data(withJSONObject:object))
+            try value.validate()
+            return value
+        }
+        XCTAssertNil(try decode(base).eventFeed)
+        let event:[String:Any]=["sequence":1,"id":String(repeating:"b",count:64),"kind":"members_changed",
+                               "before":0,"after":1,"sampledAt":1000.0]
+        var state=base
+        state["eventFeed"]=["stream":String(repeating:"a",count:32),"events":[event]]
+        XCTAssertEqual(try decode(state).eventFeed?.events.count,1)
+        var bad=event;bad["kind"]="migration"
+        state["eventFeed"]=["stream":String(repeating:"a",count:32),"events":[bad]]
+        XCTAssertThrowsError(try decode(state))
+        bad=event;bad["sequence"]=3;bad["id"]=String(repeating:"c",count:64)
+        state["eventFeed"]=["stream":String(repeating:"a",count:32),"events":[event,bad]]
+        XCTAssertThrowsError(try decode(state))
+    }
+
     func testSharedDisplayPreviewBoundsAndBackwardCompatibility() throws {
         let base:[String:Any]=["available":true,"version":1,"state":"observation_only","members":1,
             "visitors":2,"visitorLimit":32,"regions":[["region":String(repeating:"a",count:64),"compatible":true,"visitors":2]],"ecologyWrites":false]
