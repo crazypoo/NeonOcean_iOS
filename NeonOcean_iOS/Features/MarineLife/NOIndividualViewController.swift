@@ -269,6 +269,7 @@ final class NOObserveHistoryViewController:NODeviceAwareViewController {
     private var stamp:NOLifeStamp?
     private var page:NOObserveHistoryPage?
     private var busy=false
+    private var invalidated=false
     private var built=false
     private var errorKey:String?
     private var filters:[String] { ["all"]+NOObserveArchive.kinds.sorted() }
@@ -289,11 +290,15 @@ final class NOObserveHistoryViewController:NODeviceAwareViewController {
         load(offset:0,reset:true)
     }
     private var valid:Bool {
-        deviceSession.snapshot.connectionGeneration==generation &&
+        !invalidated && deviceSession.snapshot.connectionGeneration==generation &&
         deviceSession.snapshot.dashboard.status?.world==expectedWorld
     }
     override func renderDevice(_ snapshot:NODeviceSnapshot) {
         super.renderDevice(snapshot)
+        if !valid {
+            invalidated=true
+            page=nil;stamp=nil;errorKey=nil
+        }
         if built { draw() }
     }
     private func titleFor(_ value:String)->String {
@@ -304,7 +309,7 @@ final class NOObserveHistoryViewController:NODeviceAwareViewController {
         let sheet=UIAlertController(title:NOL10n.text("observe.history.filter"),message:nil,preferredStyle:.actionSheet)
         for value in filters {
             sheet.addAction(UIAlertAction(title:titleFor(value),style:.default) { [weak self] _ in
-                guard let self else { return }
+                guard let self,self.valid,!self.busy else { return }
                 self.kind=value;self.load(offset:0,reset:true)
             })
         }
@@ -320,6 +325,9 @@ final class NOObserveHistoryViewController:NODeviceAwareViewController {
         let session=deviceSession,generation=generation,world=expectedWorld,uuid=uuid,kind=kind,sid=stamp?.id
         draw()
         Task { [weak self] in
+            defer {
+                if let self { self.busy=false;self.draw() }
+            }
             do {
                 let raw=try await session.queryLife(.observeHistory(uuid:uuid,world:world,snapshotId:sid,offset:offset,limit:12,kind:kind),generation:generation)
                 let incoming=try NODeviceDecoder.decode(NOObserveHistoryPage.self,from:raw)
@@ -331,8 +339,6 @@ final class NOObserveHistoryViewController:NODeviceAwareViewController {
                 self.errorKey=NOLifePresentation.error(error)
                 if error as? NOLifeFailure == .snapshotChanged { self.page=nil;self.stamp=nil }
             }
-            guard let self else { return }
-            self.busy=false;self.draw()
         }
     }
     private func draw() {
