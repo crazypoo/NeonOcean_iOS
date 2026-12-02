@@ -371,10 +371,23 @@ final class NOObserveHistoryViewController:NODeviceAwareViewController {
             }
             rows.addArrangedSubview(f.field("observe.calendar.unknown",String(calendar.unknown)))
         }
+        if let calendar=page.occurrenceCalendar {
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text("observe.occurrence.title")+" · "+calendar.timezone,style:.headline))
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text("observe.occurrence.hint"),secondary:true))
+            for period in ["day","week","month"] {
+                rows.addArrangedSubview(f.field("observe.calendar.zone."+period,String(calendar.counts[period] ?? 0)))
+            }
+            rows.addArrangedSubview(f.field("observe.calendar.unknown",String(calendar.unknown)))
+        }
         rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.loaded")+" "+String(offset+events.count)+"/"+String(total),secondary:true))
         if events.isEmpty { rows.addArrangedSubview(NOComponents.label(NOL10n.text("observe.archive.empty"),secondary:true)) }
         for event in events {
             rows.addArrangedSubview(f.field("observe.archive.event."+String(event.kind.dropFirst("creature.life.".count)),f.age(event.lifeTime)))
+            if let time=event.occurredAt {
+                rows.addArrangedSubview(f.field("observe.occurrence.time",Date(timeIntervalSince1970:time).formatted(date:.abbreviated,time:.standard)))
+            } else if page.occurrenceCalendar != nil {
+                rows.addArrangedSubview(NOComponents.label(NOL10n.text("observe.occurrence.unknown"),secondary:true))
+            }
             if let time=event.recordedAt {
                 rows.addArrangedSubview(f.field("observe.calendar.recorded",Date(timeIntervalSince1970:time).formatted(date:.abbreviated,time:.standard)))
             } else if page.recordedCalendar != nil {
