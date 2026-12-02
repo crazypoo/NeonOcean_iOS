@@ -356,7 +356,7 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
         let action:String
         let reason:String
         let tick:Int64
-        static let reasons:[String:Set<String>]=["anchored":["anchored"],"nearby_threat":["escape"],"eligible_prey":["pursuit"],"surface_route":["surface"],"air_due":["surface"],"territory_retreat":["retreat"],"compatible_food":["feed"],"active_pair":["courtship"],"territory_goal":["territory","challenge"],"parental_guard":["guard"],"combat_goal":["combat_retreat","combat_rest","defend","intervene"],"nursery_goal":["nursery"]]
+        static let reasons:[String:Set<String>]=["anchored":["anchored"],"nearby_threat":["escape"],"eligible_prey":["pursuit"],"surface_route":["surface"],"air_due":["surface"],"territory_retreat":["retreat"],"compatible_food":["feed"],"active_pair":["courtship"],"territory_goal":["territory","challenge"],"parental_guard":["guard"],"combat_goal":["combat_retreat","combat_rest","defend","intervene"],"nursery_goal":["nursery"],"baseline_cruise":["cruise"],"nursing_follow":["follow"],"parent_follow":["follow"],"child_guidance":["follow"],"local_ecology_goal":["territory","challenge","retreat","scavenge","guard","follow"],"seasonal_steering":["cruise"],"ice_rest":["cruise"],"environment_refuge":["cruise"],"cognitive_goal":["cruise"],"local_micro_route":["cruise"]]
         func validate(action expected:String?) throws {
             guard scope=="selected_steering_branch",action==expected,tick>=0,tick<9_007_199_254_740_992,
                   Self.reasons[reason]?.contains(action)==true else { throw NOLifeFailure.invalid }
