@@ -3,6 +3,19 @@ import XCTest
 @testable import NeonOcean_iOS
 
 nonisolated final class NOLifeModelTests: XCTestCase {
+    func testObserveArchiveSafeRetainedHistory() throws {
+        let source=Data(#"{"version":1,"scope":"retained_committed_simulation","lifeClock":100,"state":"living","bornAt":null,"deathAt":null,"removedAt":null,"ageAtDeath":null,"arrivedFromWorld":false,"departedToWorld":false,"current":{"ageSeconds":50,"healthIndex":80,"stage":"juvenile","growthFactor":0.7},"events":[{"kind":"creature.life.milestone","sequence":1,"lifeTime":40}],"retainedTotal":1,"historyComplete":false}"#.utf8)
+        let valid=try JSONDecoder().decode(NOObserveArchive.self,from:source)
+        try valid.validate()
+        XCTAssertEqual(valid.current?.growthFactor,0.7)
+        let raw=try XCTUnwrap(JSONSerialization.jsonObject(with:source) as? [String:Any])
+        for (key,value) in [("historyComplete",true as Any),("retainedTotal",0 as Any),("state","deceased" as Any),("events",[["kind":"creature.eco.strike","sequence":1,"lifeTime":40]] as Any)] {
+            var bad=raw;bad[key]=value
+            let decoded=try JSONDecoder().decode(NOObserveArchive.self,from:JSONSerialization.data(withJSONObject:bad))
+            XCTAssertThrowsError(try decoded.validate())
+        }
+    }
+
     func testLifeSummaryAndHealthHistory() throws {
         let data=Data(#"{"stage":"subadult","ageScale":365,"reproductionScale":30,"remainingLow":100,"remainingHigh":200,"referenceKind":"representative","dietStage":"standard"}"#.utf8)
         let summary=try JSONDecoder().decode(NOLifeSummary.self,from:data)

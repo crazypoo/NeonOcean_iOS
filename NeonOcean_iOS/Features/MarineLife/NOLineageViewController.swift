@@ -99,6 +99,9 @@ final class NOLineageViewController: NODeviceAwareViewController {
             f.field("life.deathAt", r.deathAt.map(f.age) ?? NOL10n.text("life.noRecordedDeath")),
             f.field("life.deathCause", r.deathCause.map { NOL10n.text("companion.cause."+$0) } ?? NOL10n.text("life.unknown"))
         ]))
+        if let archive=r.observeV1 {
+            body.addArrangedSubview(f.observationArchive(archive))
+        }
         if r.deathAt != nil {
             body.addArrangedSubview(NOComponents.card([
                 NOComponents.label(NOL10n.text("companion.memorial"),style:.headline),

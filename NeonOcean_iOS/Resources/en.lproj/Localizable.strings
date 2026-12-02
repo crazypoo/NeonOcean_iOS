@@ -1809,3 +1809,28 @@
 "observe.target.dead" = "Observed creature died";
 "observe.target.unavailable" = "Target unavailable";
 "observe.visible" = "Visible / total";
+
+/* NEON-OBSERVE retained life archive */
+"observe.archive.title" = "Life observation archive";
+"observe.archive.disclaimer" = "Recorded simulation only. Earlier events may be missing. Not a complete life history or measured biology.";
+"observe.archive.state" = "Record state";
+"observe.archive.clock" = "Simulation clock";
+"observe.archive.growth" = "Game growth factor";
+"observe.archive.arrived" = "Arrived from another world";
+"observe.archive.departed" = "Departed to another world";
+"observe.archive.events" = "Retained events";
+"observe.archive.empty" = "No retained events; this does not mean nothing happened.";
+"observe.archive.state.living" = "Living";
+"observe.archive.state.deceased" = "Deceased";
+"observe.archive.state.migrated" = "Migrated";
+"observe.archive.state.removed" = "Removed";
+"observe.archive.state.unknown" = "Unknown";
+"observe.archive.event.birth" = "Birth";
+"observe.archive.event.arrival" = "Arrival";
+"observe.archive.event.milestone" = "Growth milestone";
+"observe.archive.event.courtship" = "Courtship";
+"observe.archive.event.brood" = "Brood";
+"observe.archive.event.mutation" = "Mutation";
+"observe.archive.event.rest" = "Rest";
+"observe.archive.event.sex_change" = "Sex change";
+"observe.archive.event.egg_handoff" = "Egg handoff";

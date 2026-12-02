@@ -145,6 +145,9 @@ final class NOIndividualViewController: NODeviceAwareViewController {
             f.field("life.school", f.yes(v.spec.school)),
             f.field("life.partner", v.partnerUUID.isEmpty ? NOL10n.text("life.none") : v.partnerUUID)
         ]))
+        if let archive=v.observeV1 {
+            body.addArrangedSubview(f.observationArchive(archive))
+        }
         if let summary=v.lifeSummary {
             body.addArrangedSubview(NOComponents.card([
                 NOComponents.label(NOL10n.text("companion.growth"),style:.headline),

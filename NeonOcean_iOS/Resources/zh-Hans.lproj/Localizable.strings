@@ -1809,3 +1809,28 @@
 "observe.target.dead" = "观察目标已死亡";
 "observe.target.unavailable" = "目标暂不可见";
 "observe.visible" = "可见 / 总数";
+
+/* NEON-OBSERVE retained life archive */
+"observe.archive.title" = "生命观察档案";
+"observe.archive.disclaimer" = "仅显示已记录的模拟事件，早期记录可能缺失，并非完整生命史或实测生物学数据。";
+"observe.archive.state" = "档案状态";
+"observe.archive.clock" = "模拟时钟";
+"observe.archive.growth" = "游戏成长系数";
+"observe.archive.arrived" = "从其他世界迁入";
+"observe.archive.departed" = "迁往其他世界";
+"observe.archive.events" = "保留事件";
+"observe.archive.empty" = "没有保留事件，不代表没有发生过。";
+"observe.archive.state.living" = "存活";
+"observe.archive.state.deceased" = "已死亡";
+"observe.archive.state.migrated" = "已迁出";
+"observe.archive.state.removed" = "已移除";
+"observe.archive.state.unknown" = "未知";
+"observe.archive.event.birth" = "出生";
+"observe.archive.event.arrival" = "迁入";
+"observe.archive.event.milestone" = "成长里程碑";
+"observe.archive.event.courtship" = "求偶";
+"observe.archive.event.brood" = "孕育";
+"observe.archive.event.mutation" = "遗传突变";
+"observe.archive.event.rest" = "休息";
+"observe.archive.event.sex_change" = "性别转换";
+"observe.archive.event.egg_handoff" = "卵交接";

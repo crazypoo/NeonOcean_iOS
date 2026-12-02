@@ -2,6 +2,34 @@ import UIKit
 
 @MainActor
 enum NOLifePresentation {
+    static func observationArchive(_ archive:NOObserveArchive) -> UIView {
+        var rows:[UIView]=[
+            NOComponents.label(NOL10n.text("observe.archive.title"),style:.headline),
+            NOComponents.label(NOL10n.text("observe.archive.disclaimer"),secondary:true),
+            field("observe.archive.state",NOL10n.text("observe.archive.state."+archive.state)),
+            field("observe.archive.clock",age(archive.lifeClock))
+        ]
+        if let current=archive.current {
+            rows.append(field("life.age",biologicalAge(current.ageSeconds)))
+            rows.append(field("life.stage",term("stage",current.stage)))
+            rows.append(field("life.health",number(current.healthIndex)+"/100"))
+            if let growth=current.growthFactor { rows.append(field("observe.archive.growth",number(growth)+"×")) }
+        }
+        if let born=archive.bornAt { rows.append(field("life.bornAt",age(born))) }
+        if let died=archive.deathAt { rows.append(field("life.deathAt",age(died))) }
+        if let ageAtDeath=archive.ageAtDeath { rows.append(field("companion.ageAtDeath",biologicalAge(ageAtDeath))) }
+        if let removed=archive.removedAt { rows.append(field("companion.removedAt",age(removed))) }
+        if archive.arrivedFromWorld { rows.append(NOComponents.label(NOL10n.text("observe.archive.arrived"),secondary:true)) }
+        if archive.departedToWorld { rows.append(NOComponents.label(NOL10n.text("observe.archive.departed"),secondary:true)) }
+        rows.append(NOComponents.label(NOL10n.text("observe.archive.events")+" · "+String(archive.events.count)+"/"+String(archive.retainedTotal),style:.headline))
+        if archive.events.isEmpty { rows.append(NOComponents.label(NOL10n.text("observe.archive.empty"),secondary:true)) }
+        for event in archive.events {
+            let kind=String(event.kind.dropFirst("creature.life.".count))
+            rows.append(field("observe.archive.event."+kind,age(event.lifeTime)))
+        }
+        return NOComponents.card(rows)
+    }
+
     static func behavior(_ raw: String) -> String {
         let key = "life.behavior." + raw
         let name = NOL10n.text(key)
