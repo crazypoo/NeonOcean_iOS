@@ -315,6 +315,29 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
             guard items.reduce(0,{$0+$1.retainedCount})<=2040 else { throw NOLifeFailure.invalid }
         }
     }
+    struct MigrationHistory:Decodable,Sendable {
+        struct Item:Decodable,Sendable {
+            let snapshotId:Int64
+            let direction:String
+            let recordedAt:Double
+            let lifeTime:Double?
+            let reason:String
+        }
+        let scope:String
+        let complete:Bool
+        let items:[Item]
+        func validate(clock:Double) throws {
+            guard scope=="committed_local_ownership_transfers",!complete,items.count<=12,
+                  items.allSatisfy({$0.snapshotId>0 && $0.snapshotId<9_007_199_254_740_992 &&
+                      ["arrival","departure"].contains($0.direction) && ["manual","seasonal"].contains($0.reason) &&
+                      $0.recordedAt.isFinite && (0...253_402_300_799).contains($0.recordedAt) &&
+                      ($0.lifeTime.map({$0.isFinite && (0...clock).contains($0)}) ?? true)}) else { throw NOLifeFailure.invalid }
+            for (newer,older) in zip(items,items.dropFirst()) {
+                guard newer.snapshotId>older.snapshotId else { throw NOLifeFailure.invalid }
+            }
+        }
+    }
+    let migrationHistory:MigrationHistory?
     let growthHistory:GrowthHistory?
     let longGrowthHistory:GrowthHistory?
     let learning:Learning?
@@ -349,6 +372,7 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
         try growthHistory?.validate(clock:lifeClock)
         try longGrowthHistory?.validate(clock:min(lifeClock,deathAt ?? lifeClock,removedAt ?? lifeClock),longitudinal:true)
         try learning?.validate()
+        try migrationHistory?.validate(clock:lifeClock)
         if let current {
             guard state=="living",current.ageSeconds.isFinite,(0...1e15).contains(current.ageSeconds),
                   NOLifeValidation.score(current.healthIndex),["juvenile","subadult","adult","elder"].contains(current.stage),
