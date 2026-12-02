@@ -346,6 +346,31 @@ nonisolated struct NOSharedStatusV1: Decodable, Sendable {
         let compatible:Bool
         let visitors:Int
     }
+    struct DisplayLayout: Decodable, Sendable {
+        struct Screen: Decodable, Sendable {
+            let local:Bool
+            let rect:[Double]
+        }
+        let extent:[Double]
+        let screens:[Screen]
+        func validate(members:Int, regions:Int) throws {
+            func unit(_ x:Double)->Bool { x.isFinite && (0...1).contains(x) }
+            guard extent.count==2,extent.allSatisfy({unit($0) && $0>0}),
+                  (2...5).contains(screens.count),screens.count<=members+1,
+                  screens.count==regions+1,screens.filter(\.local).count==1 else { throw NOLifeFailure.invalid }
+            for (index,screen) in screens.enumerated() {
+                let r=screen.rect
+                guard r.count==4,r.allSatisfy(unit),r[2]>0,r[3]>0,
+                      r[0]+r[2]<=extent[0]+0.000001,r[1]+r[3]<=extent[1]+0.000001 else { throw NOLifeFailure.invalid }
+                for previous in screens.prefix(index) {
+                    let p=previous.rect
+                    if min(r[0]+r[2],p[0]+p[2])-max(r[0],p[0])>0.000001 &&
+                        min(r[1]+r[3],p[1]+p[3])-max(r[1],p[1])>0.000001 { throw NOLifeFailure.invalid }
+                }
+            }
+        }
+    }
+    let displayLayout:DisplayLayout?
     let available:Bool
     let version:Int
     let ecologyWrites:Bool
@@ -357,7 +382,7 @@ nonisolated struct NOSharedStatusV1: Decodable, Sendable {
     func validate() throws {
         guard version==1,!ecologyWrites else { throw NOLifeFailure.invalid }
         if !available {
-            guard state==nil,members==nil,visitors==nil,visitorLimit==nil,regions==nil else { throw NOLifeFailure.invalid }
+            guard state==nil,members==nil,visitors==nil,visitorLimit==nil,regions==nil,displayLayout==nil else { throw NOLifeFailure.invalid }
             return
         }
         guard let state,let members,let visitors,visitorLimit==32,let regions,
@@ -366,5 +391,9 @@ nonisolated struct NOSharedStatusV1: Decodable, Sendable {
               Set(regions.map(\.region)).count==regions.count,
               regions.allSatisfy({NOSharedContract.hex64($0.region) && (0...8).contains($0.visitors)}),
               regions.reduce(0,{$0+$1.visitors})==visitors else { throw NOLifeFailure.invalid }
+        if let displayLayout {
+            guard regions.allSatisfy(\.compatible) else { throw NOLifeFailure.invalid }
+            try displayLayout.validate(members:members,regions:regions.count)
+        }
     }
 }
