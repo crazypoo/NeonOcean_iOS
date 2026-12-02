@@ -19,7 +19,7 @@ nonisolated enum NODeviceCommand: Sendable {
     case relations(offset: Int, limit: Int)
     case individual(uuid: String)
     case lineage(uuid: String)
-    case observeHistory(uuid:String,world:NOPopulationWorld?,snapshotId:Int64?,offset:Int,limit:Int,kind:String)
+    case observeHistory(uuid:String,world:NOPopulationWorld?,snapshotId:Int64?,offset:Int,limit:Int,kind:String,timezone:String?=nil)
     var rawValue: String {
         switch self {
         case .foodWeb: "food_web"
@@ -65,6 +65,7 @@ nonisolated enum NODeviceCommand: Sendable {
             var eventCursor:NOWorlds.EventCursor? = nil
             var kind:String? = nil
             var species:String? = nil
+            var timezone:String? = nil
         }
         var request = Request(op: rawValue)
         switch self {
@@ -112,13 +113,14 @@ nonisolated enum NODeviceCommand: Sendable {
         case .oceanBiomes(let id):
             guard NOOceanBootstrap.oceans.contains(id) else { throw NOLifeFailure.invalid }
             request.oceanId = id
-        case .observeHistory(let uuid,let world,let sid,let offset,let limit,let kind):
+        case .observeHistory(let uuid,let world,let sid,let offset,let limit,let kind,let timezone):
             guard NOLifeValidation.validID(uuid),world.map({$0.valid}) ?? true,
                   (0...4096).contains(offset),(1...12).contains(limit),
                   sid.map({$0>0 && $0<9_007_199_254_740_992}) ?? (offset==0),
                   kind=="all" || NOObserveArchive.kinds.contains(kind) else { throw NOLifeFailure.invalid }
             request.uuid=uuid;request.worldId=world?.id;request.worldEpoch=world?.epoch
-            request.snapshotId=sid;request.offset=offset;request.limit=limit;request.kind=kind
+            guard timezone.map({$0.count<=64 && TimeZone(identifier:$0) != nil}) ?? true else { throw NOLifeFailure.invalid }
+            request.snapshotId=sid;request.offset=offset;request.limit=limit;request.kind=kind;request.timezone=timezone
         case .individual(let uuid), .lineage(let uuid):
             guard NOLifeValidation.validID(uuid) else { throw NOLifeFailure.invalid }
             request.uuid = uuid // preserve exact server key casing
