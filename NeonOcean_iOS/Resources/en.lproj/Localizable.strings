@@ -1959,3 +1959,17 @@
 "observe.decision.environment_refuge" = "Environmental refuge";
 "observe.decision.cognitive_goal" = "Cognition goal";
 "observe.decision.local_micro_route" = "Local micro-habitat route";
+
+"shared.title" = "Shared ocean";
+"shared.hint" = "Read-only snapshot of authenticated observation sessions. Refresh to check current membership. This does not merge the ecology.";
+"shared.failed" = "Could not read shared status";
+"shared.unavailable" = "Shared observation manager is unavailable or disabled";
+"shared.independent" = "Independent ocean";
+"shared.observation" = "Shared observation only";
+"shared.members" = "Authenticated peers";
+"shared.visitors" = "Visitor projections";
+"shared.region" = "Remote region";
+"shared.compatibility" = "Compatibility";
+"shared.match" = "Matching descriptor";
+"shared.restricted" = "Restricted compatibility";
+"shared.readAt" = "Last read";
