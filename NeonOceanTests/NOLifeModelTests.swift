@@ -18,6 +18,17 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         XCTAssertThrowsError(try page.validate(uuid:uid,world:world,kind:"creature.life.rest",snapshot:3,offset:0,limit:12))
     }
 
+    func testObserveSelectedBranchAndCrossWorldRoute() throws {
+        let evidence=try JSONDecoder().decode(NOObserveArchive.DecisionEvidence.self,from:Data(#"{"scope":"selected_steering_branch","action":"surface","reason":"air_due","tick":42}"#.utf8))
+        try evidence.validate(action:"surface")
+        XCTAssertThrowsError(try evidence.validate(action:"feed"))
+        let route=try JSONDecoder().decode(NOObserveArchive.MigrationRoute.self,from:Data(#"{"scope":"retained_committed_route","complete":false,"items":[{"ordinal":1,"sourceBiome":"atlantic_shelf","targetBiome":"arctic_shelf","recordedAt":1000,"reason":"manual"},{"ordinal":2,"sourceBiome":"arctic_shelf","targetBiome":"pacific_kelp","recordedAt":1100,"reason":"seasonal"}]}"#.utf8))
+        try route.validate()
+        let occurrence=try JSONDecoder().decode(NOObserveHistoryPage.RecordedCalendar.self,from:Data(#"{"timezone":"UTC","basis":"runtime_event_creation","asOf":1000,"known":1,"unknown":2,"counts":{"day":1,"week":1,"month":1}}"#.utf8))
+        try occurrence.validate(total:3,savedAt:1000,expectedBasis:"runtime_event_creation")
+        XCTAssertThrowsError(try occurrence.validate(total:3,savedAt:1000))
+    }
+
     func testObserveRecordedCalendarBounds() throws {
         func decode(_ counts:[String:Int],known:Int=3,unknown:Int=2,zone:String="UTC") throws -> NOObserveHistoryPage.RecordedCalendar {
             let raw:[String:Any]=["timezone":zone,"basis":"first_retained_commit","asOf":1000,"known":known,"unknown":unknown,"counts":counts]
