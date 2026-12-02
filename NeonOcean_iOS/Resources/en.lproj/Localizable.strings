@@ -1907,3 +1907,11 @@
 
 "observe.roster.title" = "Full ocean species roster";
 "observe.roster.hint" = "Browse all species in the committed world, then filter individuals. Pages cannot mix snapshots; refresh if the snapshot changes.";
+
+"observe.migration.title" = "Recorded ownership transfers";
+"observe.migration.hint" = "Only actual transfers committed in this world are shown; no path or complete cross-world history is inferred.";
+"observe.migration.arrival" = "Arrival";
+"observe.migration.departure" = "Departure";
+"observe.migration.reason" = "Transfer type";
+"observe.migration.manual" = "Manual";
+"observe.migration.seasonal" = "Seasonal";
