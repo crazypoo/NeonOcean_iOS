@@ -1856,3 +1856,26 @@
 "observe.species.title" = "筛选观察物种";
 "observe.species.all" = "全部已加载物种";
 "observe.species.hint" = "仅筛选已加载个体，不改变海洋馆或未加载记录。";
+
+/* NEON-OBSERVE retained evidence */
+"observe.growth.title" = "近期成长记录";
+"observe.growth.hint" = "最多显示三份保留存档，并非连续终身曲线。存档日期为本地时间，年龄为模拟生物时间。";
+"observe.growth.empty" = "没有保留的成长采样。";
+"observe.growth.saved" = "存档时间";
+"observe.learning.title" = "学习记忆";
+"observe.learning.hint" = "按类型统计游戏内保留的记忆。记忆淘汰后次数可能减少，不是终身总数，也不能证明主观意图。";
+"observe.learning.empty" = "没有保留的记忆，过去的学习记录可能已缺失。";
+"observe.learning.kind.visit" = "到访地点";
+"observe.learning.kind.food" = "食物记忆";
+"observe.learning.kind.danger" = "危险记忆";
+"observe.learning.kind.team" = "团队记忆";
+"observe.learning.kind.observed" = "观察行为";
+"observe.learning.kind.orca_fish_attack" = "鱼类 · 攻击技巧";
+"observe.learning.kind.orca_fish_drive" = "鱼类 · 驱赶技巧";
+"observe.learning.kind.orca_fish_intercept" = "鱼类 · 拦截技巧";
+"observe.learning.kind.orca_mammal_attack" = "海洋哺乳动物 · 攻击技巧";
+"observe.learning.kind.orca_mammal_drive" = "海洋哺乳动物 · 驱赶技巧";
+"observe.learning.kind.orca_mammal_intercept" = "海洋哺乳动物 · 拦截技巧";
+"observe.learning.kind.orca_shark_attack" = "鲨鱼 · 攻击技巧";
+"observe.learning.kind.orca_shark_drive" = "鲨鱼 · 驱赶技巧";
+"observe.learning.kind.orca_shark_intercept" = "鲨鱼 · 拦截技巧";

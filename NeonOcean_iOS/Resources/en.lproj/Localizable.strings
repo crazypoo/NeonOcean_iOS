@@ -1856,3 +1856,26 @@
 "observe.species.title" = "Filter observed species";
 "observe.species.all" = "All loaded species";
 "observe.species.hint" = "Filters only loaded individuals, not the aquarium or unloaded records.";
+
+/* NEON-OBSERVE retained evidence */
+"observe.growth.title" = "Recent growth samples";
+"observe.growth.hint" = "Up to three retained saves, not a continuous lifetime curve. The save date is local time; age is simulated biological time.";
+"observe.growth.empty" = "No retained growth sample.";
+"observe.growth.saved" = "Save time";
+"observe.learning.title" = "Learning memory";
+"observe.learning.hint" = "Game memory records grouped by type. Counts may shrink when records expire; they are not lifetime totals or proof of intention.";
+"observe.learning.empty" = "No retained memory; past learning may be missing.";
+"observe.learning.kind.visit" = "Visited locations";
+"observe.learning.kind.food" = "Food memory";
+"observe.learning.kind.danger" = "Danger memory";
+"observe.learning.kind.team" = "Team memory";
+"observe.learning.kind.observed" = "Observed behavior";
+"observe.learning.kind.orca_fish_attack" = "Fish · attack technique";
+"observe.learning.kind.orca_fish_drive" = "Fish · drive technique";
+"observe.learning.kind.orca_fish_intercept" = "Fish · intercept technique";
+"observe.learning.kind.orca_mammal_attack" = "Marine mammal · attack technique";
+"observe.learning.kind.orca_mammal_drive" = "Marine mammal · drive technique";
+"observe.learning.kind.orca_mammal_intercept" = "Marine mammal · intercept technique";
+"observe.learning.kind.orca_shark_attack" = "Shark · attack technique";
+"observe.learning.kind.orca_shark_drive" = "Shark · drive technique";
+"observe.learning.kind.orca_shark_intercept" = "Shark · intercept technique";

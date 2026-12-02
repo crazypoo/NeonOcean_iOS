@@ -1856,3 +1856,26 @@
 "observe.species.title" = "篩選觀察物種";
 "observe.species.all" = "全部已載入物種";
 "observe.species.hint" = "僅篩選已載入個體，不改變海洋館或未載入記錄。";
+
+/* NEON-OBSERVE retained evidence */
+"observe.growth.title" = "近期成長紀錄";
+"observe.growth.hint" = "最多顯示三份保留存檔，並非連續終身曲線。存檔日期為本地時間，年齡為模擬生物時間。";
+"observe.growth.empty" = "沒有保留的成長採樣。";
+"observe.growth.saved" = "存檔時間";
+"observe.learning.title" = "學習記憶";
+"observe.learning.hint" = "按類型統計遊戲內保留的記憶。記憶淘汰後次數可能減少，不是終身總數，也不能證明主觀意圖。";
+"observe.learning.empty" = "沒有保留的記憶，過去的學習紀錄可能已缺失。";
+"observe.learning.kind.visit" = "到訪地點";
+"observe.learning.kind.food" = "食物記憶";
+"observe.learning.kind.danger" = "危險記憶";
+"observe.learning.kind.team" = "團隊記憶";
+"observe.learning.kind.observed" = "觀察行為";
+"observe.learning.kind.orca_fish_attack" = "魚類 · 攻擊技巧";
+"observe.learning.kind.orca_fish_drive" = "魚類 · 驅趕技巧";
+"observe.learning.kind.orca_fish_intercept" = "魚類 · 攔截技巧";
+"observe.learning.kind.orca_mammal_attack" = "海洋哺乳動物 · 攻擊技巧";
+"observe.learning.kind.orca_mammal_drive" = "海洋哺乳動物 · 驅趕技巧";
+"observe.learning.kind.orca_mammal_intercept" = "海洋哺乳動物 · 攔截技巧";
+"observe.learning.kind.orca_shark_attack" = "鯊魚 · 攻擊技巧";
+"observe.learning.kind.orca_shark_drive" = "鯊魚 · 驅趕技巧";
+"observe.learning.kind.orca_shark_intercept" = "鯊魚 · 攔截技巧";

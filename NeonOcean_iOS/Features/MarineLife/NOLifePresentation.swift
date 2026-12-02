@@ -15,6 +15,32 @@ enum NOLifePresentation {
             rows.append(field("life.health",number(current.healthIndex)+"/100"))
             if let growth=current.growthFactor { rows.append(field("observe.archive.growth",number(growth)+"×")) }
         }
+        if let history=archive.growthHistory {
+            rows.append(NOComponents.label(NOL10n.text("observe.growth.title"),style:.headline))
+            rows.append(NOComponents.label(NOL10n.text("observe.growth.hint"),secondary:true))
+            if history.samples.isEmpty {
+                rows.append(NOComponents.label(NOL10n.text("observe.growth.empty"),secondary:true))
+            }
+            for sample in history.samples {
+                let saved=Date(timeIntervalSince1970:sample.savedAt).formatted(date:.abbreviated,time:.standard)
+                rows.append(field("observe.growth.saved",saved))
+                rows.append(field("observe.archive.clock",age(sample.lifeClock)))
+                rows.append(field("life.age",biologicalAge(sample.ageSeconds)))
+                rows.append(field("life.stage",term("stage",sample.stage)))
+                rows.append(field("life.health",number(sample.healthIndex)+"/100"))
+                if let factor=sample.growthFactor { rows.append(field("observe.archive.growth",number(factor)+"×")) }
+            }
+        }
+        if let learning=archive.learning {
+            rows.append(NOComponents.label(NOL10n.text("observe.learning.title"),style:.headline))
+            rows.append(NOComponents.label(NOL10n.text("observe.learning.hint"),secondary:true))
+            if learning.items.isEmpty {
+                rows.append(NOComponents.label(NOL10n.text("observe.learning.empty"),secondary:true))
+            }
+            for item in learning.items {
+                rows.append(field("observe.learning.kind."+item.kind,String(item.retainedCount)))
+            }
+        }
         if let born=archive.bornAt { rows.append(field("life.bornAt",age(born))) }
         if let died=archive.deathAt { rows.append(field("life.deathAt",age(died))) }
         if let ageAtDeath=archive.ageAtDeath { rows.append(field("companion.ageAtDeath",biologicalAge(ageAtDeath))) }

@@ -18,6 +18,30 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         XCTAssertThrowsError(try page.validate(uuid:uid,world:world,kind:"creature.life.rest",snapshot:3,offset:0,limit:12))
     }
 
+    func testObserveGrowthAndLearningEvidence() throws {
+        let raw=Data(#"{"scope":"retained_snapshot_samples","complete":false,"samples":[{"snapshotId":2,"savedAt":1000,"lifeClock":10,"ageSeconds":50,"stage":"juvenile","healthIndex":80,"growthFactor":0.7},{"snapshotId":3,"savedAt":1001,"lifeClock":11,"ageSeconds":60,"stage":"juvenile","healthIndex":79,"growthFactor":0.8}]}"#.utf8)
+        let growth=try JSONDecoder().decode(NOObserveArchive.GrowthHistory.self,from:raw)
+        try growth.validate(clock:11)
+        XCTAssertEqual(growth.samples.last?.ageSeconds,60)
+        XCTAssertThrowsError(try growth.validate(clock:10))
+        var bad=try XCTUnwrap(JSONSerialization.jsonObject(with:raw) as? [String:Any])
+        bad["samples"]=try XCTUnwrap(bad["samples"] as? [[String:Any]]).reversed().map{$0}
+        let reverse=try JSONDecoder().decode(NOObserveArchive.GrowthHistory.self,from:JSONSerialization.data(withJSONObject:bad))
+        XCTAssertThrowsError(try reverse.validate(clock:11))
+        let memory=Data(#"{"scope":"retained_world_local_memory","complete":false,"items":[{"kind":"visit","retainedCount":8},{"kind":"food","retainedCount":2}]}"#.utf8)
+        let learning=try JSONDecoder().decode(NOObserveArchive.Learning.self,from:memory)
+        try learning.validate()
+        for source in [
+            #"{"scope":"retained_world_local_memory","complete":true,"items":[]}"#,
+            #"{"scope":"retained_world_local_memory","complete":false,"items":[{"kind":"private","retainedCount":1}]}"#,
+            #"{"scope":"retained_world_local_memory","complete":false,"items":[{"kind":"visit","retainedCount":2041}]}"#,
+            #"{"scope":"retained_world_local_memory","complete":false,"items":[{"kind":"visit","retainedCount":1},{"kind":"visit","retainedCount":2}]}"#
+        ] {
+            let invalid=try JSONDecoder().decode(NOObserveArchive.Learning.self,from:Data(source.utf8))
+            XCTAssertThrowsError(try invalid.validate())
+        }
+    }
+
     func testObserveArchiveSafeRetainedHistory() throws {
         let source=Data(#"{"version":1,"scope":"retained_committed_simulation","lifeClock":100,"state":"living","bornAt":null,"deathAt":null,"removedAt":null,"ageAtDeath":null,"arrivedFromWorld":false,"departedToWorld":false,"current":{"ageSeconds":50,"healthIndex":80,"stage":"juvenile","growthFactor":0.7},"events":[{"kind":"creature.life.milestone","sequence":1,"lifeTime":40}],"retainedTotal":1,"historyComplete":false}"#.utf8)
         let valid=try JSONDecoder().decode(NOObserveArchive.self,from:source)
