@@ -1891,3 +1891,16 @@
 "observe.calendar.unknown" = "Unknown recording date";
 "observe.calendar.recorded" = "First recorded (local time)";
 "observe.calendar.missing" = "Recording time unavailable";
+
+"observe.child.title" = "My ocean diary";
+"observe.child.intro" = "These are saved moments from the simulated aquarium.";
+"observe.child.state.living" = "This animal is living in this aquarium.";
+"observe.child.state.deceased" = "This animal has died in the simulation.";
+"observe.child.state.migrated" = "This animal has moved to another world.";
+"observe.child.state.removed" = "This animal is no longer in this aquarium.";
+"observe.child.state.unknown" = "We do not know the animal's current state from the saved record.";
+"observe.child.growth" = "How I have grown";
+"observe.child.events" = "Recorded moments";
+"observe.child.incomplete" = "Some moments may not have been saved. This is a simulation, not a record of a real wild animal.";
+"observe.child.details" = "Show or hide detailed records";
+"observe.child.detailsHint" = "Expands or collapses the technical archive below.";
