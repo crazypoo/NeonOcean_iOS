@@ -2,6 +2,13 @@ import UIKit
 
 @MainActor
 enum NOEcologyPresentation {
+    /// Presentation only: preserve canonical shape IDs for server filtering.
+    static func bodyType(_ id:String) -> String {
+        let key="population.shape."+id
+        let value=NOL10n.text(key)
+        return value==key ? NOL10n.text("population.shape.unknown") : value
+    }
+
     static func term(_ prefix: String,_ raw: String) -> String {
         let key = "eco." + prefix + "." + raw
         let name = NOL10n.text(key)
