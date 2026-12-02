@@ -3,6 +3,24 @@ import XCTest
 @testable import NeonOcean_iOS
 
 nonisolated final class NOSceneV1Tests: XCTestCase {
+    func testSharedControlOwnerWireAndReply() throws {
+        let world=NOPopulationWorld(id:"legacy",epoch:7)
+        let read=NOSceneCommand.sharedControl(paused:nil,revision:nil,world:world)
+        let write=NOSceneCommand.sharedControl(paused:true,revision:0,world:world)
+        XCTAssertFalse(read.isMutation)
+        XCTAssertTrue(write.isMutation)
+        let envelope=try XCTUnwrap(JSONSerialization.jsonObject(with:write.encoded()) as? [String:Any])
+        XCTAssertEqual(envelope["op"] as? String,"shared_control_v1")
+        XCTAssertEqual(envelope["paused"] as? Bool,true)
+        XCTAssertEqual(envelope["revision"] as? Int,0)
+        XCTAssertEqual(envelope["worldEpoch"] as? Int,7)
+        XCTAssertThrowsError(try NOSceneCommand.sharedControl(paused:true,revision:nil,world:world).encoded())
+        let result=Data(#"{"version":1,"paused":true,"revision":1,"worldId":"legacy","worldEpoch":7,"ecologyWrites":false}"#.utf8)
+        let decoded=try JSONDecoder().decode(NOSharedControlV1.self,from:result)
+        try decoded.validate(world:world)
+        XCTAssertThrowsError(try decoded.validate(world:.init(id:"legacy",epoch:8)))
+    }
+
     func testObservationCameraOwnerWriteWire() throws {
         let world=NOPopulationWorld(id:"legacy",epoch:2)
         let uid="12345678-1234-4234-8234-123456789abc"
