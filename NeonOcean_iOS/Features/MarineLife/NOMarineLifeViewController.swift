@@ -15,6 +15,10 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
     private let search = UISearchBar()
     private var speciesFilter:String?
     private lazy var speciesButton=NOComponents.button(NOL10n.text("observe.species.all"),symbol:"line.3.horizontal.decrease.circle") { [weak self] in self?.chooseSpecies() }
+    private lazy var fullRoster=NOComponents.button(NOL10n.text("observe.roster.title"),symbol:"list.bullet") { [weak self] in
+        guard let self,let generation=self.generation,self.deviceSession.snapshot.dashboard.info?.capabilities.contains("observe_roster_v1")==true else { return }
+        self.navigationController?.pushViewController(NOObserveRosterViewController(deviceSession:self.deviceSession,generation:generation,species:nil),animated:true)
+    }
     private let summary = NOComponents.label("", secondary: true)
     private let rows = UIStackView()
     private let spinner = UIActivityIndicatorView(style: .medium)
@@ -37,7 +41,7 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
         add(NOComponents.button(NOL10n.text("education.title"),symbol:"book") { [weak self] in
             self?.navigationController?.pushViewController(NOEducationIndexViewController(),animated:true)
         })
-        add(companionAlbum)
+        add(companionAlbum);add(fullRoster)
         search.placeholder = NOL10n.text("life.search")
         search.autocapitalizationType = .none
         search.delegate = self
@@ -131,6 +135,8 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
     }
     private func draw(_ snapshot: NODeviceSnapshot) {
         let ready = snapshot.phase == .ready && snapshot.details?.capabilities.contains(.device) == true
+        fullRoster.isHidden = snapshot.dashboard.info?.capabilities.contains("observe_roster_v1") != true
+        fullRoster.isEnabled = snapshot.canQueryLife && !loading
         companionAlbum.isHidden = snapshot.dashboard.info?.capabilities.contains("companions") != true
         companionAlbum.isEnabled = snapshot.canQueryLife && !loading
         reload.isEnabled = snapshot.canQueryLife && !loading
@@ -258,6 +264,100 @@ private final class NOCompanionAlbumViewController:NODeviceAwareViewController {
                 guard session.snapshot.connectionGeneration==generation else { return }
                 NOLifePresentation.clear(self.rows)
                 self.rows.addArrangedSubview(NOComponents.label(NOL10n.text(NOLifePresentation.error(error)),secondary:true))
+            }
+        }
+    }
+}
+
+
+/// Server-filtered view over the complete committed roster, independent of the
+/// legacy 100-row list. Never assembles pages from different snapshots.
+@MainActor
+private final class NOObserveRosterViewController:NODeviceAwareViewController {
+    private let generation:UUID
+    private let world:NOPopulationWorld?
+    private let species:String?
+    private var stamp:NOScaleRosterPage.Stamp?
+    private var offset=0
+    private var busy=false
+    private var invalidated=false
+    private var built=false
+    private let rows=UIStackView()
+    init(deviceSession:NODeviceSession,generation:UUID,species:String?) {
+        self.generation=generation;self.world=deviceSession.snapshot.dashboard.status?.world;self.species=species
+        super.init(deviceSession:deviceSession)
+    }
+    required init?(coder:NSCoder) { nil }
+    private var valid:Bool {
+        !invalidated && deviceSession.snapshot.connectionGeneration==generation && deviceSession.snapshot.dashboard.status?.world==world
+    }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        titleSet(species.map(NOLifePresentation.species) ?? NOL10n.text("observe.roster.title"))
+        heading(species.map(NOLifePresentation.species) ?? NOL10n.text("observe.roster.title"),detail:NOL10n.text("observe.roster.hint"))
+        rows.axis = .vertical;rows.spacing=12;add(rows);built=true
+        load(0,reset:true)
+    }
+    override func renderDevice(_ snapshot:NODeviceSnapshot) {
+        super.renderDevice(snapshot)
+        if !valid {
+            invalidated=true;stamp=nil
+            if built { showMessage("life.connectionChanged",retry:false) }
+        }
+    }
+    private func showMessage(_ key:String,retry:Bool) {
+        NOLifePresentation.clear(rows)
+        rows.addArrangedSubview(NOComponents.label(NOL10n.text(key),secondary:true))
+        if retry { rows.addArrangedSubview(NOComponents.button(NOL10n.text("life.refresh")) { [weak self] in self?.load(0,reset:true) }) }
+    }
+    private func load(_ requested:Int,reset:Bool) {
+        guard valid,!busy,deviceSession.snapshot.canQueryLife else { return }
+        if reset { stamp=nil;offset=0 }
+        let session=deviceSession,expected=stamp,kind=species==nil ? "species":"individuals",species=species
+        busy=true;showMessage("state.loading",retry:false)
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.busy=false }
+            do {
+                let raw=try await session.queryLife(.observeRoster(kind:kind,species:species,offset:requested,limit:20,stamp:expected),generation:self.generation)
+                guard self.valid else { return }
+                NOLifePresentation.clear(self.rows)
+                var next:Int?
+                if let species {
+                    let page=try NODeviceDecoder.decode(NOScaleRosterPage.self,from:raw)
+                    try page.validate(offset:requested,limit:20,expected:expected)
+                    guard let stamp=page.stamp,stamp.worldId==self.world?.id,stamp.worldEpoch==self.world?.epoch,let items=page.items,items.allSatisfy({$0.species==species}) else { throw NOLifeFailure.invalid }
+                    self.stamp=stamp;next=page.nextOffset
+                    self.rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.loaded")+" "+String(requested+items.count)+"/"+String(page.total ?? 0),secondary:true))
+                    for item in items {
+                        let id=item.uuid.uuidString.lowercased()
+                        let row=NOComponents.row(title:NOLifePresentation.species(item.species),detail:id,symbol:"fish") { [weak self] in
+                            guard let self,self.valid else { return }
+                            self.navigationController?.pushViewController(NOIndividualViewController(deviceSession:session,generation:self.generation,uuid:id),animated:true)
+                        }
+                        row.accessibilityHint=NOL10n.text("life.individual")
+                        self.rows.addArrangedSubview(row)
+                    }
+                } else {
+                    let page=try NODeviceDecoder.decode(NOObserveSpeciesPage.self,from:raw)
+                    let stamp=try page.validate(offset:requested,limit:20,expected:expected)
+                    guard stamp.worldId==self.world?.id,stamp.worldEpoch==self.world?.epoch,let items=page.items else { throw NOLifeFailure.invalid }
+                    self.stamp=stamp;next=page.nextOffset
+                    self.rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.loaded")+" "+String(requested+items.count)+"/"+String(page.total ?? 0),secondary:true))
+                    for item in items {
+                        self.rows.addArrangedSubview(NOComponents.row(title:NOLifePresentation.species(item.species),detail:String(item.count),symbol:"fish") { [weak self] in
+                            guard let self,self.valid else { return }
+                            self.navigationController?.pushViewController(NOObserveRosterViewController(deviceSession:session,generation:self.generation,species:item.species),animated:true)
+                        })
+                    }
+                }
+                self.offset=requested
+                self.rows.addArrangedSubview(NOComponents.button(NOL10n.text("life.refresh")) { [weak self] in self?.load(0,reset:true) })
+                if requested>0 { self.rows.addArrangedSubview(NOComponents.button(NOL10n.text("life.previous")) { [weak self] in self?.load(max(0,requested-20),reset:false) }) }
+                if let next { self.rows.addArrangedSubview(NOComponents.button(NOL10n.text("life.more")) { [weak self] in self?.load(next,reset:false) }) }
+            } catch {
+                guard self.valid else { return }
+                self.stamp=nil;self.showMessage(NOLifePresentation.error(error),retry:true)
             }
         }
     }
