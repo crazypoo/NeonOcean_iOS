@@ -1882,3 +1882,12 @@
 
 "observe.growth.longTitle" = "Retained growth timeline";
 "observe.growth.longHint" = "Up to 12 saved samples, not a continuous lifetime curve. Save time is local time; age is simulated biological time. Recovery and migration can shorten the record.";
+
+"observe.calendar.title" = "Recorded events · UTC";
+"observe.calendar.hint" = "Counts use first retained save time, not the actual occurrence time. Week starts Monday; periods end at the shown snapshot. Unknown dates are excluded.";
+"observe.calendar.day" = "Today (UTC)";
+"observe.calendar.week" = "This week (UTC)";
+"observe.calendar.month" = "This month (UTC)";
+"observe.calendar.unknown" = "Unknown recording date";
+"observe.calendar.recorded" = "First recorded (local time)";
+"observe.calendar.missing" = "Recording time unavailable";
