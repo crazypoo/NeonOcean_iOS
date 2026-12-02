@@ -1948,3 +1948,14 @@
 "observe.occurrence.hint" = "Only recorded runtime event creation times are counted. Offline or old events may have no time.";
 "observe.occurrence.time" = "Created (local time)";
 "observe.occurrence.unknown" = "Creation time unknown";
+
+"observe.decision.baseline_cruise" = "Ordinary cruise";
+"observe.decision.nursing_follow" = "Nursing follow";
+"observe.decision.parent_follow" = "Parent follow";
+"observe.decision.child_guidance" = "Guided by parent";
+"observe.decision.local_ecology_goal" = "Local ecology goal";
+"observe.decision.seasonal_steering" = "Seasonal steering";
+"observe.decision.ice_rest" = "Ice resting platform";
+"observe.decision.environment_refuge" = "Environmental refuge";
+"observe.decision.cognitive_goal" = "Cognition goal";
+"observe.decision.local_micro_route" = "Local micro-habitat route";
