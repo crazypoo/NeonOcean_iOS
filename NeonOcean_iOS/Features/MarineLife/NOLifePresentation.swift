@@ -48,6 +48,18 @@ enum NOLifePresentation {
         if let removed=archive.removedAt { rows.append(field("companion.removedAt",age(removed))) }
         if archive.arrivedFromWorld { rows.append(NOComponents.label(NOL10n.text("observe.archive.arrived"),secondary:true)) }
         if archive.departedToWorld { rows.append(NOComponents.label(NOL10n.text("observe.archive.departed"),secondary:true)) }
+        if let migration=archive.migrationHistory {
+            rows.append(NOComponents.label(NOL10n.text("observe.migration.title"),style:.headline))
+            rows.append(NOComponents.label(NOL10n.text("observe.migration.hint"),secondary:true))
+            for item in migration.items {
+                let date=Date(timeIntervalSince1970:item.recordedAt).formatted(date:.abbreviated,time:.standard)
+                rows.append(field("observe.migration."+item.direction,date))
+                rows.append(field("observe.migration.reason",NOL10n.text("observe.migration."+item.reason)))
+                if let clock=item.lifeTime { rows.append(field("observe.archive.clock",age(clock))) }
+            }
+            if migration.items.isEmpty { rows.append(NOComponents.label(NOL10n.text("observe.archive.empty"),secondary:true)) }
+        }
+
         rows.append(NOComponents.label(NOL10n.text("observe.archive.events")+" · "+String(archive.events.count)+"/"+String(archive.retainedTotal),style:.headline))
         if archive.events.isEmpty { rows.append(NOComponents.label(NOL10n.text("observe.archive.empty"),secondary:true)) }
         for event in archive.events {
