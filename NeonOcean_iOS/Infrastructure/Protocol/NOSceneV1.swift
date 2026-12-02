@@ -230,6 +230,7 @@ nonisolated enum NOSceneCommand: Sendable {
     case list, get(String), export(String)
     case population(NOPopulationCommand)
     case worldSetting(kind:String,frame:Data?,world:NOPopulationWorld?)
+    case sharedControl(paused:Bool?,revision:Int?,world:NOPopulationWorld)
     case observeCamera(mode:String,uuid:String?,world:NOPopulationWorld)
     case observeCameraStatus(request:String,world:NOPopulationWorld)
     case world(NOWorlds.Command)
@@ -248,6 +249,7 @@ nonisolated enum NOSceneCommand: Sendable {
     var isMutation: Bool {
         if case .population(let command) = self { return command.isMutation }
         if case .worldSetting(_,let frame,_) = self { return frame != nil }
+        if case .sharedControl(let paused,_,_) = self { return paused != nil }
         if case .observeCamera = self { return true }
         if case .bootstrapConfirm = self { return true }
         if case .world(let command) = self { return command.isMutation }
@@ -256,7 +258,7 @@ nonisolated enum NOSceneCommand: Sendable {
 
     var expectedRevision: UInt32? {
         switch self {
-        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus: nil
+        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl: nil
         case .clone(_,_,_,let r),.patch(_,let r),.save(_,let r),.importScene(_,let r),.preview(_,let r),
              .cancelPreview(let r),.activate(_,let r),.delete(_,let r),.schedule(_,let r): r
         }
@@ -295,6 +297,11 @@ nonisolated enum NOSceneCommand: Sendable {
                 payload["frame"]=frame.map { String(format:"%02x",$0) }.joined()
                 payload["worldId"]=world.id;payload["worldEpoch"]=world.epoch
             }
+            return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
+        case .sharedControl(let paused,let revision,let world):
+            guard world.valid,(paused==nil && revision==nil) || (paused != nil && revision.map({(0...2147483646).contains($0)})==true) else { throw NOSceneFailure.invalid }
+            var payload:[String:Any]=["op":"shared_control_v1","worldId":world.id,"worldEpoch":world.epoch]
+            if let paused,let revision { payload["paused"]=paused;payload["revision"]=revision }
             return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
         case .observeCameraStatus(let request,let world):
             guard world.valid,NOObserveCameraReceipt.validRequest(request) else { throw NOSceneFailure.invalid }
@@ -730,5 +737,19 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
         case .remove(_,let id,let old,_,_),.companion(_,let id,_,_,_,let old,_,_):
             guard revision == old+1,affected == [id] else { throw NOSceneFailure.uncertain }
         }
+    }
+}
+
+
+nonisolated struct NOSharedControlV1: Decodable, Sendable {
+    let version:Int
+    let paused:Bool
+    let revision:Int
+    let worldId:String
+    let worldEpoch:Int
+    let ecologyWrites:Bool
+    func validate(world:NOPopulationWorld) throws {
+        guard version==1,!ecologyWrites,world.valid,world.id==worldId,world.epoch==worldEpoch,
+              (0...2147483646).contains(revision) else { throw NOSceneFailure.invalid }
     }
 }
