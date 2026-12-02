@@ -230,6 +230,7 @@ nonisolated enum NOSceneCommand: Sendable {
     case list, get(String), export(String)
     case population(NOPopulationCommand)
     case worldSetting(kind:String,frame:Data?,world:NOPopulationWorld?)
+    case observeCamera(mode:String,uuid:String?,world:NOPopulationWorld)
     case world(NOWorlds.Command)
     case bootstrapPreview(NOOceanBootstrap.Config)
     case bootstrapConfirm(NOOceanBootstrap.Config, token: String, request: UUID)
@@ -246,6 +247,7 @@ nonisolated enum NOSceneCommand: Sendable {
     var isMutation: Bool {
         if case .population(let command) = self { return command.isMutation }
         if case .worldSetting(_,let frame,_) = self { return frame != nil }
+        if case .observeCamera = self { return true }
         if case .bootstrapConfirm = self { return true }
         if case .world(let command) = self { return command.isMutation }
         return expectedRevision != nil
@@ -253,7 +255,7 @@ nonisolated enum NOSceneCommand: Sendable {
 
     var expectedRevision: UInt32? {
         switch self {
-        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting: nil
+        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera: nil
         case .clone(_,_,_,let r),.patch(_,let r),.save(_,let r),.importScene(_,let r),.preview(_,let r),
              .cancelPreview(let r),.activate(_,let r),.delete(_,let r),.schedule(_,let r): r
         }
@@ -292,6 +294,12 @@ nonisolated enum NOSceneCommand: Sendable {
                 payload["frame"]=frame.map { String(format:"%02x",$0) }.joined()
                 payload["worldId"]=world.id;payload["worldEpoch"]=world.epoch
             }
+            return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
+        case .observeCamera(let mode,let uuid,let world):
+            guard world.valid,["manual","auto","follow"].contains(mode),
+                  mode=="follow" ? (uuid.map{NOLifeValidation.validID($0)} ?? false) : uuid==nil else { throw NOSceneFailure.invalid }
+            var payload:[String:Any]=["op":"observe_camera_v1","worldId":world.id,"worldEpoch":world.epoch,"mode":mode]
+            if let uuid { payload["uuid"]=uuid }
             return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
         case .world(let command): return try command.encoded()
         case .bootstrapPreview(let config): return try NOOceanBootstrap.encode(config:config,token:nil,request:nil)
@@ -338,6 +346,17 @@ nonisolated enum NOSceneCommand: Sendable {
     }
 }
 
+nonisolated struct NOObserveCameraReceipt: Decodable, Sendable {
+    let version:Int
+    let worldId:String
+    let worldEpoch:Int
+    let request:String
+    let queued:Bool
+    func validate(world:NOPopulationWorld) throws {
+        guard version==1,queued,world.valid,world.id==worldId,world.epoch==worldEpoch,
+              request.utf8.count==32,request.utf8.allSatisfy({(48...57).contains($0) || (97...102).contains($0)}) else { throw NOSceneFailure.uncertain }
+    }
+}
 nonisolated struct NOWorldSettingReply: Decodable, Sendable {
     let worldId:String
     let worldEpoch:Int

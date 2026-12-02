@@ -898,11 +898,24 @@ final class NODeviceSession {
         try? removePopulationIntent()
     }
 
+    func queueObservationCamera(mode:String,uuid:String?=nil,generation:UUID) async throws {
+        guard snapshot.details?.authorization?.role == .owner,
+              snapshot.dashboard.info?.capabilities.contains("observe_camera_v1")==true,
+              let world=snapshot.dashboard.status?.world,world.valid else { throw NOSceneFailure.unsupported }
+        let reply=try await queryScene(.observeCamera(mode:mode,uuid:uuid,world:world),generation:generation)
+        guard snapshot.dashboard.status?.world==world,snapshot.details?.authorization?.role == .owner else { throw NOSceneFailure.uncertain }
+        try NODeviceDecoder.decode(NOObserveCameraReceipt.self,from:reply.bytes).validate(world:world)
+    }
+
     func queryScene(_ command: NOSceneCommand, generation: UUID, world:NOPopulationWorld?=nil) async throws -> NOTransactionReceipt {
         guard snapshot.active, snapshot.softwarePending == nil, !snapshot.softwareIntentFault, snapshot.phase == .ready, linkID == generation,
               let lane = transactionLane else { throw NOLifeFailure.disconnected }
         guard snapshot.sceneAuthorized else { throw NOSceneFailure.unsupported }
         switch command {
+        case .observeCamera(_,_,let target):
+            guard snapshot.details?.authorization?.role == .owner,
+                  snapshot.dashboard.info?.capabilities.contains("observe_camera_v1")==true,
+                  snapshot.dashboard.status?.world==target else { throw NOSceneFailure.unsupported }
         case .world:
             guard snapshot.worldsSupported else { throw NOSceneFailure.unsupported }
         case .bootstrapPreview,.bootstrapConfirm:

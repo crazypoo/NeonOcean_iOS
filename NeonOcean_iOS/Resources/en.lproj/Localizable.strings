@@ -1844,3 +1844,9 @@
 "observe.history.days.1" = "Last 1 simulated day";
 "observe.history.days.7" = "Last 7 simulated days";
 "observe.history.days.30" = "Last 30 simulated days";
+
+/* NEON-OBSERVE camera */
+"observe.camera.follow" = "Follow on aquarium display";
+"observe.camera.hint" = "Changes the shared display only. No creature movement or ecological change.";
+"observe.camera.queued" = "Camera request queued. Check the aquarium display for the actual result.";
+"observe.camera.unconfirmed" = "Camera application not confirmed. Check the display before trying again.";

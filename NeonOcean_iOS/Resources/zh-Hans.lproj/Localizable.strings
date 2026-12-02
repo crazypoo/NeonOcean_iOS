@@ -1844,3 +1844,9 @@
 "observe.history.days.1" = "最近1模拟日";
 "observe.history.days.7" = "最近7模拟日";
 "observe.history.days.30" = "最近30模拟日";
+
+/* NEON-OBSERVE camera */
+"observe.camera.follow" = "在海洋馆屏幕跟随";
+"observe.camera.hint" = "仅改变共享屏幕镜头，不移动生物或改变生态。";
+"observe.camera.queued" = "镜头请求已排队，请查看海洋馆屏幕的实际结果。";
+"observe.camera.unconfirmed" = "尚未确认镜头已应用，请先查看屏幕再重试。";

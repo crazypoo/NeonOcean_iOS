@@ -60,6 +60,23 @@ final class NOWorldsViewController:NODeviceAwareViewController {
         draw()
         if canRun && !attempted { load() }
     }
+    private func queueCamera(_ mode:String) {
+        guard canRun,let generation else { return }
+        let id=UUID()
+        inFlight=id;draw()
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.deviceSession.queueObservationCamera(mode:mode,generation:generation)
+                guard self.inFlight==id else { return }
+                self.message.text=NOL10n.text("observe.camera.queued")
+            } catch {
+                guard self.inFlight==id else { return }
+                self.message.text=NOL10n.text("observe.camera.unconfirmed")
+            }
+            self.inFlight=nil;self.draw()
+        }
+    }
     private func title(_ row:NOWorlds.Entry)->String {
         if let name=row.name { return name }
         guard let config=row.config else { return NOL10n.text("worlds.legacy") }
@@ -79,6 +96,16 @@ final class NOWorldsViewController:NODeviceAwareViewController {
                 NOComponents.label(NOL10n.text("worlds.state."+row.state)+" · "+NOL10n.text("setup.population")+": "+String(row.population),secondary:true)]
             if row.id==listing.activeWorldId,let observation=listing.observationV1 {
                 views.append(NOComponents.label(NOL10n.text(observation.headless ? "worlds.observation.headless" : observation.frameReady ? "worlds.observation.ready" : "worlds.observation.waiting"),secondary:true))
+                if observation.frameReady,
+                   deviceSession.snapshot.details?.authorization?.role == .owner,
+                   deviceSession.snapshot.dashboard.info?.capabilities.contains("observe_camera_v1")==true {
+                    for mode in ["manual","auto"] {
+                        let button=NOComponents.button(NOL10n.text("observe.mode."+mode),symbol:mode=="auto" ? "video" : "hand.point.up") { [weak self] in self?.queueCamera(mode) }
+                        button.isEnabled=canRun && !listing.busy
+                        button.accessibilityHint=NOL10n.text("observe.camera.hint")
+                        views.append(button)
+                    }
+                }
                 if observation.frameReady, let overview=observation.overview {
                     let mode=NOL10n.text("observe.mode."+overview.mode)
                     let status=NOL10n.text("observe.target."+overview.targetStatus)

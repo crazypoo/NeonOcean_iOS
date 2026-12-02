@@ -13,6 +13,8 @@ final class NOIndividualViewController: NODeviceAwareViewController {
     private var loading = false
     private var attempted = false
     private var built = false
+    private var cameraBusy=false
+    private var cameraMessage:String?
     private let body = UIStackView()
     private var creaturePreview: NOAnimatedCreatureImageView?
     private var previewVisual: NOCreatureVisual?
@@ -89,6 +91,21 @@ final class NOIndividualViewController: NODeviceAwareViewController {
         if valid && snapshot.canQueryLife && !attempted { load(); return }
         draw(valid: valid)
     }
+    private func followOnDisplay() {
+        guard !cameraBusy,generation==deviceSession.snapshot.connectionGeneration,deviceSession.snapshot.canQueryScene else { return }
+        cameraBusy=true;cameraMessage=nil
+        draw(valid:true)
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.cameraBusy=false;self.draw(valid:self.generation==self.deviceSession.snapshot.connectionGeneration) }
+            do {
+                try await self.deviceSession.queueObservationCamera(mode:"follow",uuid:self.uuid,generation:self.generation)
+                self.cameraMessage="observe.camera.queued"
+            } catch {
+                self.cameraMessage="observe.camera.unconfirmed"
+            }
+        }
+    }
     private func load() {
         guard !loading, deviceSession.snapshot.canQueryLife, generation == deviceSession.snapshot.connectionGeneration else { return }
         attempted = true; loading = true; errorKey = nil
@@ -145,6 +162,14 @@ final class NOIndividualViewController: NODeviceAwareViewController {
             f.field("life.school", f.yes(v.spec.school)),
             f.field("life.partner", v.partnerUUID.isEmpty ? NOL10n.text("life.none") : v.partnerUUID)
         ]))
+        if deviceSession.snapshot.details?.authorization?.role == .owner,
+           deviceSession.snapshot.dashboard.info?.capabilities.contains("observe_camera_v1")==true {
+            let follow=NOComponents.button(NOL10n.text("observe.camera.follow"),symbol:"eye") { [weak self] in self?.followOnDisplay() }
+            follow.isEnabled = !cameraBusy && deviceSession.snapshot.canQueryScene
+            follow.accessibilityHint=NOL10n.text("observe.camera.hint")
+            body.addArrangedSubview(follow)
+            if let cameraMessage { body.addArrangedSubview(NOComponents.label(NOL10n.text(cameraMessage),secondary:true)) }
+        }
         if let archive=v.observeV1 {
             body.addArrangedSubview(f.observationArchive(archive))
         }
