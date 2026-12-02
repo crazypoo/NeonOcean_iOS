@@ -42,6 +42,25 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         }
     }
 
+    func testObserveLongitudinalGrowthBoundsAndLegacyCompatibility() throws {
+        func decode(_ count:Int,scope:String="retained_committed_growth") throws -> NOObserveArchive.GrowthHistory {
+            let samples:[[String:Any]]=(0..<count).map { i in
+                ["snapshotId":i+1,"savedAt":1000+i,"lifeClock":i*3600,"ageSeconds":30+i*3600,"stage":"juvenile","healthIndex":80,"growthFactor":0.7]
+            }
+            let data=try JSONSerialization.data(withJSONObject:["scope":scope,"complete":false,"samples":samples])
+            return try JSONDecoder().decode(NOObserveArchive.GrowthHistory.self,from:data)
+        }
+        let retained=try decode(12)
+        try retained.validate(clock:40_000,longitudinal:true)
+        XCTAssertEqual(retained.samples.count,12)
+        XCTAssertThrowsError(try retained.validate(clock:40_000))
+        XCTAssertThrowsError(try retained.validate(clock:1_000,longitudinal:true))
+        XCTAssertThrowsError(try decode(13).validate(clock:50_000,longitudinal:true))
+        let legacy=try decode(3,scope:"retained_snapshot_samples")
+        try legacy.validate(clock:8_000)
+        XCTAssertThrowsError(try legacy.validate(clock:8_000,longitudinal:true))
+    }
+
     func testObserveArchiveSafeRetainedHistory() throws {
         let source=Data(#"{"version":1,"scope":"retained_committed_simulation","lifeClock":100,"state":"living","bornAt":null,"deathAt":null,"removedAt":null,"ageAtDeath":null,"arrivedFromWorld":false,"departedToWorld":false,"current":{"ageSeconds":50,"healthIndex":80,"stage":"juvenile","growthFactor":0.7},"events":[{"kind":"creature.life.milestone","sequence":1,"lifeTime":40}],"retainedTotal":1,"historyComplete":false}"#.utf8)
         let valid=try JSONDecoder().decode(NOObserveArchive.self,from:source)
