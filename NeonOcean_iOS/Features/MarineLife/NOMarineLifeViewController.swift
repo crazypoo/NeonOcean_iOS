@@ -19,6 +19,10 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
         guard let self,let generation=self.generation,self.deviceSession.snapshot.dashboard.info?.capabilities.contains("observe_roster_v1")==true else { return }
         self.navigationController?.pushViewController(NOObserveRosterViewController(deviceSession:self.deviceSession,generation:generation,species:nil),animated:true)
     }
+    private lazy var sharedStatusButton=NOComponents.button(NOL10n.text("shared.title"),symbol:"network") { [weak self] in
+        guard let self,let generation=self.generation,self.deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_status_v1")==true else { return }
+        self.navigationController?.pushViewController(NOSharedStatusViewController(deviceSession:self.deviceSession,generation:generation),animated:true)
+    }
     private let summary = NOComponents.label("", secondary: true)
     private let rows = UIStackView()
     private let spinner = UIActivityIndicatorView(style: .medium)
@@ -41,7 +45,7 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
         add(NOComponents.button(NOL10n.text("education.title"),symbol:"book") { [weak self] in
             self?.navigationController?.pushViewController(NOEducationIndexViewController(),animated:true)
         })
-        add(companionAlbum);add(fullRoster)
+        add(companionAlbum);add(fullRoster);add(sharedStatusButton)
         search.placeholder = NOL10n.text("life.search")
         search.autocapitalizationType = .none
         search.delegate = self
@@ -135,6 +139,8 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
     }
     private func draw(_ snapshot: NODeviceSnapshot) {
         let ready = snapshot.phase == .ready && snapshot.details?.capabilities.contains(.device) == true
+        sharedStatusButton.isHidden = snapshot.dashboard.info?.capabilities.contains("shared_status_v1") != true
+        sharedStatusButton.isEnabled = snapshot.canQueryLife && !loading
         fullRoster.isHidden = snapshot.dashboard.info?.capabilities.contains("observe_roster_v1") != true
         fullRoster.isEnabled = snapshot.canQueryLife && !loading
         companionAlbum.isHidden = snapshot.dashboard.info?.capabilities.contains("companions") != true
@@ -358,6 +364,86 @@ private final class NOObserveRosterViewController:NODeviceAwareViewController {
             } catch {
                 guard self.valid else { return }
                 self.stamp=nil;self.showMessage(NOLifePresentation.error(error),retry:true)
+            }
+        }
+    }
+}
+
+
+/// Snapshot-only status; a successful read is not proof of current live
+/// membership after the user leaves the screen. Never exposes peer keys.
+@MainActor
+private final class NOSharedStatusViewController:NODeviceAwareViewController {
+    private let generation:UUID
+    private let world:NOPopulationWorld?
+    private var invalidated=false
+    private var built=false
+    private var busy=false
+    private var value:NOSharedStatusV1?
+    private var readAt:Date?
+    private var failed=false
+    private let rows=UIStackView()
+    private lazy var refreshButton=NOComponents.button(NOL10n.text("life.refresh"),symbol:"arrow.clockwise") { [weak self] in self?.load() }
+    init(deviceSession:NODeviceSession,generation:UUID) {
+        self.generation=generation;self.world=deviceSession.snapshot.dashboard.status?.world
+        super.init(deviceSession:deviceSession)
+    }
+    required init?(coder:NSCoder) { nil }
+    private var valid:Bool {
+        !invalidated && deviceSession.snapshot.connectionGeneration==generation &&
+        deviceSession.snapshot.dashboard.status?.world==world && deviceSession.snapshot.phase == .ready
+    }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        titleSet(NOL10n.text("shared.title"))
+        heading(NOL10n.text("shared.title"),detail:NOL10n.text("shared.hint"))
+        rows.axis = .vertical;rows.spacing=12;add(rows);add(refreshButton)
+        built=true;draw()
+    }
+    override func viewWillAppear(_ animated:Bool) {
+        super.viewWillAppear(animated)
+        load()
+    }
+    override func renderDevice(_ snapshot:NODeviceSnapshot) {
+        super.renderDevice(snapshot)
+        if !valid { invalidated=true;value=nil;readAt=nil }
+        if built { draw() }
+    }
+    private func draw() {
+        NOLifePresentation.clear(rows)
+        refreshButton.isEnabled=valid && !busy && deviceSession.snapshot.canQueryLife
+        guard valid else {
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.connectionChanged"),secondary:true));return
+        }
+        if busy { rows.addArrangedSubview(NOComponents.label(NOL10n.text("state.loading"),secondary:true));return }
+        guard let value,value.available else {
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text(failed ? "shared.failed":"shared.unavailable"),secondary:true));return
+        }
+        rows.addArrangedSubview(NOComponents.label(NOL10n.text(value.state=="independent" ? "shared.independent":"shared.observation"),style:.headline))
+        rows.addArrangedSubview(NOLifePresentation.field("shared.members",String(value.members ?? 0)))
+        rows.addArrangedSubview(NOLifePresentation.field("shared.visitors",String(value.visitors ?? 0)+"/32"))
+        for (index,region) in (value.regions ?? []).enumerated() {
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text("shared.region")+" "+String(index+1),style:.headline))
+            rows.addArrangedSubview(NOLifePresentation.field("shared.compatibility",NOL10n.text(region.compatible ? "shared.match":"shared.restricted")))
+            rows.addArrangedSubview(NOLifePresentation.field("shared.visitors",String(region.visitors)))
+        }
+        if let readAt { rows.addArrangedSubview(NOLifePresentation.field("shared.readAt",readAt.formatted(date:.omitted,time:.standard))) }
+    }
+    private func load() {
+        guard built,valid,!busy,deviceSession.snapshot.canQueryLife else { return }
+        busy=true;failed=false;value=nil;readAt=nil;draw()
+        let session=deviceSession
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.busy=false;self.draw() }
+            do {
+                let raw=try await session.queryLife(.sharedStatus,generation:self.generation)
+                let status=try NODeviceDecoder.decode(NOSharedStatusV1.self,from:raw)
+                try status.validate()
+                guard self.valid else { return }
+                self.value=status;self.readAt=Date()
+            } catch {
+                if self.valid { self.failed=true }
             }
         }
     }
