@@ -1879,3 +1879,6 @@
 "observe.learning.kind.orca_shark_attack" = "Shark · attack technique";
 "observe.learning.kind.orca_shark_drive" = "Shark · drive technique";
 "observe.learning.kind.orca_shark_intercept" = "Shark · intercept technique";
+
+"observe.growth.longTitle" = "Retained growth timeline";
+"observe.growth.longHint" = "Up to 12 saved samples, not a continuous lifetime curve. Save time is local time; age is simulated biological time. Recovery and migration can shorten the record.";
