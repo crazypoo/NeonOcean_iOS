@@ -1948,3 +1948,14 @@
 "observe.occurrence.hint" = "僅統計具有執行時源頭時間的事件，舊事件或離線補算可能沒有時間。";
 "observe.occurrence.time" = "生成時間（本地）";
 "observe.occurrence.unknown" = "生成時間未知";
+
+"observe.decision.baseline_cruise" = "普通巡遊";
+"observe.decision.nursing_follow" = "哺乳期跟隨";
+"observe.decision.parent_follow" = "跟隨親代";
+"observe.decision.child_guidance" = "親代引導";
+"observe.decision.local_ecology_goal" = "局部生態目標";
+"observe.decision.seasonal_steering" = "季節性轉向";
+"observe.decision.ice_rest" = "冰面休息平台";
+"observe.decision.environment_refuge" = "環境避難路線";
+"observe.decision.cognitive_goal" = "認知目標";
+"observe.decision.local_micro_route" = "微生境路線";
