@@ -54,7 +54,49 @@ enum NOLifePresentation {
             let kind=String(event.kind.dropFirst("creature.life.".count))
             rows.append(field("observe.archive.event."+kind,age(event.lifeTime)))
         }
-        return NOComponents.card(rows)
+        let details=NOComponents.card(rows)
+        details.isHidden=true
+        let summary=childArchive(archive)
+        let toggle=NOComponents.button(NOL10n.text("observe.child.details"),symbol:"list.bullet") { [weak details] in
+            guard let details else { return }
+            details.isHidden.toggle()
+        }
+        toggle.accessibilityHint=NOL10n.text("observe.child.detailsHint")
+        return NOComponents.card([summary,toggle,details])
+    }
+
+    // Read-only, bounded educational summary. No IDs, locations, relationship
+    // identities, raw actions or inferred reasons; never turn missing data into facts.
+    static func childArchive(_ archive:NOObserveArchive) -> UIView {
+        var views:[UIView]=[
+            NOComponents.label(NOL10n.text("observe.child.title"),style:.headline),
+            NOComponents.label(NOL10n.text("observe.child.intro")),
+            NOComponents.label(NOL10n.text("observe.child.state."+archive.state))
+        ]
+        if let current=archive.current {
+            views.append(field("life.age",biologicalAge(current.ageSeconds)))
+            views.append(field("life.stage",term("stage",current.stage)))
+        } else if let ageAtDeath=archive.ageAtDeath {
+            views.append(field("companion.ageAtDeath",biologicalAge(ageAtDeath)))
+        }
+        let samples=(archive.longGrowthHistory ?? archive.growthHistory)?.samples ?? []
+        if let first=samples.first,let last=samples.last,samples.count>1 {
+            views.append(NOComponents.label(NOL10n.text("observe.child.growth"),style:.headline))
+            views.append(field("life.age",biologicalAge(first.ageSeconds)+" → "+biologicalAge(last.ageSeconds)))
+            if let before=first.growthFactor,let after=last.growthFactor {
+                views.append(field("observe.archive.growth",number(before)+"× → "+number(after)+"×"))
+            }
+        }
+        let kinds:Set<String>=["creature.life.birth","creature.life.arrival","creature.life.milestone","creature.life.rest"]
+        let events=archive.events.filter{ kinds.contains($0.kind) }.prefix(3)
+        if !events.isEmpty {
+            views.append(NOComponents.label(NOL10n.text("observe.child.events"),style:.headline))
+            for event in events {
+                views.append(NOComponents.label(NOL10n.text("observe.archive.event."+String(event.kind.dropFirst("creature.life.".count)))))
+            }
+        }
+        views.append(NOComponents.label(NOL10n.text("observe.child.incomplete"),secondary:true))
+        return NOComponents.card(views)
     }
 
     static func behavior(_ raw: String) -> String {
