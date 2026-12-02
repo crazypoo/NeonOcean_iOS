@@ -2024,3 +2024,10 @@
 "shared.layout.title" = "物理屏幕排列";
 "shared.layout.hint" = "青色白框为当前海洋馆，蓝色为远端屏幕。仅供预览，请在海洋馆本机校准。";
 "shared.layout.screens" = "块屏幕";
+
+"shared.events.title" = "最近观测事件";
+"shared.events.members_changed" = "认证成员数量变化";
+"shared.events.regions_changed" = "观测区域集合变化";
+"shared.events.layout_changed" = "屏幕布局变化";
+"shared.events.layoutReady" = "布局可用";
+"shared.events.layoutUnavailable" = "布局不可用";
