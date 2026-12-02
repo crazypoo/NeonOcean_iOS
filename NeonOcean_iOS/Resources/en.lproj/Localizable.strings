@@ -2031,3 +2031,12 @@
 "shared.events.layout_changed" = "Screen layout changed";
 "shared.events.layoutReady" = "Layout available";
 "shared.events.layoutUnavailable" = "Layout unavailable";
+
+"shared.control.title" = "Manage shared observation";
+"shared.control.pause" = "Pause shared observation";
+"shared.control.resume" = "Resume shared observation";
+"shared.control.hint" = "This only changes the device's shared observation preference. Local ecology continues; existing trust and health restrictions still apply.";
+"shared.control.cancel" = "Cancel";
+"shared.control.failed" = "Could not confirm the change. Read the setting again before retrying.";
+"shared.control.paused" = "Pause saved. The observation worker will stop.";
+"shared.control.resumed" = "Resume saved. Connection depends on trust and health checks.";
