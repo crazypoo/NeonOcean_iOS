@@ -1907,3 +1907,11 @@
 
 "observe.roster.title" = "全海域物种名册";
 "observe.roster.hint" = "浏览当前正式存档中的全部物种，并筛选个体。不同存档的页面不会混合，存档变化时请刷新。";
+
+"observe.migration.title" = "已记录的海域迁徙";
+"observe.migration.hint" = "这里只显示当前海域正式提交的所有权转移，不推测游动路径或完整跨海域历史。";
+"observe.migration.arrival" = "迁入";
+"observe.migration.departure" = "迁出";
+"observe.migration.reason" = "迁徙类型";
+"observe.migration.manual" = "手动迁徙";
+"observe.migration.seasonal" = "季节性迁徙";
