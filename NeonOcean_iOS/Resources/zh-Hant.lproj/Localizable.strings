@@ -1959,3 +1959,17 @@
 "observe.decision.environment_refuge" = "環境避難路線";
 "observe.decision.cognitive_goal" = "認知目標";
 "observe.decision.local_micro_route" = "微生境路線";
+
+"shared.title" = "共享海域";
+"shared.hint" = "已認證觀測會話的唯讀狀態快照。重新整理查看目前成員；這並不代表生態已經合併。";
+"shared.failed" = "無法讀取共享狀態";
+"shared.unavailable" = "共享觀測管理器不可用或已關閉";
+"shared.independent" = "獨立海域";
+"shared.observation" = "僅共享觀測";
+"shared.members" = "已認證裝置";
+"shared.visitors" = "來訪生物投影";
+"shared.region" = "遠端區域";
+"shared.compatibility" = "相容性";
+"shared.match" = "描述一致";
+"shared.restricted" = "受限相容";
+"shared.readAt" = "最後讀取時間";
