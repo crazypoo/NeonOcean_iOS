@@ -2020,3 +2020,7 @@
 "population.shape.whale_shark" = "鯨鯊型";
 "population.shape.zoo" = "浮游動物";
 "population.shape.unknown" = "未知生物類型";
+
+"shared.layout.title" = "實體螢幕排列";
+"shared.layout.hint" = "青色白框為目前海洋館，藍色為遠端螢幕。僅供預覽，請在海洋館本機校準。";
+"shared.layout.screens" = "塊螢幕";
