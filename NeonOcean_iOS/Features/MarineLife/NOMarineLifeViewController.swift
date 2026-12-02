@@ -382,6 +382,12 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
     private var value:NOSharedStatusV1?
     private var readAt:Date?
     private var failed=false
+    private var visible=false
+    private var pollTask:Task<Void,Never>?
+    private var visibilityToken=UUID()
+    private var readUptime:TimeInterval?
+    private var fresh:Bool { readUptime.map { ProcessInfo.processInfo.systemUptime-$0<=12 } ?? false }
+    private var foreground:Bool { visible && UIApplication.shared.applicationState == .active }
     private let rows=UIStackView()
     private lazy var refreshButton=NOComponents.button(NOL10n.text("life.refresh"),symbol:"arrow.clockwise") { [weak self] in self?.load() }
     init(deviceSession:NODeviceSession,generation:UUID) {
@@ -398,25 +404,55 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         titleSet(NOL10n.text("shared.title"))
         heading(NOL10n.text("shared.title"),detail:NOL10n.text("shared.hint"))
         rows.axis = .vertical;rows.spacing=12;add(rows);add(refreshButton)
+        NotificationCenter.default.addObserver(self,selector:#selector(appBecameActive),name:UIApplication.didBecomeActiveNotification,object:nil)
+        NotificationCenter.default.addObserver(self,selector:#selector(appResigningActive),name:UIApplication.willResignActiveNotification,object:nil)
         built=true;draw()
     }
-    override func viewWillAppear(_ animated:Bool) {
-        super.viewWillAppear(animated)
-        load()
+    override func viewDidAppear(_ animated:Bool) {
+        super.viewDidAppear(animated)
+        visible=true
+        startPolling()
+    }
+    override func viewWillDisappear(_ animated:Bool) {
+        super.viewWillDisappear(animated)
+        visible=false
+        stopPolling()
+    }
+    @objc private func appBecameActive() { startPolling() }
+    @objc private func appResigningActive() { stopPolling() }
+    private func startPolling() {
+        guard foreground,pollTask==nil,!invalidated else { return }
+        pollTask=Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refreshStatus()
+                do { try await Task.sleep(for:.seconds(5)) } catch { return }
+                if self==nil { return }
+            }
+        }
+    }
+    private func stopPolling() {
+        pollTask?.cancel();pollTask=nil
+        visibilityToken=UUID()
+        value=nil;readAt=nil;readUptime=nil;failed=false
+        if built { draw() }
     }
     override func renderDevice(_ snapshot:NODeviceSnapshot) {
         super.renderDevice(snapshot)
-        if !valid { invalidated=true;value=nil;readAt=nil }
+        if snapshot.connectionGeneration != generation || (snapshot.dashboard.status?.world != nil && snapshot.dashboard.status?.world != world) {
+            invalidated=true;stopPolling()
+        } else if !valid {
+            visibilityToken=UUID();value=nil;readAt=nil;readUptime=nil
+        }
         if built { draw() }
     }
     private func draw() {
         NOLifePresentation.clear(rows)
-        refreshButton.isEnabled=valid && !busy && deviceSession.snapshot.canQueryLife
+        refreshButton.isEnabled=foreground && valid && !busy && deviceSession.snapshot.canQueryLife
         guard valid else {
             rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.connectionChanged"),secondary:true));return
         }
-        if busy { rows.addArrangedSubview(NOComponents.label(NOL10n.text("state.loading"),secondary:true));return }
-        guard let value,value.available else {
+        if busy && !fresh { rows.addArrangedSubview(NOComponents.label(NOL10n.text("state.loading"),secondary:true));return }
+        guard foreground,fresh,let value,value.available else {
             rows.addArrangedSubview(NOComponents.label(NOL10n.text(failed ? "shared.failed":"shared.unavailable"),secondary:true));return
         }
         rows.addArrangedSubview(NOComponents.label(NOL10n.text(value.state=="independent" ? "shared.independent":"shared.observation"),style:.headline))
@@ -434,28 +470,41 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
             rows.addArrangedSubview(preview)
             rows.addArrangedSubview(NOComponents.label(NOL10n.text("shared.layout.hint"),secondary:true))
         }
+        if let feed=value.eventFeed,!feed.events.isEmpty {
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text("shared.events.title"),style:.headline))
+            for event in feed.events.reversed() {
+                let time=Date(timeIntervalSince1970:event.sampledAt).formatted(date:.omitted,time:.standard)
+                let name=NOL10n.text("shared.events."+event.kind)
+                let detail=event.kind=="layout_changed" ? NOL10n.text(event.after==1 ? "shared.events.layoutReady":"shared.events.layoutUnavailable") : String(event.before)+" → "+String(event.after)
+                rows.addArrangedSubview(NOComponents.label(time+" · "+name+" · "+detail,secondary:true))
+            }
+        }
         if let readAt { rows.addArrangedSubview(NOLifePresentation.field("shared.readAt",readAt.formatted(date:.omitted,time:.standard))) }
     }
     private func load() {
-        guard built,valid,!busy,deviceSession.snapshot.canQueryLife else { return }
-        busy=true;failed=false;value=nil;readAt=nil;draw()
-        let session=deviceSession
-        Task { [weak self] in
-            guard let self else { return }
-            defer { self.busy=false;self.draw() }
-            do {
-                let raw=try await session.queryLife(.sharedStatus,generation:self.generation)
-                let status=try NODeviceDecoder.decode(NOSharedStatusV1.self,from:raw)
-                try status.validate()
-                guard self.valid else { return }
-                self.value=status;self.readAt=Date()
-            } catch {
-                if self.valid { self.failed=true }
+        Task { [weak self] in await self?.refreshStatus() }
+    }
+    private func refreshStatus() async {
+        guard built,foreground,valid,!busy,deviceSession.snapshot.canQueryLife else {
+            if built && visible && !fresh { draw() }
+            return
+        }
+        let token=visibilityToken
+        busy=true;failed=false;draw()
+        defer { busy=false;if built && visible { draw() } }
+        do {
+            let raw=try await deviceSession.queryLife(.sharedStatus,generation:generation)
+            let status=try NODeviceDecoder.decode(NOSharedStatusV1.self,from:raw)
+            try status.validate()
+            guard !Task.isCancelled,foreground,valid,visibilityToken==token else { return }
+            value=status;readAt=Date();readUptime=ProcessInfo.processInfo.systemUptime
+        } catch {
+            if foreground,valid,visibilityToken==token,!Task.isCancelled {
+                failed=true;value=nil;readAt=nil;readUptime=nil
             }
         }
     }
 }
-
 
 @MainActor
 private final class NOSharedLayoutPreview:UIView {
