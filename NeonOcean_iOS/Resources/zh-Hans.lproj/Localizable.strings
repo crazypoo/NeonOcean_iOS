@@ -1925,3 +1925,26 @@
 "observe.behavior.hint" = "展示同一存档中的行为与状态，不代表已确认该次行为决策的具体原因。";
 "observe.access.collapsed" = "已收起";
 "observe.access.expanded" = "已展开";
+
+"observe.route.title" = "保留的跨海域迁徙链";
+"observe.route.hint" = "真实提交的生境间转移记录；较早的迁徙可能缺失。这不是游动轨迹。";
+"observe.decision.title" = "已记录的转向决策";
+"observe.decision.hint" = "模拟引擎在所示步次选择了该分支，不代表全部影响因素已知。";
+"observe.decision.reason" = "选中分支";
+"observe.decision.tick" = "模拟步次";
+"observe.decision.anchored" = "固着运动";
+"observe.decision.nearby_threat" = "附近威胁响应";
+"observe.decision.eligible_prey" = "追逐符合条件的猎物";
+"observe.decision.surface_route" = "选择上浮路线";
+"observe.decision.air_due" = "呼吸需求";
+"observe.decision.territory_retreat" = "领地撤退";
+"observe.decision.compatible_food" = "发现适合的食物";
+"observe.decision.active_pair" = "活跃配对";
+"observe.decision.territory_goal" = "领地目标";
+"observe.decision.parental_guard" = "亲代守护";
+"observe.decision.combat_goal" = "攻防目标";
+"observe.decision.nursery_goal" = "育幼区目标";
+"observe.occurrence.title" = "事件生成日期";
+"observe.occurrence.hint" = "仅统计具有运行时源头时间的事件，旧事件或离线补算可能没有时间。";
+"observe.occurrence.time" = "生成时间（本地）";
+"observe.occurrence.unknown" = "生成时间未知";
