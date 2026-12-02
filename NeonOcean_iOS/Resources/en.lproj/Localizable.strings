@@ -2024,3 +2024,10 @@
 "shared.layout.title" = "Physical screen layout";
 "shared.layout.hint" = "Teal with white outline: this aquarium. Blue: remote screens. Read-only preview; edit the calibration on the aquarium.";
 "shared.layout.screens" = "screens";
+
+"shared.events.title" = "Recent observation events";
+"shared.events.members_changed" = "Authenticated member count changed";
+"shared.events.regions_changed" = "Observed region set changed";
+"shared.events.layout_changed" = "Screen layout changed";
+"shared.events.layoutReady" = "Layout available";
+"shared.events.layoutUnavailable" = "Layout unavailable";
