@@ -424,7 +424,9 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         guard foreground,pollTask==nil,!invalidated else { return }
         pollTask=Task { [weak self] in
             while !Task.isCancelled {
-                await self?.refreshStatus()
+                // Tick independently of a slow transport query; refreshStatus
+                // itself enforces single-flight and visibility fencing.
+                self?.load()
                 do { try await Task.sleep(for:.seconds(5)) } catch { return }
                 if self==nil { return }
             }
