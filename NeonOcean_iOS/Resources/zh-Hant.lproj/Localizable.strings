@@ -2031,3 +2031,12 @@
 "shared.events.layout_changed" = "螢幕排列變化";
 "shared.events.layoutReady" = "排列可用";
 "shared.events.layoutUnavailable" = "排列不可用";
+
+"shared.control.title" = "管理共享觀測";
+"shared.control.pause" = "暫停共享觀測";
+"shared.control.resume" = "恢復共享觀測";
+"shared.control.hint" = "僅修改海洋館共享觀測設定，本地生態繼續運行；原有信任及資源壓力限制仍然有效。";
+"shared.control.cancel" = "取消";
+"shared.control.failed" = "無法確認修改結果，請重新讀取設定後再操作。";
+"shared.control.paused" = "暫停設定已儲存，觀測程序將停止。";
+"shared.control.resumed" = "恢復設定已儲存，連線仍取決於信任及健康檢查。";
