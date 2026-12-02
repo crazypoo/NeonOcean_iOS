@@ -1891,3 +1891,16 @@
 "observe.calendar.unknown" = "记录日期未知";
 "observe.calendar.recorded" = "首次记录（本地时间）";
 "observe.calendar.missing" = "无记录时间";
+
+"observe.child.title" = "我的海洋日记";
+"observe.child.intro" = "这里记录了模拟海洋馆里保存下来的生活片段。";
+"observe.child.state.living" = "这只生物正在海洋馆里生活。";
+"observe.child.state.deceased" = "这只生物在模拟世界中已经离世。";
+"observe.child.state.migrated" = "这只生物迁移到了另一个海域。";
+"observe.child.state.removed" = "这只生物已不在当前海洋馆。";
+"observe.child.state.unknown" = "目前的存档无法确定这只生物的状态。";
+"observe.child.growth" = "我的成长";
+"observe.child.events" = "生活片段";
+"observe.child.incomplete" = "有些生活片段可能没有保存。这是模拟海洋馆，并非真实野生动物的记录。";
+"observe.child.details" = "展开或收起详细档案";
+"observe.child.detailsHint" = "展开或收起下方的技术档案。";
