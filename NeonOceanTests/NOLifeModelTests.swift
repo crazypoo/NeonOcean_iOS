@@ -3,6 +3,21 @@ import XCTest
 @testable import NeonOcean_iOS
 
 nonisolated final class NOLifeModelTests: XCTestCase {
+    func testObserveHistoryCommandAndPage() throws {
+        let uid="12345678-1234-4234-8234-123456789abc"
+        let world=NOPopulationWorld(id:"legacy",epoch:2)
+        let request=try NODeviceCommand.observeHistory(uuid:uid,world:world,snapshotId:3,offset:12,limit:12,kind:"all").encoded()
+        let body=try XCTUnwrap(JSONSerialization.jsonObject(with:request) as? [String:Any])
+        XCTAssertEqual(body["op"] as? String,"observe_history_v1")
+        XCTAssertEqual(body["worldEpoch"] as? Int,2)
+        XCTAssertThrowsError(try NODeviceCommand.observeHistory(uuid:uid,world:world,snapshotId:nil,offset:12,limit:12,kind:"all").encoded())
+        let source=Data(#"{"available":true,"version":1,"scope":"retained_committed_simulation","uuid":"12345678-1234-4234-8234-123456789abc","kind":"all","snapshotId":3,"savedAt":100,"recovered":false,"worldId":"legacy","worldEpoch":2,"offset":0,"limit":12,"total":1,"nextOffset":null,"events":[{"kind":"creature.life.birth","sequence":1,"lifeTime":40}],"lifeClock":100,"simulationWindows":{"1":1,"7":1,"30":1},"historyComplete":false}"#.utf8)
+        let page=try JSONDecoder().decode(NOObserveHistoryPage.self,from:source)
+        XCTAssertEqual(try page.validate(uuid:uid,world:world,kind:"all",snapshot:3,offset:0,limit:12).id,3)
+        XCTAssertThrowsError(try page.validate(uuid:uid,world:world,kind:"all",snapshot:4,offset:0,limit:12))
+        XCTAssertThrowsError(try page.validate(uuid:uid,world:world,kind:"creature.life.rest",snapshot:3,offset:0,limit:12))
+    }
+
     func testObserveArchiveSafeRetainedHistory() throws {
         let source=Data(#"{"version":1,"scope":"retained_committed_simulation","lifeClock":100,"state":"living","bornAt":null,"deathAt":null,"removedAt":null,"ageAtDeath":null,"arrivedFromWorld":false,"departedToWorld":false,"current":{"ageSeconds":50,"healthIndex":80,"stage":"juvenile","growthFactor":0.7},"events":[{"kind":"creature.life.milestone","sequence":1,"lifeTime":40}],"retainedTotal":1,"historyComplete":false}"#.utf8)
         let valid=try JSONDecoder().decode(NOObserveArchive.self,from:source)

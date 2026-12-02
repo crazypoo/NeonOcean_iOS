@@ -1834,3 +1834,13 @@
 "observe.archive.event.rest" = "Rest";
 "observe.archive.event.sex_change" = "Sex change";
 "observe.archive.event.egg_handoff" = "Egg handoff";
+
+/* NEON-OBSERVE history */
+"observe.history.title" = "Life event history";
+"observe.history.hint" = "Only retained committed simulation events. Dates on the save label use local time; activity windows use elapsed simulation seconds, not calendar days. Refresh if the snapshot changes.";
+"observe.history.all" = "All events";
+"observe.history.filter" = "Event filter";
+"observe.history.windows" = "Retained activity by simulation time";
+"observe.history.days.1" = "Last 1 simulated day";
+"observe.history.days.7" = "Last 7 simulated days";
+"observe.history.days.30" = "Last 30 simulated days";

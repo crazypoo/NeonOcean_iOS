@@ -102,6 +102,12 @@ final class NOLineageViewController: NODeviceAwareViewController {
         if let archive=r.observeV1 {
             body.addArrangedSubview(f.observationArchive(archive))
         }
+        if deviceSession.snapshot.dashboard.info?.capabilities.contains("observe_history_v1")==true {
+            body.addArrangedSubview(NOComponents.button(NOL10n.text("observe.history.title"),symbol:"clock") { [weak self] in
+                guard let self else { return }
+                self.navigationController?.pushViewController(NOObserveHistoryViewController(deviceSession:self.deviceSession,generation:self.generation,uuid:self.uuid),animated:true)
+            })
+        }
         if r.deathAt != nil {
             body.addArrangedSubview(NOComponents.card([
                 NOComponents.label(NOL10n.text("companion.memorial"),style:.headline),

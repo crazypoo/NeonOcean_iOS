@@ -1834,3 +1834,13 @@
 "observe.archive.event.rest" = "休息";
 "observe.archive.event.sex_change" = "性別轉換";
 "observe.archive.event.egg_handoff" = "卵交接";
+
+/* NEON-OBSERVE history */
+"observe.history.title" = "生命事件歷史";
+"observe.history.hint" = "僅顯示已儲存的模擬事件。存檔日期使用本地時間，活動統計按模擬時鐘計算，不是日曆日期。存檔變化時請重新整理。";
+"observe.history.all" = "全部事件";
+"observe.history.filter" = "事件篩選";
+"observe.history.windows" = "按模擬時間統計保留活動";
+"observe.history.days.1" = "最近1模擬日";
+"observe.history.days.7" = "最近7模擬日";
+"observe.history.days.30" = "最近30模擬日";

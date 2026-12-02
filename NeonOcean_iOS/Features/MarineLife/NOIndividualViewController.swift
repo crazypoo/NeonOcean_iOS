@@ -148,6 +148,12 @@ final class NOIndividualViewController: NODeviceAwareViewController {
         if let archive=v.observeV1 {
             body.addArrangedSubview(f.observationArchive(archive))
         }
+        if deviceSession.snapshot.dashboard.info?.capabilities.contains("observe_history_v1")==true {
+            body.addArrangedSubview(NOComponents.button(NOL10n.text("observe.history.title"),symbol:"clock") { [weak self] in
+                guard let self else { return }
+                self.navigationController?.pushViewController(NOObserveHistoryViewController(deviceSession:self.deviceSession,generation:self.generation,uuid:self.uuid),animated:true)
+            })
+        }
         if let summary=v.lifeSummary {
             body.addArrangedSubview(NOComponents.card([
                 NOComponents.label(NOL10n.text("companion.growth"),style:.headline),
@@ -222,5 +228,118 @@ final class NOIndividualViewController: NODeviceAwareViewController {
             f.field("life.parentalCare", f.number(v.personality.parentalCare))
         ]))
         message("life.simulation")
+    }
+}
+
+
+/// Paged retained records, not a new biological timeline or an album of
+/// fabricated images. A changed snapshot requires an explicit restart.
+@MainActor
+final class NOObserveHistoryViewController:NODeviceAwareViewController {
+    private let generation:UUID
+    private let uuid:String
+    private let expectedWorld:NOPopulationWorld?
+    private let rows=UIStackView()
+    private var kind="all"
+    private var stamp:NOLifeStamp?
+    private var page:NOObserveHistoryPage?
+    private var busy=false
+    private var built=false
+    private var errorKey:String?
+    private var filters:[String] { ["all"]+NOObserveArchive.kinds.sorted() }
+    init(deviceSession:NODeviceSession,generation:UUID,uuid:String) {
+        self.generation=generation;self.uuid=uuid
+        self.expectedWorld=deviceSession.snapshot.dashboard.status?.world
+        super.init(deviceSession:deviceSession)
+    }
+    required init?(coder:NSCoder) { nil }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        titleSet(NOL10n.text("observe.history.title"))
+        heading(NOL10n.text("observe.history.title"),detail:NOL10n.text("observe.history.hint"))
+        rows.axis = .vertical;rows.spacing=12
+        add(rows)
+        built=true
+        draw()
+        load(offset:0,reset:true)
+    }
+    private var valid:Bool {
+        deviceSession.snapshot.connectionGeneration==generation &&
+        deviceSession.snapshot.dashboard.status?.world==expectedWorld
+    }
+    override func renderDevice(_ snapshot:NODeviceSnapshot) {
+        super.renderDevice(snapshot)
+        if built { draw() }
+    }
+    private func titleFor(_ value:String)->String {
+        value=="all" ? NOL10n.text("observe.history.all") : NOL10n.text("observe.archive.event."+String(value.dropFirst("creature.life.".count)))
+    }
+    private func chooseKind() {
+        guard valid,!busy else { return }
+        let sheet=UIAlertController(title:NOL10n.text("observe.history.filter"),message:nil,preferredStyle:.actionSheet)
+        for value in filters {
+            sheet.addAction(UIAlertAction(title:titleFor(value),style:.default) { [weak self] _ in
+                guard let self else { return }
+                self.kind=value;self.load(offset:0,reset:true)
+            })
+        }
+        sheet.addAction(UIAlertAction(title:NOL10n.text("common.cancel"),style:.cancel))
+        sheet.popoverPresentationController?.sourceView=view
+        sheet.popoverPresentationController?.sourceRect=CGRect(x:view.bounds.midX,y:view.bounds.midY,width:1,height:1)
+        present(sheet,animated:true)
+    }
+    private func load(offset:Int,reset:Bool) {
+        guard valid,!busy,deviceSession.snapshot.canQueryLife else { return }
+        if reset { stamp=nil;page=nil }
+        busy=true;errorKey=nil
+        let session=deviceSession,generation=generation,world=expectedWorld,uuid=uuid,kind=kind,sid=stamp?.id
+        draw()
+        Task { [weak self] in
+            do {
+                let raw=try await session.queryLife(.observeHistory(uuid:uuid,world:world,snapshotId:sid,offset:offset,limit:12,kind:kind),generation:generation)
+                let incoming=try NODeviceDecoder.decode(NOObserveHistoryPage.self,from:raw)
+                let incomingStamp=try incoming.validate(uuid:uuid,world:world,kind:kind,snapshot:sid,offset:offset,limit:12)
+                guard let self,self.valid,self.kind==kind else { return }
+                self.page=incoming;self.stamp=incomingStamp
+            } catch {
+                guard let self,self.valid else { return }
+                self.errorKey=NOLifePresentation.error(error)
+                if error as? NOLifeFailure == .snapshotChanged { self.page=nil;self.stamp=nil }
+            }
+            guard let self else { return }
+            self.busy=false;self.draw()
+        }
+    }
+    private func draw() {
+        NOLifePresentation.clear(rows)
+        guard valid else {
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.connectionChanged"),secondary:true));return
+        }
+        let filter=NOComponents.button(NOL10n.text("observe.history.filter")+" · "+titleFor(kind),symbol:"line.3.horizontal.decrease.circle") { [weak self] in self?.chooseKind() }
+        filter.isEnabled = !busy;rows.addArrangedSubview(filter)
+        let refresh=NOComponents.button(NOL10n.text("life.refresh")) { [weak self] in self?.load(offset:0,reset:true) }
+        refresh.isEnabled = !busy && deviceSession.snapshot.canQueryLife;rows.addArrangedSubview(refresh)
+        if busy { rows.addArrangedSubview(NOComponents.label(NOL10n.text("state.loading"),secondary:true)) }
+        if let errorKey { rows.addArrangedSubview(NOComponents.label(NOL10n.text(errorKey),secondary:true)) }
+        guard let page,let stamp,let windows=page.simulationWindows,let offset=page.offset,let total=page.total,let events=page.events else { return }
+        let f=NOLifePresentation.self
+        rows.addArrangedSubview(NOComponents.label(f.stamp(stamp),secondary:true))
+        rows.addArrangedSubview(NOComponents.label(NOL10n.text("observe.history.windows"),style:.headline))
+        for days in ["1","7","30"] {
+            rows.addArrangedSubview(f.field("observe.history.days."+days,String(windows[days] ?? 0)))
+        }
+        rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.loaded")+" "+String(offset+events.count)+"/"+String(total),secondary:true))
+        if events.isEmpty { rows.addArrangedSubview(NOComponents.label(NOL10n.text("observe.archive.empty"),secondary:true)) }
+        for event in events {
+            rows.addArrangedSubview(f.field("observe.archive.event."+String(event.kind.dropFirst("creature.life.".count)),f.age(event.lifeTime)))
+        }
+        if offset>0 {
+            let previous=NOComponents.button(NOL10n.text("life.previous")) { [weak self] in self?.load(offset:max(0,offset-12),reset:false) }
+            previous.isEnabled = !busy && deviceSession.snapshot.canQueryLife;rows.addArrangedSubview(previous)
+        }
+        if let next=page.nextOffset {
+            let more=NOComponents.button(NOL10n.text("life.more")) { [weak self] in self?.load(offset:next,reset:false) }
+            more.isEnabled = !busy && deviceSession.snapshot.canQueryLife;rows.addArrangedSubview(more)
+        }
     }
 }

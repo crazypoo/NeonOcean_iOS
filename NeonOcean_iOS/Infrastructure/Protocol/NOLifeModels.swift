@@ -282,8 +282,8 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
     let retainedTotal:Int
     let historyComplete:Bool
 
+    static let kinds:Set<String>=["creature.life.birth","creature.life.arrival","creature.life.milestone","creature.life.courtship","creature.life.brood","creature.life.mutation","creature.life.rest","creature.life.sex_change","creature.life.egg_handoff"]
     func validate() throws {
-        let kinds:Set<String>=["creature.life.birth","creature.life.arrival","creature.life.milestone","creature.life.courtship","creature.life.brood","creature.life.mutation","creature.life.rest","creature.life.sex_change","creature.life.egg_handoff"]
         guard version==1, scope=="retained_committed_simulation", !historyComplete,
               lifeClock.isFinite, (0...1e15).contains(lifeClock),
               ["living","deceased","migrated","removed","unknown"].contains(state),
@@ -294,12 +294,57 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
               (state=="migrated" || state=="removed") == (removedAt != nil),
               (state=="migrated") == (removedAt != nil && departedToWorld),
               !(deathAt != nil && removedAt != nil),
-              events.allSatisfy({kinds.contains($0.kind) && $0.sequence>0 && $0.lifeTime.isFinite && (0...lifeClock).contains($0.lifeTime)}) else { throw NOLifeFailure.invalid }
+              events.allSatisfy({Self.kinds.contains($0.kind) && $0.sequence>0 && $0.lifeTime.isFinite && (0...lifeClock).contains($0.lifeTime)}) else { throw NOLifeFailure.invalid }
         if let current {
             guard state=="living",current.ageSeconds.isFinite,(0...1e15).contains(current.ageSeconds),
                   NOLifeValidation.score(current.healthIndex),["juvenile","subadult","adult","elder"].contains(current.stage),
                   current.growthFactor.map({$0.isFinite && (0...10).contains($0)}) ?? true else { throw NOLifeFailure.invalid }
         }
+    }
+}
+
+nonisolated struct NOObserveHistoryPage: Decodable, Sendable {
+    let available:Bool
+    let version:Int
+    let error:String?
+    let scope:String?
+    let uuid:String?
+    let kind:String?
+    let snapshotId:Int64?
+    let savedAt:Double?
+    let recovered:Bool?
+    let worldId:String?
+    let worldEpoch:Int?
+    let offset:Int?
+    let limit:Int?
+    let total:Int?
+    let nextOffset:Int?
+    let events:[NOObserveArchive.Event]?
+    let lifeClock:Double?
+    let simulationWindows:[String:Int]?
+    let historyComplete:Bool?
+
+    func validate(uuid expectedID:String, world:NOPopulationWorld?, kind expectedKind:String,
+                  snapshot:Int64?, offset requested:Int, limit pageSize:Int) throws -> NOLifeStamp {
+        guard available else {
+            if error=="snapshot_changed" || error=="world_changed" { throw NOLifeFailure.snapshotChanged }
+            throw NOLifeFailure.invalid
+        }
+        let stamp=try NOLifeStamp(id:snapshotId,savedAt:savedAt,recovered:recovered,worldId:worldId,worldEpoch:worldEpoch)
+        guard version==1,scope=="retained_committed_simulation",historyComplete==false,!stamp.recovered,
+              stamp.world==world,snapshot.map({$0==stamp.id}) ?? (requested==0),
+              uuid==expectedID,kind==expectedKind,expectedKind=="all" || NOObserveArchive.kinds.contains(expectedKind),
+              offset==requested,limit==pageSize,(1...12).contains(pageSize),
+              let total,(0...4096).contains(total),(0...total).contains(requested),
+              let events,events.count==min(pageSize,total-requested),
+              nextOffset==(requested+events.count<total ? requested+events.count:nil),
+              let lifeClock,lifeClock.isFinite,(0...1e15).contains(lifeClock),
+              let windows=simulationWindows,Set(windows.keys)==Set(["1","7","30"]),
+              let day=windows["1"],let week=windows["7"],let month=windows["30"],
+              0<=day,day<=week,week<=month,month<=total,
+              events.allSatisfy({NOObserveArchive.kinds.contains($0.kind) && (expectedKind=="all" || $0.kind==expectedKind) && $0.sequence>0 && $0.lifeTime.isFinite && (0...lifeClock).contains($0.lifeTime)})
+        else { throw NOLifeFailure.invalid }
+        return stamp
     }
 }
 
