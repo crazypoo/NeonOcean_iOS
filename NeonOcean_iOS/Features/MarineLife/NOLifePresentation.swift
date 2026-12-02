@@ -32,6 +32,14 @@ enum NOLifePresentation {
                 if let factor=sample.growthFactor { rows.append(field("observe.archive.growth",number(factor)+"×")) }
             }
         }
+        if let evidence=archive.behaviorEvidence {
+            rows.append(NOComponents.label(NOL10n.text("observe.behavior.title"),style:.headline))
+            rows.append(NOComponents.label(NOL10n.text("observe.behavior.hint"),secondary:true))
+            rows.append(field("life.action",behavior(evidence.action)))
+            rows.append(field("life.energy",number(evidence.energy)+"/100"))
+            rows.append(field("life.stress",number(evidence.stress)+"/100"))
+            rows.append(field("life.satiety",number(evidence.satiety)+"/100"))
+        }
         if let learning=archive.learning {
             rows.append(NOComponents.label(NOL10n.text("observe.learning.title"),style:.headline))
             rows.append(NOComponents.label(NOL10n.text("observe.learning.hint"),secondary:true))
@@ -69,11 +77,19 @@ enum NOLifePresentation {
         let details=NOComponents.card(rows)
         details.isHidden=true
         let summary=childArchive(archive)
-        let toggle=NOComponents.button(NOL10n.text("observe.child.details"),symbol:"list.bullet") { [weak details] in
-            guard let details else { return }
-            details.isHidden.toggle()
-        }
+        let toggle=NOComponents.button(NOL10n.text("observe.child.details"),symbol:"list.bullet") {}
         toggle.accessibilityHint=NOL10n.text("observe.child.detailsHint")
+        toggle.accessibilityValue=NOL10n.text("observe.access.collapsed")
+        toggle.addAction(UIAction { [weak details,weak toggle] _ in
+            guard let details,let toggle else { return }
+            details.isHidden.toggle()
+            details.accessibilityElementsHidden=details.isHidden
+            toggle.accessibilityValue=NOL10n.text(details.isHidden ? "observe.access.collapsed" : "observe.access.expanded")
+            if UIAccessibility.isVoiceOverRunning {
+                UIAccessibility.post(notification:.layoutChanged,argument:toggle)
+            }
+        },for:.touchUpInside)
+        details.accessibilityElementsHidden=true
         return NOComponents.card([summary,toggle,details])
     }
 
