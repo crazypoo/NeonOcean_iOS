@@ -4,6 +4,24 @@ import CryptoKit
 @testable import NeonOcean_iOS
 
 nonisolated final class NODeviceContractTests: XCTestCase {
+    func testSharedNegotiationAndPinnedProof() throws {
+        let a=Curve25519.Signing.PrivateKey()
+        let b=Curve25519.Signing.PrivateKey()
+        let aid=try NOSharedContract.identity(a.publicKey.rawRepresentation)
+        let bid=try NOSharedContract.identity(b.publicKey.rawRepresentation)
+        let local=NOSharedContract.offer
+        let remote=NOSharedContract.Offer(version:1,capabilities:["observe_v1"],maxVisitors:8,maxFrameBytes:4096,leaseSeconds:5)
+        let agreed=try NOSharedContract.negotiate(local,remote)
+        XCTAssertEqual(agreed,remote)
+        let payload=try NOSharedContract.transcript(initiator:aid,responder:bid,initiatorNonce:String(repeating:"a",count:64),responderNonce:String(repeating:"b",count:64),signer:bid,agreed:agreed)
+        let signature=try b.signature(for:payload)
+        XCTAssertTrue(NOSharedContract.verify(publicKey:b.publicKey.rawRepresentation,peer:bid,transcript:payload,signature:signature,pinnedKey:b.publicKey.rawRepresentation))
+        XCTAssertFalse(NOSharedContract.verify(publicKey:b.publicKey.rawRepresentation,peer:bid,transcript:payload,signature:signature,pinnedKey:nil))
+        XCTAssertFalse(NOSharedContract.verify(publicKey:b.publicKey.rawRepresentation,peer:aid,transcript:payload,signature:signature,pinnedKey:b.publicKey.rawRepresentation))
+        XCTAssertFalse(NOSharedContract.verify(publicKey:b.publicKey.rawRepresentation,peer:bid,transcript:payload+Data([1]),signature:signature,pinnedKey:b.publicKey.rawRepresentation))
+        XCTAssertThrowsError(try NOSharedContract.negotiate(local,.init(version:1,capabilities:["write"],maxVisitors:8,maxFrameBytes:4096,leaseSeconds:5)))
+    }
+
     private let suffix = "-6b5a-4c99-a110-4e454f4e0001"
 
     private func description(_ service: String, _ characteristic: String, _ properties: UInt32) -> NOCharacteristicDescription {
