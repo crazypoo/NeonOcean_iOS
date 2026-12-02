@@ -15,9 +15,10 @@ enum NOLifePresentation {
             rows.append(field("life.health",number(current.healthIndex)+"/100"))
             if let growth=current.growthFactor { rows.append(field("observe.archive.growth",number(growth)+"×")) }
         }
-        if let history=archive.growthHistory {
-            rows.append(NOComponents.label(NOL10n.text("observe.growth.title"),style:.headline))
-            rows.append(NOComponents.label(NOL10n.text("observe.growth.hint"),secondary:true))
+        if let history=archive.longGrowthHistory ?? archive.growthHistory {
+            let longitudinal = history.scope == "retained_committed_growth"
+            rows.append(NOComponents.label(NOL10n.text(longitudinal ? "observe.growth.longTitle" : "observe.growth.title"),style:.headline))
+            rows.append(NOComponents.label(NOL10n.text(longitudinal ? "observe.growth.longHint" : "observe.growth.hint"),secondary:true))
             if history.samples.isEmpty {
                 rows.append(NOComponents.label(NOL10n.text("observe.growth.empty"),secondary:true))
             }
