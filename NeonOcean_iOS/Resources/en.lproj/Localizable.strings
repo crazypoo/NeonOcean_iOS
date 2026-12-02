@@ -2020,3 +2020,7 @@
 "population.shape.whale_shark" = "Whale shark";
 "population.shape.zoo" = "Zooplankton";
 "population.shape.unknown" = "Unknown body type";
+
+"shared.layout.title" = "Physical screen layout";
+"shared.layout.hint" = "Teal with white outline: this aquarium. Blue: remote screens. Read-only preview; edit the calibration on the aquarium.";
+"shared.layout.screens" = "screens";
