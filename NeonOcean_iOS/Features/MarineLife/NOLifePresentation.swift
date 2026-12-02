@@ -40,6 +40,13 @@ enum NOLifePresentation {
             rows.append(field("life.stress",number(evidence.stress)+"/100"))
             rows.append(field("life.satiety",number(evidence.satiety)+"/100"))
         }
+        if let decision=archive.decisionEvidence {
+            rows.append(NOComponents.label(NOL10n.text("observe.decision.title"),style:.headline))
+            rows.append(NOComponents.label(NOL10n.text("observe.decision.hint"),secondary:true))
+            rows.append(field("life.action",behavior(decision.action)))
+            rows.append(field("observe.decision.reason",NOL10n.text("observe.decision."+decision.reason)))
+            rows.append(field("observe.decision.tick",String(decision.tick)))
+        }
         if let learning=archive.learning {
             rows.append(NOComponents.label(NOL10n.text("observe.learning.title"),style:.headline))
             rows.append(NOComponents.label(NOL10n.text("observe.learning.hint"),secondary:true))
@@ -68,6 +75,19 @@ enum NOLifePresentation {
             if migration.items.isEmpty { rows.append(NOComponents.label(NOL10n.text("observe.archive.empty"),secondary:true)) }
         }
 
+        if let route=archive.migrationRoute {
+            rows.append(NOComponents.label(NOL10n.text("observe.route.title"),style:.headline))
+            rows.append(NOComponents.label(NOL10n.text("observe.route.hint"),secondary:true))
+            for item in route.items {
+                let source=NOL10n.text("ocean.biome."+item.sourceBiome)
+                let target=NOL10n.text("ocean.biome."+item.targetBiome)
+                let a=source=="ocean.biome."+item.sourceBiome ? item.sourceBiome : source
+                let b=target=="ocean.biome."+item.targetBiome ? item.targetBiome : target
+                rows.append(NOComponents.label(a+" → "+b,style:.headline))
+                rows.append(field("observe.migration.reason",NOL10n.text("observe.migration."+item.reason)))
+                rows.append(field("observe.calendar.recorded",Date(timeIntervalSince1970:item.recordedAt).formatted(date:.abbreviated,time:.standard)))
+            }
+        }
         rows.append(NOComponents.label(NOL10n.text("observe.archive.events")+" · "+String(archive.events.count)+"/"+String(archive.retainedTotal),style:.headline))
         if archive.events.isEmpty { rows.append(NOComponents.label(NOL10n.text("observe.archive.empty"),secondary:true)) }
         for event in archive.events {
