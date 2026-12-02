@@ -266,6 +266,7 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
         let kind:String
         let sequence:Int64
         let lifeTime:Double
+        var recordedAt:Double? = nil
     }
     struct GrowthHistory: Decodable, Sendable {
         struct Sample: Decodable, Sendable {
@@ -357,6 +358,21 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
 }
 
 nonisolated struct NOObserveHistoryPage: Decodable, Sendable {
+    struct RecordedCalendar:Decodable,Sendable {
+        let timezone:String
+        let basis:String
+        let asOf:Double
+        let known:Int
+        let unknown:Int
+        let counts:[String:Int]
+        func validate(total:Int,savedAt:Double) throws {
+            guard timezone=="UTC",basis=="first_retained_commit",asOf==savedAt,asOf.isFinite,(0...253_402_300_799).contains(asOf),
+                  (0...total).contains(known),unknown==total-known,Set(counts.keys)==Set(["day","week","month"]),
+                  let day=counts["day"],let week=counts["week"],let month=counts["month"],
+                  0<=day,day<=week,day<=month,week<=known,month<=known else { throw NOLifeFailure.invalid }
+        }
+    }
+    let recordedCalendar:RecordedCalendar?
     let available:Bool
     let version:Int
     let error:String?
@@ -397,6 +413,11 @@ nonisolated struct NOObserveHistoryPage: Decodable, Sendable {
               0<=day,day<=week,week<=month,month<=total,
               events.allSatisfy({NOObserveArchive.kinds.contains($0.kind) && (expectedKind=="all" || $0.kind==expectedKind) && $0.sequence>0 && $0.lifeTime.isFinite && (0...lifeClock).contains($0.lifeTime)})
         else { throw NOLifeFailure.invalid }
+        try recordedCalendar?.validate(total:total,savedAt:stamp.savedAt)
+        guard events.allSatisfy({ event in
+            guard let at=event.recordedAt else { return true }
+            return recordedCalendar != nil && at.isFinite && (0...stamp.savedAt).contains(at)
+        }), events.filter({$0.recordedAt != nil}).count <= (recordedCalendar?.known ?? 0) else { throw NOLifeFailure.invalid }
         return stamp
     }
 }
