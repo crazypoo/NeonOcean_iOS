@@ -267,6 +267,7 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
         let sequence:Int64
         let lifeTime:Double
         var recordedAt:Double? = nil
+        var occurredAt:Double? = nil
     }
     struct GrowthHistory: Decodable, Sendable {
         struct Sample: Decodable, Sendable {
@@ -346,10 +347,42 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
         let satiety:Double
         func validate() throws {
             guard scope=="committed_action_context",!causal,
-                  ["cruise","anchored","escape","pursuit","surface","retreat","feed","courtship","territory","challenge","follow","guard","scavenge","rest","combat_retreat","combat_rest","defend","intervene"].contains(action),
+                  ["cruise","anchored","escape","pursuit","surface","retreat","feed","courtship","territory","challenge","follow","guard","scavenge","rest","combat_retreat","combat_rest","defend","intervene","nursery"].contains(action),
                   [energy,stress,satiety].allSatisfy(NOLifeValidation.score) else { throw NOLifeFailure.invalid }
         }
     }
+    struct DecisionEvidence:Decodable,Sendable {
+        let scope:String
+        let action:String
+        let reason:String
+        let tick:Int64
+        static let reasons:[String:Set<String>]=["anchored":["anchored"],"nearby_threat":["escape"],"eligible_prey":["pursuit"],"surface_route":["surface"],"air_due":["surface"],"territory_retreat":["retreat"],"compatible_food":["feed"],"active_pair":["courtship"],"territory_goal":["territory","challenge"],"parental_guard":["guard"],"combat_goal":["combat_retreat","combat_rest","defend","intervene"],"nursery_goal":["nursery"]]
+        func validate(action expected:String?) throws {
+            guard scope=="selected_steering_branch",action==expected,tick>=0,tick<9_007_199_254_740_992,
+                  Self.reasons[reason]?.contains(action)==true else { throw NOLifeFailure.invalid }
+        }
+    }
+    struct MigrationRoute:Decodable,Sendable {
+        struct Item:Decodable,Sendable {
+            let ordinal:Int64
+            let sourceBiome:String
+            let targetBiome:String
+            let recordedAt:Double
+            let reason:String
+        }
+        let scope:String
+        let complete:Bool
+        let items:[Item]
+        func validate() throws {
+            guard scope=="retained_committed_route",!complete,(1...24).contains(items.count),
+                  items.allSatisfy({$0.ordinal>0 && $0.ordinal<9_007_199_254_740_992 && NOFoodWebPage.biomes.contains($0.sourceBiome) && NOFoodWebPage.biomes.contains($0.targetBiome) && $0.sourceBiome != $0.targetBiome && $0.recordedAt.isFinite && (0...253_402_300_799).contains($0.recordedAt) && ["manual","seasonal"].contains($0.reason)}) else { throw NOLifeFailure.invalid }
+            for (prior,next) in zip(items,items.dropFirst()) {
+                guard next.ordinal==prior.ordinal+1,prior.targetBiome==next.sourceBiome else { throw NOLifeFailure.invalid }
+            }
+        }
+    }
+    let decisionEvidence:DecisionEvidence?
+    let migrationRoute:MigrationRoute?
     let behaviorEvidence:BehaviorEvidence?
     let migrationHistory:MigrationHistory?
     let growthHistory:GrowthHistory?
@@ -388,6 +421,8 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
         try learning?.validate()
         try migrationHistory?.validate(clock:lifeClock)
         try behaviorEvidence?.validate()
+        try decisionEvidence?.validate(action:behaviorEvidence?.action)
+        try migrationRoute?.validate()
         if behaviorEvidence != nil && state != "living" { throw NOLifeFailure.invalid }
         if let current {
             guard state=="living",current.ageSeconds.isFinite,(0...1e15).contains(current.ageSeconds),
@@ -405,14 +440,15 @@ nonisolated struct NOObserveHistoryPage: Decodable, Sendable {
         let known:Int
         let unknown:Int
         let counts:[String:Int]
-        func validate(total:Int,savedAt:Double,expectedTimezone:String="UTC") throws {
-            guard timezone==expectedTimezone,TimeZone(identifier:timezone) != nil,basis=="first_retained_commit",asOf==savedAt,asOf.isFinite,(0...253_402_300_799).contains(asOf),
+        func validate(total:Int,savedAt:Double,expectedTimezone:String="UTC",expectedBasis:String="first_retained_commit") throws {
+            guard timezone==expectedTimezone,TimeZone(identifier:timezone) != nil,basis==expectedBasis,asOf==savedAt,asOf.isFinite,(0...253_402_300_799).contains(asOf),
                   (0...total).contains(known),unknown==total-known,Set(counts.keys)==Set(["day","week","month"]),
                   let day=counts["day"],let week=counts["week"],let month=counts["month"],
                   0<=day,day<=week,day<=month,week<=known,month<=known else { throw NOLifeFailure.invalid }
         }
     }
     let recordedCalendar:RecordedCalendar?
+    let occurrenceCalendar:RecordedCalendar?
     let available:Bool
     let version:Int
     let error:String?
@@ -454,10 +490,15 @@ nonisolated struct NOObserveHistoryPage: Decodable, Sendable {
               events.allSatisfy({NOObserveArchive.kinds.contains($0.kind) && (expectedKind=="all" || $0.kind==expectedKind) && $0.sequence>0 && $0.lifeTime.isFinite && (0...lifeClock).contains($0.lifeTime)})
         else { throw NOLifeFailure.invalid }
         try recordedCalendar?.validate(total:total,savedAt:stamp.savedAt,expectedTimezone:timezone)
+        try occurrenceCalendar?.validate(total:total,savedAt:stamp.savedAt,expectedTimezone:timezone,expectedBasis:"runtime_event_creation")
         guard events.allSatisfy({ event in
             guard let at=event.recordedAt else { return true }
             return recordedCalendar != nil && at.isFinite && (0...stamp.savedAt).contains(at)
         }), events.filter({$0.recordedAt != nil}).count <= (recordedCalendar?.known ?? 0) else { throw NOLifeFailure.invalid }
+        guard events.allSatisfy({ event in
+            guard let at=event.occurredAt else { return true }
+            return occurrenceCalendar != nil && at.isFinite && (0...stamp.savedAt).contains(at) && (event.recordedAt.map{at<=$0} ?? true)
+        }),events.filter({$0.occurredAt != nil}).count <= (occurrenceCalendar?.known ?? 0) else { throw NOLifeFailure.invalid }
         return stamp
     }
 }
