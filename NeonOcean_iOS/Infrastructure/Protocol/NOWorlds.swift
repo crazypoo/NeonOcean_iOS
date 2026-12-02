@@ -229,6 +229,22 @@ nonisolated enum NOWorlds {
         let state:String
     }
     struct Observation: Decodable, Sendable {
+        struct Overview: Decodable, Sendable {
+            let mode:String
+            let targetStatus:String
+            let visibleCount:Int
+            let totalCount:Int
+            var valid:Bool {
+                guard (0...1000).contains(totalCount), (0...totalCount).contains(visibleCount) else { return false }
+                switch mode {
+                case "manual": return ["idle","dead","unavailable"].contains(targetStatus)
+                case "follow": return targetStatus=="tracking"
+                case "auto": return ["tracking","waiting"].contains(targetStatus)
+                default: return false
+                }
+            }
+        }
+        let overview:Overview?
         let version:Int
         let worldId:String
         let worldEpoch:Int
@@ -244,7 +260,7 @@ nonisolated enum NOWorlds {
             (0..<2147483647).contains(revision) && !(headless && frameReady) &&
             centerX.isFinite && (0...1280).contains(centerX) &&
             centerY.isFinite && (0...720).contains(centerY) &&
-            zoom.isFinite && (1...4).contains(zoom)
+            zoom.isFinite && (1...4).contains(zoom) && (overview?.valid ?? true)
         }
     }
     struct Listing: Decodable, Sendable {

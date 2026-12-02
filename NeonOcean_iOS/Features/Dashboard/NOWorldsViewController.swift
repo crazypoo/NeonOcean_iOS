@@ -79,6 +79,14 @@ final class NOWorldsViewController:NODeviceAwareViewController {
                 NOComponents.label(NOL10n.text("worlds.state."+row.state)+" · "+NOL10n.text("setup.population")+": "+String(row.population),secondary:true)]
             if row.id==listing.activeWorldId,let observation=listing.observationV1 {
                 views.append(NOComponents.label(NOL10n.text(observation.headless ? "worlds.observation.headless" : observation.frameReady ? "worlds.observation.ready" : "worlds.observation.waiting"),secondary:true))
+                if observation.frameReady, let overview=observation.overview {
+                    let mode=NOL10n.text("observe.mode."+overview.mode)
+                    let status=NOL10n.text("observe.target."+overview.targetStatus)
+                    let count=NOL10n.text("observe.visible")+" "+String(overview.visibleCount)+"/"+String(overview.totalCount)
+                    let label=NOComponents.label(mode+" · "+status+" · "+count,secondary:true)
+                    label.accessibilityLabel=mode+", "+status+", "+count
+                    views.append(label)
+                }
             }
             if let background=row.backgroundV1 {
                 views.append(NOComponents.label(NOL10n.text("worlds.background.state."+background.state)+" · "+NOL10n.text("worlds.background.policy."+background.policy),secondary:true))

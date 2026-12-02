@@ -1798,3 +1798,14 @@
 "cognition.tier.independent" = "獨立探索";
 "cognition.tier.social" = "社會型";
 "cognition.tier.experience" = "經驗型";
+
+/* NEON-OBSERVE read-only presentation */
+"observe.mode.manual" = "手動觀察";
+"observe.mode.follow" = "跟隨觀察";
+"observe.mode.auto" = "自動導演";
+"observe.target.idle" = "就緒";
+"observe.target.tracking" = "正在跟隨";
+"observe.target.waiting" = "等待事件";
+"observe.target.dead" = "觀察目標已死亡";
+"observe.target.unavailable" = "目標暫不可見";
+"observe.visible" = "可見 / 總數";

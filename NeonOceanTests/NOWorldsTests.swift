@@ -139,6 +139,20 @@ extension NOWorldsTests {
 }
 
 extension NOWorldsTests {
+    func testObservationOverviewValidatesWithoutTargetIdentity() throws {
+        let decoder=JSONDecoder()
+        let raw=Data(#"{"mode":"follow","targetStatus":"tracking","visibleCount":2,"totalCount":5}"#.utf8)
+        let overview=try decoder.decode(NOWorlds.Observation.Overview.self,from:raw)
+        XCTAssertTrue(overview.valid)
+        for value in [
+            #"{"mode":"follow","targetStatus":"dead","visibleCount":2,"totalCount":5}"#,
+            #"{"mode":"manual","targetStatus":"idle","visibleCount":6,"totalCount":5}"#,
+            #"{"mode":"unknown","targetStatus":"idle","visibleCount":0,"totalCount":0}"#
+        ] {
+            XCTAssertFalse(try decoder.decode(NOWorlds.Observation.Overview.self,from:Data(value.utf8)).valid)
+        }
+    }
+
     func testObservationScopeRejectsWrongEpochAndWorld() throws {
         let raw=Data(#"{"schemaVersion":1,"revision":3,"activationEpoch":5,"activeWorldId":"legacy","worlds":[{"id":"legacy","population":2,"state":"active"}],"limit":8,"observationV1":{"version":1,"worldId":"legacy","worldEpoch":5,"revision":0,"frameReady":true,"headless":false,"centerX":640,"centerY":360,"zoom":1}}"#.utf8)
         let list=try JSONDecoder().decode(NOWorlds.Listing.self,from:raw)

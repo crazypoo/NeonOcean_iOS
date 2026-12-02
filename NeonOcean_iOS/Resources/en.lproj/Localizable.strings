@@ -1798,3 +1798,14 @@
 "cognition.tier.independent" = "Independent";
 "cognition.tier.social" = "Social";
 "cognition.tier.experience" = "Experience-based";
+
+/* NEON-OBSERVE read-only presentation */
+"observe.mode.manual" = "Manual observation";
+"observe.mode.follow" = "Following";
+"observe.mode.auto" = "Automatic director";
+"observe.target.idle" = "Ready";
+"observe.target.tracking" = "Tracking";
+"observe.target.waiting" = "Waiting for an event";
+"observe.target.dead" = "Observed creature died";
+"observe.target.unavailable" = "Target unavailable";
+"observe.visible" = "Visible / total";
