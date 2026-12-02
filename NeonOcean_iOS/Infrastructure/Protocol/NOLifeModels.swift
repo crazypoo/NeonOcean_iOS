@@ -280,8 +280,8 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
         let scope:String
         let complete:Bool
         let samples:[Sample]
-        func validate(clock:Double) throws {
-            guard scope=="retained_snapshot_samples",!complete,samples.count<=3 else { throw NOLifeFailure.invalid }
+        func validate(clock:Double, longitudinal:Bool = false) throws {
+            guard scope==(longitudinal ? "retained_committed_growth" : "retained_snapshot_samples"),!complete,samples.count<=(longitudinal ? 12 : 3) else { throw NOLifeFailure.invalid }
             for (index,sample) in samples.enumerated() {
                 guard sample.snapshotId>0,sample.snapshotId<9_007_199_254_740_992,
                       sample.savedAt.isFinite,(0...253_402_300_799).contains(sample.savedAt),
@@ -315,6 +315,7 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
         }
     }
     let growthHistory:GrowthHistory?
+    let longGrowthHistory:GrowthHistory?
     let learning:Learning?
     let version:Int
     let scope:String
@@ -345,6 +346,7 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
               !(deathAt != nil && removedAt != nil),
               events.allSatisfy({Self.kinds.contains($0.kind) && $0.sequence>0 && $0.lifeTime.isFinite && (0...lifeClock).contains($0.lifeTime)}) else { throw NOLifeFailure.invalid }
         try growthHistory?.validate(clock:lifeClock)
+        try longGrowthHistory?.validate(clock:min(lifeClock,deathAt ?? lifeClock,removedAt ?? lifeClock),longitudinal:true)
         try learning?.validate()
         if let current {
             guard state=="living",current.ageSeconds.isFinite,(0...1e15).contains(current.ageSeconds),
