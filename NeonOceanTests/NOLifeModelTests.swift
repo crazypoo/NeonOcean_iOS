@@ -18,6 +18,20 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         XCTAssertThrowsError(try page.validate(uuid:uid,world:world,kind:"creature.life.rest",snapshot:3,offset:0,limit:12))
     }
 
+    func testObserveRecordedCalendarBounds() throws {
+        func decode(_ counts:[String:Int],known:Int=3,unknown:Int=2,zone:String="UTC") throws -> NOObserveHistoryPage.RecordedCalendar {
+            let raw:[String:Any]=["timezone":zone,"basis":"first_retained_commit","asOf":1000,"known":known,"unknown":unknown,"counts":counts]
+            return try JSONDecoder().decode(NOObserveHistoryPage.RecordedCalendar.self,from:JSONSerialization.data(withJSONObject:raw))
+        }
+        let valid=try decode(["day":1,"week":3,"month":2])
+        try valid.validate(total:5,savedAt:1000)
+        XCTAssertThrowsError(try valid.validate(total:5,savedAt:1001))
+        XCTAssertThrowsError(try decode(["day":2,"week":1,"month":2]).validate(total:5,savedAt:1000))
+        XCTAssertThrowsError(try decode(["day":1,"week":4,"month":2]).validate(total:5,savedAt:1000))
+        XCTAssertThrowsError(try decode(["day":1,"week":3,"month":2],unknown:1).validate(total:5,savedAt:1000))
+        XCTAssertThrowsError(try decode(["day":1,"week":3,"month":2],zone:"local").validate(total:5,savedAt:1000))
+    }
+
     func testObserveGrowthAndLearningEvidence() throws {
         let raw=Data(#"{"scope":"retained_snapshot_samples","complete":false,"samples":[{"snapshotId":2,"savedAt":1000,"lifeClock":10,"ageSeconds":50,"stage":"juvenile","healthIndex":80,"growthFactor":0.7},{"snapshotId":3,"savedAt":1001,"lifeClock":11,"ageSeconds":60,"stage":"juvenile","healthIndex":79,"growthFactor":0.8}]}"#.utf8)
         let growth=try JSONDecoder().decode(NOObserveArchive.GrowthHistory.self,from:raw)
