@@ -389,6 +389,13 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
     private var fresh:Bool { readUptime.map { ProcessInfo.processInfo.systemUptime-$0<=12 } ?? false }
     private var foreground:Bool { visible && UIApplication.shared.applicationState == .active }
     private let rows=UIStackView()
+    private let controlMessage=NOComponents.label("",secondary:true)
+    private var controlling=false
+    private var controlSupported:Bool {
+        world != nil && deviceSession.snapshot.details?.authorization?.role == .owner &&
+        deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_control_v1")==true
+    }
+    private lazy var controlButton=NOComponents.button(NOL10n.text("shared.control.title"),symbol:"gearshape") { [weak self] in self?.openControl() }
     private lazy var refreshButton=NOComponents.button(NOL10n.text("life.refresh"),symbol:"arrow.clockwise") { [weak self] in self?.load() }
     init(deviceSession:NODeviceSession,generation:UUID) {
         self.generation=generation;self.world=deviceSession.snapshot.dashboard.status?.world
@@ -403,7 +410,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         super.viewDidLoad()
         titleSet(NOL10n.text("shared.title"))
         heading(NOL10n.text("shared.title"),detail:NOL10n.text("shared.hint"))
-        rows.axis = .vertical;rows.spacing=12;add(rows);add(refreshButton)
+        rows.axis = .vertical;rows.spacing=12;add(rows);add(refreshButton);add(controlButton);add(controlMessage)
         NotificationCenter.default.addObserver(self,selector:#selector(appBecameActive),name:UIApplication.didBecomeActiveNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(appResigningActive),name:UIApplication.willResignActiveNotification,object:nil)
         built=true;draw()
@@ -435,7 +442,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
     private func stopPolling() {
         pollTask?.cancel();pollTask=nil
         visibilityToken=UUID()
-        value=nil;readAt=nil;readUptime=nil;failed=false
+        value=nil;readAt=nil;readUptime=nil;failed=false;controlMessage.text=nil
         if built { draw() }
     }
     override func renderDevice(_ snapshot:NODeviceSnapshot) {
@@ -449,7 +456,9 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
     }
     private func draw() {
         NOLifePresentation.clear(rows)
-        refreshButton.isEnabled=foreground && valid && !busy && deviceSession.snapshot.canQueryLife
+        refreshButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
+        controlButton.isHidden = !controlSupported
+        controlButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
         guard valid else {
             rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.connectionChanged"),secondary:true));return
         }
@@ -483,11 +492,58 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         }
         if let readAt { rows.addArrangedSubview(NOLifePresentation.field("shared.readAt",readAt.formatted(date:.omitted,time:.standard))) }
     }
+    private func openControl() {
+        guard foreground,valid,controlSupported,!busy,!controlling,deviceSession.snapshot.canQueryLife,let world else { return }
+        controlling=true;controlMessage.text=nil;draw()
+        let token=visibilityToken
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let reply=try await deviceSession.queryScene(.sharedControl(paused:nil,revision:nil,world:world),generation:generation)
+                let setting=try NODeviceDecoder.decode(NOSharedControlV1.self,from:reply.bytes)
+                try setting.validate(world:world)
+                guard foreground,valid,controlSupported,visibilityToken==token else {
+                    controlling=false;draw();return
+                }
+                let title=NOL10n.text(setting.paused ? "shared.control.resume":"shared.control.pause")
+                let alert=UIAlertController(title:title,message:NOL10n.text("shared.control.hint"),preferredStyle:.alert)
+                alert.addAction(UIAlertAction(title:NOL10n.text("shared.control.cancel"),style:.cancel) { [weak self] _ in
+                    self?.controlling=false;self?.draw()
+                })
+                alert.addAction(UIAlertAction(title:title,style:.default) { [weak self] _ in
+                    self?.applyControl(setting,world:world,token:token)
+                })
+                present(alert,animated:true)
+            } catch {
+                controlling=false
+                if valid && foreground && visibilityToken==token { controlMessage.text=NOL10n.text("shared.control.failed") }
+                draw()
+            }
+        }
+    }
+    private func applyControl(_ setting:NOSharedControlV1,world:NOPopulationWorld,token:UUID) {
+        guard foreground,valid,controlSupported,visibilityToken==token else { controlling=false;draw();return }
+        Task { [weak self] in
+            guard let self else { return }
+            defer { controlling=false;draw();load() }
+            do {
+                let reply=try await deviceSession.queryScene(.sharedControl(paused:!setting.paused,revision:setting.revision,world:world),generation:generation)
+                let updated=try NODeviceDecoder.decode(NOSharedControlV1.self,from:reply.bytes)
+                try updated.validate(world:world)
+                guard updated.paused != setting.paused,updated.revision==setting.revision+1 else { throw NOSceneFailure.uncertain }
+                guard foreground,valid,visibilityToken==token else { return }
+                value=nil;readAt=nil;readUptime=nil
+                controlMessage.text=NOL10n.text(updated.paused ? "shared.control.paused":"shared.control.resumed")
+            } catch {
+                if foreground,valid,visibilityToken==token { controlMessage.text=NOL10n.text("shared.control.failed") }
+            }
+        }
+    }
     private func load() {
         Task { [weak self] in await self?.refreshStatus() }
     }
     private func refreshStatus() async {
-        guard built,foreground,valid,!busy,deviceSession.snapshot.canQueryLife else {
+        guard built,foreground,valid,!busy,!controlling,deviceSession.snapshot.canQueryLife else {
             if built && visible && !fresh { draw() }
             return
         }
