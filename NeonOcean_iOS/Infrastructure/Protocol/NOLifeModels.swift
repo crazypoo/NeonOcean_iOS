@@ -337,6 +337,20 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
             }
         }
     }
+    struct BehaviorEvidence:Decodable,Sendable {
+        let scope:String
+        let action:String
+        let causal:Bool
+        let energy:Double
+        let stress:Double
+        let satiety:Double
+        func validate() throws {
+            guard scope=="committed_action_context",!causal,
+                  ["cruise","anchored","escape","pursuit","surface","retreat","feed","courtship","territory","challenge","follow","guard","scavenge","rest","combat_retreat","combat_rest","defend","intervene"].contains(action),
+                  [energy,stress,satiety].allSatisfy(NOLifeValidation.score) else { throw NOLifeFailure.invalid }
+        }
+    }
+    let behaviorEvidence:BehaviorEvidence?
     let migrationHistory:MigrationHistory?
     let growthHistory:GrowthHistory?
     let longGrowthHistory:GrowthHistory?
@@ -373,6 +387,8 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
         try longGrowthHistory?.validate(clock:min(lifeClock,deathAt ?? lifeClock,removedAt ?? lifeClock),longitudinal:true)
         try learning?.validate()
         try migrationHistory?.validate(clock:lifeClock)
+        try behaviorEvidence?.validate()
+        if behaviorEvidence != nil && state != "living" { throw NOLifeFailure.invalid }
         if let current {
             guard state=="living",current.ageSeconds.isFinite,(0...1e15).contains(current.ageSeconds),
                   NOLifeValidation.score(current.healthIndex),["juvenile","subadult","adult","elder"].contains(current.stage),
@@ -389,8 +405,8 @@ nonisolated struct NOObserveHistoryPage: Decodable, Sendable {
         let known:Int
         let unknown:Int
         let counts:[String:Int]
-        func validate(total:Int,savedAt:Double) throws {
-            guard timezone=="UTC",basis=="first_retained_commit",asOf==savedAt,asOf.isFinite,(0...253_402_300_799).contains(asOf),
+        func validate(total:Int,savedAt:Double,expectedTimezone:String="UTC") throws {
+            guard timezone==expectedTimezone,TimeZone(identifier:timezone) != nil,basis=="first_retained_commit",asOf==savedAt,asOf.isFinite,(0...253_402_300_799).contains(asOf),
                   (0...total).contains(known),unknown==total-known,Set(counts.keys)==Set(["day","week","month"]),
                   let day=counts["day"],let week=counts["week"],let month=counts["month"],
                   0<=day,day<=week,day<=month,week<=known,month<=known else { throw NOLifeFailure.invalid }
@@ -418,7 +434,7 @@ nonisolated struct NOObserveHistoryPage: Decodable, Sendable {
     let historyComplete:Bool?
 
     func validate(uuid expectedID:String, world:NOPopulationWorld?, kind expectedKind:String,
-                  snapshot:Int64?, offset requested:Int, limit pageSize:Int) throws -> NOLifeStamp {
+                  snapshot:Int64?, offset requested:Int, limit pageSize:Int,timezone:String="UTC") throws -> NOLifeStamp {
         guard available else {
             if error=="snapshot_changed" || error=="world_changed" { throw NOLifeFailure.snapshotChanged }
             throw NOLifeFailure.invalid
@@ -437,7 +453,7 @@ nonisolated struct NOObserveHistoryPage: Decodable, Sendable {
               0<=day,day<=week,week<=month,month<=total,
               events.allSatisfy({NOObserveArchive.kinds.contains($0.kind) && (expectedKind=="all" || $0.kind==expectedKind) && $0.sequence>0 && $0.lifeTime.isFinite && (0...lifeClock).contains($0.lifeTime)})
         else { throw NOLifeFailure.invalid }
-        try recordedCalendar?.validate(total:total,savedAt:stamp.savedAt)
+        try recordedCalendar?.validate(total:total,savedAt:stamp.savedAt,expectedTimezone:timezone)
         guard events.allSatisfy({ event in
             guard let at=event.recordedAt else { return true }
             return recordedCalendar != nil && at.isFinite && (0...stamp.savedAt).contains(at)
