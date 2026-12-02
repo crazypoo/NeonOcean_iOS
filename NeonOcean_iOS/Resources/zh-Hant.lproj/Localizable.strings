@@ -1915,3 +1915,13 @@
 "observe.migration.reason" = "遷徙類型";
 "observe.migration.manual" = "手動遷徙";
 "observe.migration.seasonal" = "季節性遷徙";
+
+"observe.calendar.zoneTitle" = "紀錄日期統計";
+"observe.calendar.zoneHint" = "按所示時區的首次保留存檔時間統計，不代表事件實際發生時間。週一為一週起點，未知日期不計入。";
+"observe.calendar.zone.day" = "今日";
+"observe.calendar.zone.week" = "本週";
+"observe.calendar.zone.month" = "本月";
+"observe.behavior.title" = "已提交的行為證據";
+"observe.behavior.hint" = "顯示同一存檔中的行為與狀態，不代表已確認該次行為決策的具體原因。";
+"observe.access.collapsed" = "已收起";
+"observe.access.expanded" = "已展開";
