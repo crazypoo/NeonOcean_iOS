@@ -526,7 +526,18 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
     private func escrowHint(_ setting:NOSharedControlV1) -> String? {
         guard let escrow=setting.escrow else { return nil }
         guard escrow.available,let pending=escrow.pendingExports else { return NOL10n.text("shared.control.escrowUnknown") }
-        return pending>0 ? String(format:NOL10n.text("shared.control.escrowPending"),pending) : NOL10n.text("shared.control.escrowClear")
+        var lines=[pending>0 ? String(format:NOL10n.text("shared.control.escrowPending"),pending) : NOL10n.text("shared.control.escrowClear")]
+        if let breakdown=escrow.resourceBreakdown {
+            for kind in ["stock","organic","mineral"] {
+                guard let counts=breakdown[kind] else { continue }
+                lines.append(String(format:NOL10n.text("shared.control.resourceCounts"),
+                    NOL10n.text("shared.control.resource."+kind),counts.pending,counts.delivered,counts.refunded))
+            }
+        }
+        if let unverified=escrow.unverifiedReceipts,unverified>0 {
+            lines.append(String(format:NOL10n.text("shared.control.escrowUnverified"),unverified))
+        }
+        return lines.joined(separator:"\n")
     }
     private func applyControl(_ setting:NOSharedControlV1,world:NOPopulationWorld,token:UUID) {
         guard foreground,valid,controlSupported,visibilityToken==token else { controlling=false;draw();return }
