@@ -761,10 +761,11 @@ nonisolated struct NOSharedControlV1: Decodable, Sendable {
         let historyCapacity:Int?
         let retainedResourceEvents:Int?
         let resourceBreakdown:[String:ResourceCounts]?
+        let peerBreakdown:[String:ResourceCounts]?
         var valid:Bool {
             if !available {
                 return pendingExports==nil && verifiedDeliveries==nil && refundedExports==nil &&
-                    unverifiedReceipts==nil && historyCapacity==nil && retainedResourceEvents==nil && resourceBreakdown==nil
+                    unverifiedReceipts==nil && historyCapacity==nil && retainedResourceEvents==nil && resourceBreakdown==nil && peerBreakdown==nil
             }
             guard (historyCapacity==nil)==(resourceBreakdown==nil) else { return false }
             let activeLimit=historyCapacity ?? 128
@@ -775,6 +776,18 @@ nonisolated struct NOSharedControlV1: Decodable, Sendable {
             guard let pendingExports,let verifiedDeliveries,let refundedExports,let unverifiedReceipts,
                   [pendingExports,verifiedDeliveries,refundedExports,unverifiedReceipts].allSatisfy({(0...limit).contains($0)}),
                   unverifiedReceipts<=pendingExports,pendingExports+verifiedDeliveries+refundedExports<=limit else { return false }
+            if let peerBreakdown {
+                let hex=CharacterSet(charactersIn:"0123456789abcdef")
+                guard peerBreakdown.count<=5,
+                      peerBreakdown.keys.filter({$0 != "retained-other"}).count<=4,
+                      peerBreakdown.keys.allSatisfy({$0=="retained-other" || ($0.utf8.count==64 && $0.unicodeScalars.allSatisfy { hex.contains($0) })}),
+                      peerBreakdown.values.allSatisfy({$0.valid(limit:limit)}) else { return false }
+                let peers=peerBreakdown.values.reduce((pending:0,delivered:0,refunded:0,unverified:0)) { a,b in
+                    (a.pending+b.pending,a.delivered+b.delivered,a.refunded+b.refunded,a.unverified+b.unverified)
+                }
+                guard peers.pending==pendingExports,peers.delivered==verifiedDeliveries,
+                      peers.refunded==refundedExports,peers.unverified==unverifiedReceipts else { return false }
+            }
             guard let resourceBreakdown else { return true }
             guard Set(resourceBreakdown.keys)==Set(["stock","organic","mineral"]),
                   resourceBreakdown.values.allSatisfy({ $0.valid(limit:resourceLimit) }) else { return false }
