@@ -62,6 +62,23 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         XCTAssertThrowsError(try decoded.validate(world:.init(id:"legacy",epoch:8)))
     }
 
+    func testSharedControlEscrowBackwardCompatibilityAndBounds() throws {
+        let world=NOPopulationWorld(id:"legacy",epoch:7)
+        let base=#"{"version":1,"paused":true,"revision":1,"worldId":"legacy","worldEpoch":7,"ecologyWrites":false"#
+        func decode(_ escrow:String?) throws -> NOSharedControlV1 {
+            let raw=base+(escrow.map { ",\"escrow\":"+$0 } ?? "")+"}"
+            let result=try JSONDecoder().decode(NOSharedControlV1.self,from:Data(raw.utf8))
+            try result.validate(world:world)
+            return result
+        }
+        XCTAssertNil(try decode(nil).escrow)
+        XCTAssertEqual(try decode(#"{"available":false}"#).escrow?.available,false)
+        XCTAssertEqual(try decode(#"{"available":true,"pendingExports":2,"verifiedDeliveries":3,"refundedExports":1,"unverifiedReceipts":1}"#).escrow?.pendingExports,2)
+        for invalid in [#"{"available":true}"#,#"{"available":false,"pendingExports":0}"#,#"{"available":true,"pendingExports":0,"verifiedDeliveries":0,"refundedExports":0,"unverifiedReceipts":1}"#,#"{"available":true,"pendingExports":128,"verifiedDeliveries":1,"refundedExports":0,"unverifiedReceipts":0}"#] {
+            XCTAssertThrowsError(try decode(invalid))
+        }
+    }
+
     func testObservationCameraOwnerWriteWire() throws {
         let world=NOPopulationWorld(id:"legacy",epoch:2)
         let uid="12345678-1234-4234-8234-123456789abc"

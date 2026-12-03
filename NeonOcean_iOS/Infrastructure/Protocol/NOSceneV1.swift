@@ -742,14 +742,28 @@ nonisolated struct NOPopulationReply: Decodable, Sendable {
 
 
 nonisolated struct NOSharedControlV1: Decodable, Sendable {
+    struct Escrow: Decodable, Sendable {
+        let available:Bool
+        let pendingExports:Int?
+        let verifiedDeliveries:Int?
+        let refundedExports:Int?
+        let unverifiedReceipts:Int?
+        var valid:Bool {
+            if !available { return pendingExports==nil && verifiedDeliveries==nil && refundedExports==nil && unverifiedReceipts==nil }
+            guard let pendingExports,let verifiedDeliveries,let refundedExports,let unverifiedReceipts,
+                  [pendingExports,verifiedDeliveries,refundedExports,unverifiedReceipts].allSatisfy({(0...128).contains($0)}) else { return false }
+            return unverifiedReceipts<=pendingExports && pendingExports+verifiedDeliveries+refundedExports<=128
+        }
+    }
     let version:Int
     let paused:Bool
     let revision:Int
     let worldId:String
     let worldEpoch:Int
     let ecologyWrites:Bool
+    let escrow:Escrow?
     func validate(world:NOPopulationWorld) throws {
         guard version==1,!ecologyWrites,world.valid,world.id==worldId,world.epoch==worldEpoch,
-              (0...2147483646).contains(revision) else { throw NOSceneFailure.invalid }
+              (0...2147483646).contains(revision),escrow?.valid != false else { throw NOSceneFailure.invalid }
     }
 }

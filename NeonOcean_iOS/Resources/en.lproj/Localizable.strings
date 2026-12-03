@@ -2043,3 +2043,7 @@
 
 "observe.migration.sharedTitle" = "Shared migration — test records";
 "observe.migration.sharedHint" = "Disposable stopped-world transfer records only. Not live migration or proof of settlement.";
+
+"shared.control.escrowPending" = "Some migration exports (%d) remain unconfirmed and will be retained safely. Pausing does not reclaim them.";
+"shared.control.escrowClear" = "No locally exported migration remains unconfirmed.";
+"shared.control.escrowUnknown" = "Migration settlement could not be verified. Pausing does not discard retained evidence.";

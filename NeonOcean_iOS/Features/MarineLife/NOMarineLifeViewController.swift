@@ -506,7 +506,9 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                     controlling=false;draw();return
                 }
                 let title=NOL10n.text(setting.paused ? "shared.control.resume":"shared.control.pause")
-                let alert=UIAlertController(title:title,message:NOL10n.text("shared.control.hint"),preferredStyle:.alert)
+                let hint=NOL10n.text("shared.control.hint")
+                let detail=escrowHint(setting)
+                let alert=UIAlertController(title:title,message:detail.map { hint+"\n\n"+$0 } ?? hint,preferredStyle:.alert)
                 alert.addAction(UIAlertAction(title:NOL10n.text("shared.control.cancel"),style:.cancel) { [weak self] _ in
                     self?.controlling=false;self?.draw()
                 })
@@ -521,6 +523,11 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
             }
         }
     }
+    private func escrowHint(_ setting:NOSharedControlV1) -> String? {
+        guard let escrow=setting.escrow else { return nil }
+        guard escrow.available,let pending=escrow.pendingExports else { return NOL10n.text("shared.control.escrowUnknown") }
+        return pending>0 ? String(format:NOL10n.text("shared.control.escrowPending"),pending) : NOL10n.text("shared.control.escrowClear")
+    }
     private func applyControl(_ setting:NOSharedControlV1,world:NOPopulationWorld,token:UUID) {
         guard foreground,valid,controlSupported,visibilityToken==token else { controlling=false;draw();return }
         Task { [weak self] in
@@ -533,7 +540,8 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                 guard updated.paused != setting.paused,updated.revision==setting.revision+1 else { throw NOSceneFailure.uncertain }
                 guard foreground,valid,visibilityToken==token else { return }
                 value=nil;readAt=nil;readUptime=nil
-                controlMessage.text=NOL10n.text(updated.paused ? "shared.control.paused":"shared.control.resumed")
+                let message=NOL10n.text(updated.paused ? "shared.control.paused":"shared.control.resumed")
+                controlMessage.text=escrowHint(updated).map { message+"\n"+$0 } ?? message
             } catch {
                 if foreground,valid,visibilityToken==token { controlMessage.text=NOL10n.text("shared.control.failed") }
             }
