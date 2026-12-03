@@ -80,6 +80,11 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         XCTAssertEqual(escrow.verifiedDeliveries,200)
         let archived=#"{"available":true,"pendingExports":2,"verifiedDeliveries":10000,"refundedExports":0,"unverifiedReceipts":1,"historyCapacity":8320,"retainedResourceEvents":20004,"resourceBreakdown":{"stock":{"pending":1,"delivered":10000,"refunded":0,"unverified":1},"organic":{"pending":1,"delivered":0,"refunded":0,"unverified":0},"mineral":{"pending":0,"delivered":0,"refunded":0,"unverified":0}}}"#
         XCTAssertEqual(try decode(archived).escrow?.retainedResourceEvents,20004)
+        let peers=String(archived.dropLast())+",\"peerBreakdown\":{\""+String(repeating:"a",count:64)+"\":{\"pending\":2,\"delivered\":10000,\"refunded\":0,\"unverified\":1}}}"
+        XCTAssertEqual(try decode(peers).escrow?.peerBreakdown?.count,1)
+        let wrongPeerTotals=String(peers.dropLast(3)) // deliberately malformed
+        XCTAssertThrowsError(try decode(wrongPeerTotals))
+        XCTAssertThrowsError(try decode(peers.replacingOccurrences(of:"\"delivered\":10000,\"refunded\":0,\"unverified\":1}}}",with:"\"delivered\":9999,\"refunded\":0,\"unverified\":1}}}")))
         XCTAssertThrowsError(try decode(archived.replacingOccurrences(of:"\"retainedResourceEvents\":20004",with:"\"retainedResourceEvents\":1")))
         XCTAssertThrowsError(try decode(archived.replacingOccurrences(of:"\"retainedResourceEvents\":20004",with:"\"retainedResourceEvents\":2147483648")))
         XCTAssertThrowsError(try decode(extended.replacingOccurrences(of:"\"verifiedDeliveries\":200",with:"\"verifiedDeliveries\":199")))
