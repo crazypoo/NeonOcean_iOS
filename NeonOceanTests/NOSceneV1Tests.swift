@@ -74,6 +74,13 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         XCTAssertNil(try decode(nil).escrow)
         XCTAssertEqual(try decode(#"{"available":false}"#).escrow?.available,false)
         XCTAssertEqual(try decode(#"{"available":true,"pendingExports":2,"verifiedDeliveries":3,"refundedExports":1,"unverifiedReceipts":1}"#).escrow?.pendingExports,2)
+        let extended=#"{"available":true,"pendingExports":2,"verifiedDeliveries":200,"refundedExports":3,"unverifiedReceipts":1,"historyCapacity":8320,"resourceBreakdown":{"stock":{"pending":1,"delivered":130,"refunded":2,"unverified":1},"organic":{"pending":1,"delivered":40,"refunded":1,"unverified":0},"mineral":{"pending":0,"delivered":30,"refunded":0,"unverified":0}}}"#
+        let escrow=try XCTUnwrap(decode(extended).escrow)
+        XCTAssertEqual(escrow.resourceBreakdown?["stock"]?.delivered,130)
+        XCTAssertEqual(escrow.verifiedDeliveries,200)
+        XCTAssertThrowsError(try decode(extended.replacingOccurrences(of:"\"verifiedDeliveries\":200",with:"\"verifiedDeliveries\":199")))
+        XCTAssertThrowsError(try decode(extended.replacingOccurrences(of:"\"historyCapacity\":8320",with:"\"historyCapacity\":9000")))
+        XCTAssertThrowsError(try decode(extended.replacingOccurrences(of:"\"mineral\"",with:"\"unknown\"")))
         for invalid in [#"{"available":true}"#,#"{"available":false,"pendingExports":0}"#,#"{"available":true,"pendingExports":0,"verifiedDeliveries":0,"refundedExports":0,"unverifiedReceipts":1}"#,#"{"available":true,"pendingExports":128,"verifiedDeliveries":1,"refundedExports":0,"unverifiedReceipts":0}"#] {
             XCTAssertThrowsError(try decode(invalid))
         }
