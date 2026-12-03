@@ -2052,3 +2052,7 @@
 "shared.control.resource.organic" = "Organic particles";
 "shared.control.resource.mineral" = "Dissolved minerals";
 "shared.control.escrowUnverified" = "Unverified terminal proofs: %d";
+"shared.control.escrowDetails" = "Transaction details";
+"shared.control.retainedHistory" = "Retained resource events: %d";
+"shared.control.retiredPeers" = "Other historical peers";
+"shared.control.peer" = "Peer";
