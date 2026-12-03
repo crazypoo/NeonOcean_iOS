@@ -2056,3 +2056,4 @@
 "shared.control.retainedHistory" = "已保留资源事件：%d";
 "shared.control.retiredPeers" = "其他历史对端";
 "shared.control.peer" = "对端";
+"shared.control.retainedResidentHistory" = "已保留生物迁徙事件：%d";
