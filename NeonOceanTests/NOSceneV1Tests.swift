@@ -1,8 +1,49 @@
 import Foundation
 import XCTest
+import CryptoKit
 @testable import NeonOcean_iOS
 
 nonisolated final class NOSceneV1Tests: XCTestCase {
+    func testSharedIndependentV1HandshakeAndPhoneCommandIsolation() throws {
+        XCTAssertEqual(NOSharedContract.service,"_neonshare._tcp")
+        XCTAssertEqual(NOSharedContract.version,1)
+        let a=Curve25519.Signing.PrivateKey()
+        let b=Curve25519.Signing.PrivateKey()
+        let aid=try NOSharedContract.identity(a.publicKey.rawRepresentation)
+        let bid=try NOSharedContract.identity(b.publicKey.rawRepresentation)
+        let offered=NOSharedContract.Offer(version:1,capabilities:["observe_v1","projection_v1","projection_delta_v1"],maxVisitors:8,maxFrameBytes:4096,leaseSeconds:5)
+        let agreed=try NOSharedContract.negotiate(NOSharedContract.offer,offered)
+        XCTAssertEqual(agreed.capabilities,["observe_v1"])
+        let na=String(repeating:"a",count:64),nb=String(repeating:"b",count:64)
+        let bytes=try NOSharedContract.transcript(initiator:aid,responder:bid,initiatorNonce:na,responderNonce:nb,signer:bid,agreed:agreed)
+        XCTAssertEqual(String(decoding:bytes,as:UTF8.self),["NeonOcean-SHARED-V1",aid,bid,na,nb,bid,"guest_observe","observe_v1","8","4096","5"].joined(separator:"\n"))
+        let proof=try b.signature(for:bytes)
+        XCTAssertTrue(NOSharedContract.verify(publicKey:b.publicKey.rawRepresentation,peer:bid,transcript:bytes,signature:proof,pinnedKey:b.publicKey.rawRepresentation))
+        let phoneCommand=try NODeviceCommand.sharedStatus.encoded()
+        XCTAssertFalse(NOSharedContract.verify(publicKey:b.publicKey.rawRepresentation,peer:bid,transcript:phoneCommand,signature:proof,pinnedKey:b.publicKey.rawRepresentation))
+        XCTAssertFalse(NOSharedContract.verify(publicKey:b.publicKey.rawRepresentation,peer:bid,transcript:bytes,signature:proof,pinnedKey:nil))
+        XCTAssertThrowsError(try NOSharedContract.negotiate(NOSharedContract.offer,.init(version:2,capabilities:["observe_v1"],maxVisitors:8,maxFrameBytes:4096,leaseSeconds:5)))
+    }
+
+    func testSharedStatusLegacyAndCurrentReadback() throws {
+        var legacy:[String:Any]=["available":true,"version":1,"state":"observation_only","members":1,
+             "visitors":0,"visitorLimit":32,"regions":[],"ecologyWrites":false]
+        func decode(_ raw:[String:Any]) throws -> NOSharedStatusV1 {
+            let result=try JSONDecoder().decode(NOSharedStatusV1.self,from:JSONSerialization.data(withJSONObject:raw))
+            try result.validate()
+            return result
+        }
+        XCTAssertNil(try decode(legacy).eventFeed)
+        XCTAssertNil(try decode(legacy).displayLayout)
+        legacy["eventFeed"]=["stream":String(repeating:"a",count:32),"events":[
+            ["sequence":1,"id":String(repeating:"b",count:64),"kind":"members_changed","before":0,"after":1,"sampledAt":1000.0]]]
+        XCTAssertEqual(try decode(legacy).eventFeed?.events.count,1)
+        legacy["ecologyWrites"]=true
+        XCTAssertThrowsError(try decode(legacy))
+        let request=try XCTUnwrap(JSONSerialization.jsonObject(with:NODeviceCommand.sharedStatus.encoded()) as? [String:String])
+        XCTAssertEqual(request,["op":"shared_status_v1"])
+    }
+
     func testSharedControlOwnerWireAndReply() throws {
         let world=NOPopulationWorld(id:"legacy",epoch:7)
         let read=NOSceneCommand.sharedControl(paused:nil,revision:nil,world:world)
