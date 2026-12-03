@@ -2040,3 +2040,6 @@
 "shared.control.failed" = "無法確認修改結果，請重新讀取設定後再操作。";
 "shared.control.paused" = "暫停設定已儲存，觀測程序將停止。";
 "shared.control.resumed" = "恢復設定已儲存，連線仍取決於信任及健康檢查。";
+
+"observe.migration.sharedTitle" = "共享遷徙 · 測試紀錄";
+"observe.migration.sharedHint" = "僅記錄隔離測試世界中的停機遷徙，不代表即時遷徙或結算完成。";
