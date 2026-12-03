@@ -2056,3 +2056,4 @@
 "shared.control.retainedHistory" = "Retained resource events: %d";
 "shared.control.retiredPeers" = "Other historical peers";
 "shared.control.peer" = "Peer";
+"shared.control.retainedResidentHistory" = "Retained resident migration events: %d";
