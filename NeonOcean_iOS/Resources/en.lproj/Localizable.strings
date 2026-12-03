@@ -2044,6 +2044,11 @@
 "observe.migration.sharedTitle" = "Shared migration — test records";
 "observe.migration.sharedHint" = "Disposable stopped-world transfer records only. Not live migration or proof of settlement.";
 
-"shared.control.escrowPending" = "Some migration exports (%d) remain unconfirmed and will be retained safely. Pausing does not reclaim them.";
-"shared.control.escrowClear" = "No locally exported migration remains unconfirmed.";
-"shared.control.escrowUnknown" = "Migration settlement could not be verified. Pausing does not discard retained evidence.";
+"shared.control.escrowPending" = "Some shared exports (%d) remain unconfirmed. Pausing preserves their evidence and does not reclaim residents or resources.";
+"shared.control.escrowClear" = "All local shared exports are confirmed settled.";
+"shared.control.escrowUnknown" = "Shared settlement could not be verified. Pausing preserves retained evidence.";
+"shared.control.resourceCounts" = "%@ — pending %d · settled %d · returned %d";
+"shared.control.resource.stock" = "Food stocks";
+"shared.control.resource.organic" = "Organic particles";
+"shared.control.resource.mineral" = "Dissolved minerals";
+"shared.control.escrowUnverified" = "Unverified terminal proofs: %d";
