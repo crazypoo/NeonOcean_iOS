@@ -99,6 +99,31 @@ nonisolated final class NOLifeModelTests: XCTestCase {
         }
     }
 
+    func testSharedMigrationHistoryUsesSeparateExperimentalScope() throws {
+        let legacy=Data(#"{"version":1,"scope":"retained_committed_simulation","lifeClock":100,"state":"living","arrivedFromWorld":false,"departedToWorld":false,"events":[],"retainedTotal":0,"historyComplete":false}"#.utf8)
+        let old=try JSONDecoder().decode(NOObserveArchive.self,from:legacy)
+        try old.validate()
+        XCTAssertNil(old.sharedMigrationHistory)
+        var raw=try XCTUnwrap(JSONSerialization.jsonObject(with:legacy) as? [String:Any])
+        let row:[String:Any]=["snapshotId":1,"direction":"arrival","recordedAt":1000,"lifeTime":20,"reason":"shared_offline"]
+        let shared:[String:Any]=["scope":"disposable_shared_ownership_transfers","complete":false,"items":[row]]
+        raw["sharedMigrationHistory"]=shared
+        let archive=try JSONDecoder().decode(NOObserveArchive.self,from:JSONSerialization.data(withJSONObject:raw))
+        try archive.validate()
+        XCTAssertEqual(archive.sharedMigrationHistory?.items.first?.reason,"shared_offline")
+        for patch in [["scope":"committed_local_ownership_transfers"] as [String:Any],["complete":true],["items":[row,row]],["items":[]]] {
+            var invalid=shared
+            for (key,value) in patch { invalid[key]=value }
+            raw["sharedMigrationHistory"]=invalid
+            let bad=try JSONDecoder().decode(NOObserveArchive.self,from:JSONSerialization.data(withJSONObject:raw))
+            XCTAssertThrowsError(try bad.validate())
+        }
+        raw.removeValue(forKey:"sharedMigrationHistory")
+        raw["migrationHistory"]=["scope":"committed_local_ownership_transfers","complete":false,"items":[row]] as [String:Any]
+        let invalidLegacy=try JSONDecoder().decode(NOObserveArchive.self,from:JSONSerialization.data(withJSONObject:raw))
+        XCTAssertThrowsError(try invalidLegacy.validate())
+    }
+
     func testLifeSummaryAndHealthHistory() throws {
         let data=Data(#"{"stage":"subadult","ageScale":365,"reproductionScale":30,"remainingLow":100,"remainingHigh":200,"referenceKind":"representative","dietStage":"standard"}"#.utf8)
         let summary=try JSONDecoder().decode(NOLifeSummary.self,from:data)
