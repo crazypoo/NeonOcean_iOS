@@ -75,6 +75,16 @@ enum NOLifePresentation {
             if migration.items.isEmpty { rows.append(NOComponents.label(NOL10n.text("observe.archive.empty"),secondary:true)) }
         }
 
+        if let shared=archive.sharedMigrationHistory {
+            rows.append(NOComponents.label(NOL10n.text("observe.migration.sharedTitle"),style:.headline))
+            rows.append(NOComponents.label(NOL10n.text("observe.migration.sharedHint"),secondary:true))
+            for item in shared.items {
+                let date=Date(timeIntervalSince1970:item.recordedAt).formatted(date:.abbreviated,time:.standard)
+                rows.append(field("observe.migration."+item.direction,date))
+                if let clock=item.lifeTime { rows.append(field("observe.archive.clock",age(clock))) }
+            }
+        }
+
         if let route=archive.migrationRoute {
             rows.append(NOComponents.label(NOL10n.text("observe.route.title"),style:.headline))
             rows.append(NOComponents.label(NOL10n.text("observe.route.hint"),secondary:true))
