@@ -2052,3 +2052,7 @@
 "shared.control.resource.organic" = "有机碎屑";
 "shared.control.resource.mineral" = "溶解矿物质";
 "shared.control.escrowUnverified" = "未验证的终态凭证：%d";
+"shared.control.escrowDetails" = "事务详情";
+"shared.control.retainedHistory" = "已保留资源事件：%d";
+"shared.control.retiredPeers" = "其他历史对端";
+"shared.control.peer" = "对端";
