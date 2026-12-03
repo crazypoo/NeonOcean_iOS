@@ -760,19 +760,21 @@ nonisolated struct NOSharedControlV1: Decodable, Sendable {
         let unverifiedReceipts:Int?
         let historyCapacity:Int?
         let retainedResourceEvents:Int?
+        let retainedResidentEvents:Int?
         let resourceBreakdown:[String:ResourceCounts]?
         let peerBreakdown:[String:ResourceCounts]?
         var valid:Bool {
             if !available {
                 return pendingExports==nil && verifiedDeliveries==nil && refundedExports==nil &&
-                    unverifiedReceipts==nil && historyCapacity==nil && retainedResourceEvents==nil && resourceBreakdown==nil && peerBreakdown==nil
+                    unverifiedReceipts==nil && historyCapacity==nil && retainedResourceEvents==nil && retainedResidentEvents==nil && resourceBreakdown==nil && peerBreakdown==nil
             }
             guard (historyCapacity==nil)==(resourceBreakdown==nil) else { return false }
             let activeLimit=historyCapacity ?? 128
             guard (128...8320).contains(activeLimit), retainedResourceEvents==nil || resourceBreakdown != nil else { return false }
             let resourceLimit=retainedResourceEvents ?? 8192
-            guard (0...2147483647).contains(resourceLimit) else { return false }
-            let limit=retainedResourceEvents == nil ? activeLimit : resourceLimit+128
+            let residentLimit=retainedResidentEvents ?? 128
+            guard (0...2147483647).contains(resourceLimit), (0...2147483647).contains(residentLimit) else { return false }
+            let limit=(retainedResourceEvents == nil && retainedResidentEvents == nil) ? activeLimit : (resourceBreakdown == nil ? 0 : resourceLimit)+residentLimit
             guard let pendingExports,let verifiedDeliveries,let refundedExports,let unverifiedReceipts,
                   [pendingExports,verifiedDeliveries,refundedExports,unverifiedReceipts].allSatisfy({(0...limit).contains($0)}),
                   unverifiedReceipts<=pendingExports,pendingExports+verifiedDeliveries+refundedExports<=limit else { return false }
@@ -788,7 +790,7 @@ nonisolated struct NOSharedControlV1: Decodable, Sendable {
                 guard peers.pending==pendingExports,peers.delivered==verifiedDeliveries,
                       peers.refunded==refundedExports,peers.unverified==unverifiedReceipts else { return false }
             }
-            guard let resourceBreakdown else { return true }
+            guard let resourceBreakdown else { return pendingExports+verifiedDeliveries+refundedExports<=residentLimit }
             guard Set(resourceBreakdown.keys)==Set(["stock","organic","mineral"]),
                   resourceBreakdown.values.allSatisfy({ $0.valid(limit:resourceLimit) }) else { return false }
             let totals=resourceBreakdown.values.reduce((pending:0,delivered:0,refunded:0,unverified:0)) { a,b in
@@ -797,7 +799,7 @@ nonisolated struct NOSharedControlV1: Decodable, Sendable {
             return totals.pending<=pendingExports && totals.delivered<=verifiedDeliveries &&
                 totals.refunded<=refundedExports && totals.unverified<=unverifiedReceipts &&
                 totals.pending+totals.delivered+totals.refunded<=resourceLimit &&
-                (pendingExports-totals.pending)+(verifiedDeliveries-totals.delivered)+(refundedExports-totals.refunded)<=128
+                (pendingExports-totals.pending)+(verifiedDeliveries-totals.delivered)+(refundedExports-totals.refunded)<=residentLimit
         }
     }
     let version:Int
