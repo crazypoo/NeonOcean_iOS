@@ -452,7 +452,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         if snapshot.connectionGeneration != generation || (snapshot.dashboard.status?.world != nil && snapshot.dashboard.status?.world != world) {
             invalidated=true;stopPolling()
         } else if !valid {
-            visibilityToken=UUID();value=nil;readAt=nil;readUptime=nil
+            visibilityToken=UUID();value=nil;readAt=nil;readUptime=nil;controlMessage.text=nil
         }
         if built { draw() }
     }
@@ -560,6 +560,9 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         }
         if let retained=escrow.retainedResourceEvents {
             lines.append(String(format:NOL10n.text("shared.control.retainedHistory"),retained))
+        }
+        if let retained=escrow.retainedResidentEvents {
+            lines.append(String(format:NOL10n.text("shared.control.retainedResidentHistory"),retained))
         }
         if let peers=escrow.peerBreakdown {
             for peer in peers.keys.sorted() {
