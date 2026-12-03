@@ -2044,6 +2044,11 @@
 "observe.migration.sharedTitle" = "共享遷徙 · 測試紀錄";
 "observe.migration.sharedHint" = "僅記錄隔離測試世界中的停機遷徙，不代表即時遷徙或結算完成。";
 
-"shared.control.escrowPending" = "仍有 %d 項遷出事務尚未確認，相關證據會安全保留。暫停不會擅自返還生物。";
-"shared.control.escrowClear" = "本地遷出事務均已確認結清。";
-"shared.control.escrowUnknown" = "無法確認遷徙結算狀態。暫停不會丟棄已保留的證據。";
+"shared.control.escrowPending" = "仍有 %d 項共享遷出事務尚未確認。暫停會保留證據，不會擅自返還生物或資源。";
+"shared.control.escrowClear" = "本地共享遷出事務均已確認結清。";
+"shared.control.escrowUnknown" = "無法確認共享事務結算狀態。暫停不會丟棄已保留的證據。";
+"shared.control.resourceCounts" = "%@：待結算 %d · 已結算 %d · 已返還 %d";
+"shared.control.resource.stock" = "食物庫存";
+"shared.control.resource.organic" = "有機碎屑";
+"shared.control.resource.mineral" = "溶解礦物質";
+"shared.control.escrowUnverified" = "未驗證的終態憑證：%d";
