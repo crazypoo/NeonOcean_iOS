@@ -396,6 +396,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_control_v1")==true
     }
     private lazy var controlButton=NOComponents.button(NOL10n.text("shared.control.title"),symbol:"gearshape") { [weak self] in self?.openControl() }
+    private lazy var escrowButton=NOComponents.button(NOL10n.text("shared.control.escrowDetails"),symbol:"list.bullet.rectangle") { [weak self] in self?.showEscrow() }
     private lazy var refreshButton=NOComponents.button(NOL10n.text("life.refresh"),symbol:"arrow.clockwise") { [weak self] in self?.load() }
     init(deviceSession:NODeviceSession,generation:UUID) {
         self.generation=generation;self.world=deviceSession.snapshot.dashboard.status?.world
@@ -411,7 +412,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         titleSet(NOL10n.text("shared.title"))
         heading(NOL10n.text("shared.title"),detail:NOL10n.text("shared.hint"))
         controlMessage.numberOfLines=0
-        rows.axis = .vertical;rows.spacing=12;add(rows);add(refreshButton);add(controlButton);add(controlMessage)
+        rows.axis = .vertical;rows.spacing=12;add(rows);add(refreshButton);add(escrowButton);add(controlButton);add(controlMessage)
         NotificationCenter.default.addObserver(self,selector:#selector(appBecameActive),name:UIApplication.didBecomeActiveNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(appResigningActive),name:UIApplication.willResignActiveNotification,object:nil)
         built=true;draw()
@@ -458,6 +459,8 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
     private func draw() {
         NOLifePresentation.clear(rows)
         refreshButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
+        escrowButton.isHidden = !controlSupported
+        escrowButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
         controlButton.isHidden = !controlSupported
         controlButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
         guard valid else {
@@ -492,6 +495,26 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
             }
         }
         if let readAt { rows.addArrangedSubview(NOLifePresentation.field("shared.readAt",readAt.formatted(date:.omitted,time:.standard))) }
+    }
+    private func showEscrow() {
+        guard foreground,valid,controlSupported,!busy,!controlling,deviceSession.snapshot.canQueryLife,let world else { return }
+        controlling=true;controlMessage.text=nil;draw()
+        let token=visibilityToken
+        Task { [weak self] in
+            guard let self else { return }
+            defer { controlling=false;draw() }
+            do {
+                let reply=try await deviceSession.queryScene(.sharedControl(paused:nil,revision:nil,world:world),generation:generation)
+                let setting=try NODeviceDecoder.decode(NOSharedControlV1.self,from:reply.bytes)
+                try setting.validate(world:world)
+                guard foreground,valid,controlSupported,visibilityToken==token else { return }
+                let date=Date().formatted(date:.omitted,time:.standard)
+                let details=escrowHint(setting) ?? NOL10n.text("shared.control.escrowUnknown")
+                controlMessage.text=NOL10n.text("shared.readAt")+" "+date+"\n"+details
+            } catch {
+                if foreground,valid,visibilityToken==token { controlMessage.text=NOL10n.text("shared.control.failed") }
+            }
+        }
     }
     private func openControl() {
         guard foreground,valid,controlSupported,!busy,!controlling,deviceSession.snapshot.canQueryLife,let world else { return }
@@ -533,6 +556,18 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                 guard let counts=breakdown[kind] else { continue }
                 lines.append(String(format:NOL10n.text("shared.control.resourceCounts"),
                     NOL10n.text("shared.control.resource."+kind),counts.pending,counts.delivered,counts.refunded))
+            }
+        }
+        if let retained=escrow.retainedResourceEvents {
+            lines.append(String(format:NOL10n.text("shared.control.retainedHistory"),retained))
+        }
+        if let peers=escrow.peerBreakdown {
+            for peer in peers.keys.sorted() {
+                guard let counts=peers[peer] else { continue }
+                let name=peer=="retained-other" ? NOL10n.text("shared.control.retiredPeers") :
+                    NOL10n.text("shared.control.peer")+" "+String(peer.prefix(12))
+                lines.append(String(format:NOL10n.text("shared.control.resourceCounts"),
+                    name,counts.pending,counts.delivered,counts.refunded))
             }
         }
         if let unverified=escrow.unverifiedReceipts,unverified>0 {
