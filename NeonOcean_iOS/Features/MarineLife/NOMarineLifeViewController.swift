@@ -410,6 +410,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         super.viewDidLoad()
         titleSet(NOL10n.text("shared.title"))
         heading(NOL10n.text("shared.title"),detail:NOL10n.text("shared.hint"))
+        controlMessage.numberOfLines=0
         rows.axis = .vertical;rows.spacing=12;add(rows);add(refreshButton);add(controlButton);add(controlMessage)
         NotificationCenter.default.addObserver(self,selector:#selector(appBecameActive),name:UIApplication.didBecomeActiveNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(appResigningActive),name:UIApplication.willResignActiveNotification,object:nil)
