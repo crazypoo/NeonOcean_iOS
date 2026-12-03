@@ -40,7 +40,21 @@ assert "transactionLane?.invalidate()" not in pause and "link = nil" not in paus
 
 scheme = ET.parse(root / "NeonOcean_iOS.xcodeproj/xcshareddata/xcschemes/NeonOcean_iOS.xcscheme")
 assert {e.get("BlueprintIdentifier") for e in scheme.iter("BuildableReference")} == {app["id"], test["id"]}
-assert project["localizations"]["supported"] == ["Base", "en", "zh-Hans", "zh-Hant"]
+# Xcode 26.3 may omit its development localization from "supported".
+# Check the actual union and target resource membership, not serialization order.
+loc = project["localizations"]
+assert loc["development"] == "en"
+assert set(loc["supported"]) | {loc["development"]} == {"Base", "en", "zh-Hans", "zh-Hant"}
+assert len(loc["supported"]) == len(set(loc["supported"]))
+def variants(nodes, name):
+    for node in nodes:
+        if node.get("kind") == "variant-group" and node.get("name") == name:
+            yield node
+        yield from variants(node.get("children", []), name)
+for name in ("Localizable.strings", "InfoPlist.strings"):
+    groups = list(variants(project["files"], name))
+    assert len(groups) == 1 and groups[0]["target-membership"] == ["NeonOcean_iOS/resources"]
+    assert {n["path"] for n in groups[0]["children"]} == {f"{lang}.lproj/{name}" for lang in ("en", "zh-Hans", "zh-Hant")}
 import re
 languages = ["en", "zh-Hans", "zh-Hant"]
 keysets = []
