@@ -748,9 +748,9 @@ nonisolated struct NOSharedControlV1: Decodable, Sendable {
             let delivered:Int
             let refunded:Int
             let unverified:Int
-            var valid:Bool {
-                [pending,delivered,refunded,unverified].allSatisfy { (0...8192).contains($0) } &&
-                    unverified<=pending && pending+delivered+refunded<=8192
+            func valid(limit:Int) -> Bool {
+                [pending,delivered,refunded,unverified].allSatisfy { (0...limit).contains($0) } &&
+                    unverified<=pending && pending+delivered+refunded<=limit
             }
         }
         let available:Bool
@@ -759,26 +759,31 @@ nonisolated struct NOSharedControlV1: Decodable, Sendable {
         let refundedExports:Int?
         let unverifiedReceipts:Int?
         let historyCapacity:Int?
+        let retainedResourceEvents:Int?
         let resourceBreakdown:[String:ResourceCounts]?
         var valid:Bool {
             if !available {
                 return pendingExports==nil && verifiedDeliveries==nil && refundedExports==nil &&
-                    unverifiedReceipts==nil && historyCapacity==nil && resourceBreakdown==nil
+                    unverifiedReceipts==nil && historyCapacity==nil && retainedResourceEvents==nil && resourceBreakdown==nil
             }
             guard (historyCapacity==nil)==(resourceBreakdown==nil) else { return false }
-            let limit=historyCapacity ?? 128
-            guard (128...8320).contains(limit),let pendingExports,let verifiedDeliveries,let refundedExports,let unverifiedReceipts,
+            let activeLimit=historyCapacity ?? 128
+            guard (128...8320).contains(activeLimit), retainedResourceEvents==nil || resourceBreakdown != nil else { return false }
+            let resourceLimit=retainedResourceEvents ?? 8192
+            guard (0...2147483647).contains(resourceLimit) else { return false }
+            let limit=retainedResourceEvents == nil ? activeLimit : resourceLimit+128
+            guard let pendingExports,let verifiedDeliveries,let refundedExports,let unverifiedReceipts,
                   [pendingExports,verifiedDeliveries,refundedExports,unverifiedReceipts].allSatisfy({(0...limit).contains($0)}),
                   unverifiedReceipts<=pendingExports,pendingExports+verifiedDeliveries+refundedExports<=limit else { return false }
             guard let resourceBreakdown else { return true }
             guard Set(resourceBreakdown.keys)==Set(["stock","organic","mineral"]),
-                  resourceBreakdown.values.allSatisfy({ $0.valid }) else { return false }
+                  resourceBreakdown.values.allSatisfy({ $0.valid(limit:resourceLimit) }) else { return false }
             let totals=resourceBreakdown.values.reduce((pending:0,delivered:0,refunded:0,unverified:0)) { a,b in
                 (a.pending+b.pending,a.delivered+b.delivered,a.refunded+b.refunded,a.unverified+b.unverified)
             }
             return totals.pending<=pendingExports && totals.delivered<=verifiedDeliveries &&
                 totals.refunded<=refundedExports && totals.unverified<=unverifiedReceipts &&
-                totals.pending+totals.delivered+totals.refunded<=8192 &&
+                totals.pending+totals.delivered+totals.refunded<=resourceLimit &&
                 (pendingExports-totals.pending)+(verifiedDeliveries-totals.delivered)+(refundedExports-totals.refunded)<=128
         }
     }
