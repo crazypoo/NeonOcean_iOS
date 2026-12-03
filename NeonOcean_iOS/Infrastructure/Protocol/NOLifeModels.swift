@@ -327,10 +327,12 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
         let scope:String
         let complete:Bool
         let items:[Item]
-        func validate(clock:Double) throws {
-            guard scope=="committed_local_ownership_transfers",!complete,items.count<=12,
+        func validate(clock:Double,shared:Bool=false) throws {
+            let expectedScope = shared ? "disposable_shared_ownership_transfers" : "committed_local_ownership_transfers"
+            let reasons = shared ? ["shared_offline"] : ["manual","seasonal"]
+            guard scope==expectedScope,!complete,items.count<=12,(!shared || !items.isEmpty),
                   items.allSatisfy({$0.snapshotId>0 && $0.snapshotId<9_007_199_254_740_992 &&
-                      ["arrival","departure"].contains($0.direction) && ["manual","seasonal"].contains($0.reason) &&
+                      ["arrival","departure"].contains($0.direction) && reasons.contains($0.reason) &&
                       $0.recordedAt.isFinite && (0...253_402_300_799).contains($0.recordedAt) &&
                       ($0.lifeTime.map({$0.isFinite && (0...clock).contains($0)}) ?? true)}) else { throw NOLifeFailure.invalid }
             for (newer,older) in zip(items,items.dropFirst()) {
@@ -385,6 +387,7 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
     let migrationRoute:MigrationRoute?
     let behaviorEvidence:BehaviorEvidence?
     let migrationHistory:MigrationHistory?
+    let sharedMigrationHistory:MigrationHistory?
     let growthHistory:GrowthHistory?
     let longGrowthHistory:GrowthHistory?
     let learning:Learning?
@@ -420,6 +423,7 @@ nonisolated struct NOObserveArchive: Decodable, Sendable {
         try longGrowthHistory?.validate(clock:min(lifeClock,deathAt ?? lifeClock,removedAt ?? lifeClock),longitudinal:true)
         try learning?.validate()
         try migrationHistory?.validate(clock:lifeClock)
+        try sharedMigrationHistory?.validate(clock:lifeClock,shared:true)
         try behaviorEvidence?.validate()
         try decisionEvidence?.validate(action:behaviorEvidence?.action)
         try migrationRoute?.validate()
