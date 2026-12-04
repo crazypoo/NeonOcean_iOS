@@ -671,7 +671,9 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         Task { [weak self] in
             guard let self else { return }
             do {
-                let reply=try await deviceSession.queryScene(.sharedActivity(before:before,world:world),generation:generation)
+                let extended=deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_encounter_history_v1")==true
+                let command:NOSceneCommand=extended ? .sharedEncounterHistory(before:before,world:world) : .sharedActivity(before:before,world:world)
+                let reply=try await deviceSession.queryScene(command,generation:generation)
                 let page=try NODeviceDecoder.decode(NOSharedActivityV1.self,from:reply.bytes)
                 try page.validate(world:world,before:before)
                 guard foreground,valid,activitySupported,visibilityToken==token else { controlling=false;draw();return }
@@ -688,7 +690,8 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                     }
                     lines.append(time+" · "+name+"\n"+subject+" · "+String(event.peer.prefix(8)))
                 }
-                let message=lines.isEmpty ? NOL10n.text("shared.activity.empty") : NOL10n.text("shared.activity.hint")+"\n\n"+lines.joined(separator:"\n\n")
+                let hint=NOL10n.text(extended ? "shared.activity.encounterHint":"shared.activity.hint")
+                let message=lines.isEmpty ? NOL10n.text("shared.activity.empty") : hint+"\n\n"+lines.joined(separator:"\n\n")
                 let sheet=UIAlertController(title:NOL10n.text("shared.activity.title"),message:message,preferredStyle:.alert)
                 if let next=page.next {
                     sheet.addAction(UIAlertAction(title:NOL10n.text("shared.lifecycle.nextPage"),style:.default) { [weak self] _ in

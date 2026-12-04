@@ -932,6 +932,10 @@ final class NODeviceSession {
             guard snapshot.details?.authorization?.role == .owner,
                   snapshot.dashboard.info?.capabilities.contains("shared_layout_v1")==true,
                   snapshot.dashboard.status?.world==target else { throw NOSceneFailure.unsupported }
+        case .sharedEncounterHistory(_,let target):
+            guard snapshot.details?.authorization?.role == .owner,
+                  snapshot.dashboard.info?.capabilities.contains("shared_encounter_history_v1")==true,
+                  snapshot.dashboard.status?.world==target else { throw NOSceneFailure.unsupported }
         case .sharedActivity(_,let target):
             guard snapshot.details?.authorization?.role == .owner,
                   snapshot.dashboard.info?.capabilities.contains("shared_activity_v1")==true,

@@ -506,4 +506,11 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         XCTAssertNoThrow(try page.validate(world:world,after:cursor))
         XCTAssertThrowsError(try page.validate(world:world,after:.init(stream:stream,sequence:0)))
     }
+    func testSharedEncounterHistoryReadOnlyCommand() throws {
+        let world=NOPopulationWorld(id:"legacy",epoch:7)
+        let cmd=NOSceneCommand.sharedEncounterHistory(before:nil,world:world)
+        XCTAssertFalse(cmd.isMutation)
+        let body=try XCTUnwrap(JSONSerialization.jsonObject(with:cmd.encoded()) as? [String:Any])
+        XCTAssertEqual(body["op"] as? String,"shared_encounter_history_v1")
+    }
 }

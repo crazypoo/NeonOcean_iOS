@@ -2113,3 +2113,9 @@
 "shared.replay.empty" = "暂无保留的观察记录。";
 "shared.replay.gap" = "观察中断，此期间的变化未知。";
 "shared.replay.failed" = "观察历史暂不可用。";
+
+"shared.activity.resident_encounter" = "已记录本地相遇";
+"shared.activity.resident_injured" = "本地捕食导致猎物受伤";
+"shared.activity.resident_killed" = "本地捕食导致猎物死亡";
+"shared.activity.resident_courtship" = "已记录本地求偶";
+"shared.activity.encounterHint" = "迁徙记录显示邀请时间，生态行为显示快照提交时间。结果指入境生物在本地发生的行为，不代表远程攻击或成功受孕。";

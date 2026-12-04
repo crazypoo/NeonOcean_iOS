@@ -2113,3 +2113,9 @@
 "shared.replay.empty" = "No retained observations.";
 "shared.replay.gap" = "Observation interrupted; changes during this interval are unknown.";
 "shared.replay.failed" = "Observation history unavailable.";
+
+"shared.activity.resident_encounter" = "Local encounter recorded";
+"shared.activity.resident_injured" = "Prey injured in local encounter";
+"shared.activity.resident_killed" = "Prey killed in local encounter";
+"shared.activity.resident_courtship" = "Local courtship recorded";
+"shared.activity.encounterHint" = "Transfer rows show offer time; encounter rows show snapshot commit time. Results refer to the arriving animal's local encounter, not remote damage or successful conception.";

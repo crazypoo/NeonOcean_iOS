@@ -234,6 +234,7 @@ nonisolated enum NOSceneCommand: Sendable {
     case sharedLifecycle(id:String,world:NOPopulationWorld)
     case sharedHistory(before:NOSharedHistoryV1.Cursor?,world:NOPopulationWorld)
     case sharedActivity(before:NOSharedActivityV1.Cursor?,world:NOPopulationWorld)
+    case sharedEncounterHistory(before:NOSharedActivityV1.Cursor?,world:NOPopulationWorld)
     case sharedLayout(update:NOSharedLayoutV1.Update?,world:NOPopulationWorld)
     case sharedEventReplay(after:NOSharedEventReplayV1.Cursor?,world:NOPopulationWorld)
     case observeCamera(mode:String,uuid:String?,world:NOPopulationWorld)
@@ -264,7 +265,7 @@ nonisolated enum NOSceneCommand: Sendable {
 
     var expectedRevision: UInt32? {
         switch self {
-        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl,.sharedLifecycle,.sharedHistory,.sharedActivity,.sharedLayout,.sharedEventReplay: nil
+        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl,.sharedLifecycle,.sharedHistory,.sharedActivity,.sharedEncounterHistory,.sharedLayout,.sharedEventReplay: nil
         case .clone(_,_,_,let r),.patch(_,let r),.save(_,let r),.importScene(_,let r),.preview(_,let r),
              .cancelPreview(let r),.activate(_,let r),.delete(_,let r),.schedule(_,let r): r
         }
@@ -321,6 +322,11 @@ nonisolated enum NOSceneCommand: Sendable {
                      "bezelMm":screen.geometry.bezelMm,"pixels":screen.geometry.pixels] as [String:Any]
                 }
             }
+            return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
+        case .sharedEncounterHistory(let before,let world):
+            guard world.valid,before?.valid != false else { throw NOSceneFailure.invalid }
+            var payload:[String:Any]=["op":"shared_encounter_history_v1","worldId":world.id,"worldEpoch":world.epoch]
+            if let before { payload["before"]=["id":before.id,"issuedAt":before.issuedAt] }
             return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
         case .sharedActivity(let before,let world):
             guard world.valid,before?.valid != false else { throw NOSceneFailure.invalid }
@@ -979,7 +985,8 @@ nonisolated struct NOSharedActivityV1: Decodable,Sendable {
         var valid:Bool {
             guard cursor.valid,NOSharedLifecycleV1.validHex(request),NOSharedLifecycleV1.validHex(peer) else { return false }
             switch kind {
-            case "resident_export","resident_import","resident_delivery","resident_refusal","resident_refund":
+            case "resident_export","resident_import","resident_delivery","resident_refusal","resident_refund",
+                 "resident_encounter","resident_injured","resident_killed","resident_courtship":
                 guard let resident,resource==nil,(0...2147483646).contains(resident.generation) else { return false }
                 return (1...64).contains(resident.species.utf8.count) && resident.species.utf8.allSatisfy {
                     (97...122).contains($0) || (48...57).contains($0) || $0==95
