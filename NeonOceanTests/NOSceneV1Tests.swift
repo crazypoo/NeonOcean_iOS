@@ -512,5 +512,29 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         XCTAssertFalse(cmd.isMutation)
         let body=try XCTUnwrap(JSONSerialization.jsonObject(with:cmd.encoded()) as? [String:Any])
         XCTAssertEqual(body["op"] as? String,"shared_encounter_history_v1")
+        XCTAssertNil(body["includeBreeding"])
+        let extended=NOSceneCommand.sharedEncounterHistory(before:nil,world:world,includeBreeding:true)
+        XCTAssertFalse(extended.isMutation)
+        let extendedBody=try XCTUnwrap(JSONSerialization.jsonObject(with:extended.encoded()) as? [String:Any])
+        XCTAssertEqual(extendedBody["includeBreeding"] as? Bool,true)
+        let father="00000000-0000-4000-8000-000000000001"
+        let mother="00000000-0000-4000-8000-000000000002"
+        let child="00000000-0000-4000-8000-000000000003"
+        var event:[String:Any]=["id":String(repeating:"a",count:64),"request":String(repeating:"b",count:64),
+            "peer":String(repeating:"c",count:64),"issuedAt":1000,"kind":"resident_birth",
+            "resident":["subject":father,"species":"orca","generation":0],"mother":mother,"offspring":child]
+        func valid(_ row:[String:Any]) throws -> Bool {
+            try JSONDecoder().decode(NOSharedActivityV1.Event.self,from:JSONSerialization.data(withJSONObject:row)).valid
+        }
+        XCTAssertTrue(try valid(event))
+        event["offspring"]=father
+        XCTAssertFalse(try valid(event))
+        event.removeValue(forKey:"offspring")
+        XCTAssertFalse(try valid(event))
+        event["kind"]="resident_conception"
+        XCTAssertTrue(try valid(event))
+        event["kind"]="resident_import"
+        XCTAssertFalse(try valid(event))
+
     }
 }
