@@ -1277,11 +1277,12 @@ final class NODeviceSession {
             guard snapshot.details?.authorization?.role == .owner,
                   snapshot.dashboard.info?.capabilities.contains("shared_layout_v1")==true,
                   snapshot.dashboard.status?.world==target else { throw NOSceneFailure.unsupported }
-        case .sharedEncounterHistory(_,let target,let includeBreeding,let includeInteractions):
+        case .sharedEncounterHistory(_,let target,let includeBreeding,let includeInteractions,let includeContacts):
             guard snapshot.details?.authorization?.role == .owner,
                   snapshot.dashboard.info?.capabilities.contains("shared_encounter_history_v1")==true,
                   !includeBreeding || snapshot.dashboard.info?.capabilities.contains("shared_breeding_history_v1")==true,
                   !includeInteractions || snapshot.dashboard.info?.capabilities.contains("shared_interaction_history_v1")==true,
+                  !includeContacts || snapshot.dashboard.info?.capabilities.contains("shared_contact_history_v1")==true,
                   snapshot.dashboard.status?.world==target else { throw NOSceneFailure.unsupported }
         case .sharedActivity(_,let target):
             guard snapshot.details?.authorization?.role == .owner,

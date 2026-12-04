@@ -2185,3 +2185,12 @@
 "shared.activity.resident_territory_lost" = "本地领地争夺失败";
 "shared.activity.encounterTarget" = "遭遇目标";
 "shared.activity.interactionHint" = "迁徙记录使用邀请时间，已完成行为使用快照提交时间。结果属于迁入后本地生物的实际行为，并非远程修改血量或领地。";
+
+"shared.activity.contact_attempted" = "已尝试跨边界接触";
+"shared.activity.contact_hit" = "独立所有权接触命中";
+"shared.activity.contact_miss" = "独立所有权接触落空";
+"shared.activity.contactPurpose.pursuit" = "捕食追击";
+"shared.activity.contactPurpose.defense" = "救援防御";
+"shared.activity.contactRole.source" = "发起方";
+"shared.activity.contactRole.target" = "接收方";
+"shared.activity.contactHint" = "独立接触保留双方原有所有权。尝试会消耗本地体力，只有接收方提交的结果才证明非致死命中或落空，不代表进食或死亡。其他记录仍为迁徙或本地遭遇。";

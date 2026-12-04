@@ -690,20 +690,22 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         let extended=deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_encounter_history_v1")==true
         let breeding=extended && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_breeding_history_v1")==true
         let interactions=extended && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_interaction_history_v1")==true
-        loadActivity(world:world,token:visibilityToken,before:nil,extended:extended,breeding:breeding,interactions:interactions)
+        let contacts=extended && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_contact_history_v1")==true
+        loadActivity(world:world,token:visibilityToken,before:nil,extended:extended,breeding:breeding,interactions:interactions,contacts:contacts)
     }
-    private func loadActivity(world:NOPopulationWorld,token:UUID,before:NOSharedActivityV1.Cursor?,extended:Bool,breeding:Bool,interactions:Bool) {
+    private func loadActivity(world:NOPopulationWorld,token:UUID,before:NOSharedActivityV1.Cursor?,extended:Bool,breeding:Bool,interactions:Bool,contacts:Bool) {
         guard foreground,valid,activitySupported,visibilityToken==token else { finishSharedOperation(token:token);return }
         guard (deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_encounter_history_v1")==true)==extended,
               (extended && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_breeding_history_v1")==true)==breeding,
-              (extended && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_interaction_history_v1")==true)==interactions else {
+              (extended && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_interaction_history_v1")==true)==interactions,
+              (extended && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_contact_history_v1")==true)==contacts else {
             controlMessage.text=NOL10n.text("shared.activity.unavailable")
             finishSharedOperation(token:token);return
         }
         Task { [weak self] in
             guard let self else { return }
             do {
-                let command:NOSceneCommand=extended ? .sharedEncounterHistory(before:before,world:world,includeBreeding:breeding,includeInteractions:interactions) : .sharedActivity(before:before,world:world)
+                let command:NOSceneCommand=extended ? .sharedEncounterHistory(before:before,world:world,includeBreeding:breeding,includeInteractions:interactions,includeContacts:contacts) : .sharedActivity(before:before,world:world)
                 let reply=try await deviceSession.queryScene(command,generation:generation)
                 let page=try NODeviceDecoder.decode(NOSharedActivityV1.self,from:reply.bytes)
                 try page.validate(world:world,before:before)
@@ -711,38 +713,44 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                 guard (deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_encounter_history_v1")==true)==extended,
                       (extended && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_breeding_history_v1")==true)==breeding,
                       (extended && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_interaction_history_v1")==true)==interactions,
+                      (extended && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_contact_history_v1")==true)==contacts,
                       page.available,let events=page.events,breeding || events.allSatisfy({$0.mother==nil && $0.offspring==nil}),
-                      interactions || events.allSatisfy({!$0.isExtendedInteraction}) else { throw NOSceneFailure.invalid }
+                      interactions || events.allSatisfy({!$0.isExtendedInteraction}),
+                      contacts || events.allSatisfy({!$0.isIndependentContact}) else { throw NOSceneFailure.invalid }
                 var lines:[String]=[]
                 for event in events {
                     let name=NOL10n.text("shared.activity."+event.kind)
                     let time=Date(timeIntervalSince1970:event.issuedAt).formatted(date:.abbreviated,time:.shortened)
                     var subject=""
                     if let resident=event.resident {
-                        subject=NOLifePresentation.species(resident.species)+" · "+String(resident.subject.uuidString.prefix(8))+" · #"+String(resident.generation)
+                        subject=NOLifePresentation.species(resident.species)+" · "+String(resident.subject.uuidString.prefix(8))
+                        if !event.isIndependentContact { subject+=" · #"+String(resident.generation) }
                     } else if let resource=event.resource {
                         subject=NOL10n.text("shared.activity."+resource.kind)+" · "+resource.mass.formatted(.number.precision(.fractionLength(0...3)))
+                    }
+                    if let purpose=event.contactPurpose,let role=event.contactRole {
+                        subject+=" · "+NOL10n.text("shared.activity.contactPurpose."+purpose)+" · "+NOL10n.text("shared.activity.contactRole."+role)
                     }
                     if let target=event.encounterTarget { subject+=" · "+NOL10n.text("shared.activity.encounterTarget")+" "+String(target.uuidString.prefix(8)) }
                     if let mother=event.mother { subject+=" · "+NOL10n.text("shared.activity.mother")+" "+String(mother.uuidString.prefix(8)) }
                     if let offspring=event.offspring { subject+=" · "+NOL10n.text("shared.activity.offspring")+" "+String(offspring.uuidString.prefix(8)) }
                     lines.append(time+" · "+name+"\n"+subject+" · "+String(event.peer.prefix(8)))
                 }
-                let hint=NOL10n.text(interactions ? "shared.activity.interactionHint" : (breeding ? "shared.activity.breedingHint" : (extended ? "shared.activity.encounterHint":"shared.activity.hint")))
+                let hint=NOL10n.text(contacts ? "shared.activity.contactHint" : (interactions ? "shared.activity.interactionHint" : (breeding ? "shared.activity.breedingHint" : (extended ? "shared.activity.encounterHint":"shared.activity.hint"))))
                 let message=lines.isEmpty ? NOL10n.text("shared.activity.empty") : hint+"\n\n"+lines.joined(separator:"\n\n")
                 let sheet=UIAlertController(title:NOL10n.text("shared.activity.title"),message:message,preferredStyle:.alert)
                 if let next=page.next {
                     sheet.addAction(UIAlertAction(title:NOL10n.text("shared.lifecycle.nextPage"),style:.default) { [weak self] _ in
                         guard let self,self.visibilityToken==token else { return }
                         self.sharedPrompt=nil
-                        self.loadActivity(world:world,token:token,before:next,extended:extended,breeding:breeding,interactions:interactions)
+                        self.loadActivity(world:world,token:token,before:next,extended:extended,breeding:breeding,interactions:interactions,contacts:contacts)
                     })
                 }
                 if before != nil {
                     sheet.addAction(UIAlertAction(title:NOL10n.text("shared.lifecycle.firstPage"),style:.default) { [weak self] _ in
                         guard let self,self.visibilityToken==token else { return }
                         self.sharedPrompt=nil
-                        self.loadActivity(world:world,token:token,before:nil,extended:extended,breeding:breeding,interactions:interactions)
+                        self.loadActivity(world:world,token:token,before:nil,extended:extended,breeding:breeding,interactions:interactions,contacts:contacts)
                     })
                 }
                 sheet.addAction(UIAlertAction(title:NOL10n.text("shared.control.cancel"),style:.cancel) { [weak self] _ in

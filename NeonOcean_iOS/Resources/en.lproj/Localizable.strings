@@ -2185,3 +2185,12 @@
 "shared.activity.resident_territory_lost" = "Local territory clash lost";
 "shared.activity.encounterTarget" = "Encounter target";
 "shared.activity.interactionHint" = "Transfer rows use offer time; completed interaction rows use snapshot commit time. Outcomes refer to locally owned animals after arrival, not remote health or territory writes.";
+
+"shared.activity.contact_attempted" = "Boundary contact attempted";
+"shared.activity.contact_hit" = "Independent-owner contact hit";
+"shared.activity.contact_miss" = "Independent-owner contact missed";
+"shared.activity.contactPurpose.pursuit" = "Pursuit";
+"shared.activity.contactPurpose.defense" = "Defense";
+"shared.activity.contactRole.source" = "Initiator";
+"shared.activity.contactRole.target" = "Receiver";
+"shared.activity.contactHint" = "Independent contacts retain both original owners. An attempt consumes local energy; only a committed receiving result proves a nonlethal hit or miss. No feeding or death is implied. Other rows retain their original transfer/encounter meaning.";
