@@ -535,6 +535,9 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
             rows.addArrangedSubview(NOComponents.label(NOL10n.text("shared.layout.hint"),secondary:true))
             if let agreement=value.displayTileAgreement {
                 rows.addArrangedSubview(NOLifePresentation.field("shared.tile.title",NOL10n.text(agreement ? "shared.tile.agreed":"shared.tile.waiting")))
+                if let presented=value.displayTilePresented {
+                    rows.addArrangedSubview(NOLifePresentation.field("shared.tile.presented",NOL10n.text(presented ? "shared.tile.drawn":"shared.tile.notDrawn")))
+                }
                 rows.addArrangedSubview(NOComponents.label(NOL10n.text("shared.tile.hint"),secondary:true))
             }
         }
