@@ -20,6 +20,14 @@ nonisolated final class NODeviceContractTests: XCTestCase {
         XCTAssertNil(try decode(state).displayTileAgreement)
         state["displayTileAgreement"]=true
         XCTAssertEqual(try decode(state).displayTileAgreement,true)
+        XCTAssertNil(try decode(state).displayTilePresented)
+        state["displayTilePresented"]=true
+        XCTAssertEqual(try decode(state).displayTilePresented,true)
+        var notAgreed=state;notAgreed["displayTileAgreement"]=false
+        XCTAssertThrowsError(try decode(notAgreed))
+        var noAgreement=state;noAgreement.removeValue(forKey:"displayTileAgreement")
+        XCTAssertThrowsError(try decode(noAgreement))
+        state.removeValue(forKey:"displayTilePresented")
         var missing=state;missing.removeValue(forKey:"displayLayout")
         XCTAssertThrowsError(try decode(missing))
         var mismatch=state
