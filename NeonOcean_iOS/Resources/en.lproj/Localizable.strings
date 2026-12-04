@@ -2059,7 +2059,7 @@
 "shared.control.retainedResidentHistory" = "Retained resident migration events: %d";
 
 "shared.lifecycle.title" = "Migrated residents";
-"shared.lifecycle.hint" = "Choose one of the six latest verified departures. The receiving aquarium must be online.";
+"shared.lifecycle.hint" = "Choose a verified departure. The receiving aquarium must be online for a lifecycle query.";
 "shared.lifecycle.noDepartures" = "No queryable verified departures, or sharing is paused.";
 "shared.lifecycle.unavailable" = "Lifecycle state unavailable";
 "shared.lifecycle.alive" = "Alive";
@@ -2069,3 +2069,5 @@
 "shared.lifecycle.unknown" = "Unknown lifecycle state";
 "shared.lifecycle.cause" = "Recorded death cause";
 "shared.lifecycle.carcass" = "Carcass-containing transfers";
+"shared.lifecycle.nextPage" = "Older departures";
+"shared.lifecycle.firstPage" = "Latest departures";
