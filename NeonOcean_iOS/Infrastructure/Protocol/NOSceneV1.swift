@@ -231,6 +231,7 @@ nonisolated enum NOSceneCommand: Sendable {
     case population(NOPopulationCommand)
     case worldSetting(kind:String,frame:Data?,world:NOPopulationWorld?)
     case sharedControl(paused:Bool?,revision:Int?,world:NOPopulationWorld)
+    case sharedLifecycle(id:String,world:NOPopulationWorld)
     case observeCamera(mode:String,uuid:String?,world:NOPopulationWorld)
     case observeCameraStatus(request:String,world:NOPopulationWorld)
     case world(NOWorlds.Command)
@@ -258,7 +259,7 @@ nonisolated enum NOSceneCommand: Sendable {
 
     var expectedRevision: UInt32? {
         switch self {
-        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl: nil
+        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl,.sharedLifecycle: nil
         case .clone(_,_,_,let r),.patch(_,let r),.save(_,let r),.importScene(_,let r),.preview(_,let r),
              .cancelPreview(let r),.activate(_,let r),.delete(_,let r),.schedule(_,let r): r
         }
@@ -298,6 +299,9 @@ nonisolated enum NOSceneCommand: Sendable {
                 payload["worldId"]=world.id;payload["worldEpoch"]=world.epoch
             }
             return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
+        case .sharedLifecycle(let id,let world):
+            guard world.valid,NOSharedLifecycleV1.validHex(id) else { throw NOSceneFailure.invalid }
+            return try JSONSerialization.data(withJSONObject:["op":"shared_lifecycle_v1","worldId":world.id,"worldEpoch":world.epoch,"id":id],options:.sortedKeys)
         case .sharedControl(let paused,let revision,let world):
             guard world.valid,(paused==nil && revision==nil) || (paused != nil && revision.map({(0...2147483646).contains($0)})==true) else { throw NOSceneFailure.invalid }
             var payload:[String:Any]=["op":"shared_control_v1","worldId":world.id,"worldEpoch":world.epoch]
@@ -753,6 +757,17 @@ nonisolated struct NOSharedControlV1: Decodable, Sendable {
                     unverified<=pending && pending+delivered+refunded<=limit
             }
         }
+        struct Departure: Decodable, Sendable {
+            let id:String
+            let subject:UUID
+            let species:String
+            let generation:Int
+            let sourceHead:Int
+            var valid:Bool { NOSharedLifecycleV1.validHex(id) && (1...128).contains(species.utf8.count) &&
+                (0...2147483645).contains(generation) && sourceHead>0 }
+        }
+        let recentExports:[Departure]?
+        let carcassTransfers:ResourceCounts?
         let available:Bool
         let pendingExports:Int?
         let verifiedDeliveries:Int?
@@ -766,7 +781,7 @@ nonisolated struct NOSharedControlV1: Decodable, Sendable {
         var valid:Bool {
             if !available {
                 return pendingExports==nil && verifiedDeliveries==nil && refundedExports==nil &&
-                    unverifiedReceipts==nil && historyCapacity==nil && retainedResourceEvents==nil && retainedResidentEvents==nil && resourceBreakdown==nil && peerBreakdown==nil
+                    unverifiedReceipts==nil && historyCapacity==nil && retainedResourceEvents==nil && retainedResidentEvents==nil && resourceBreakdown==nil && peerBreakdown==nil && recentExports==nil && carcassTransfers==nil
             }
             guard (historyCapacity==nil)==(resourceBreakdown==nil) else { return false }
             let activeLimit=historyCapacity ?? 128
@@ -778,6 +793,17 @@ nonisolated struct NOSharedControlV1: Decodable, Sendable {
             guard let pendingExports,let verifiedDeliveries,let refundedExports,let unverifiedReceipts,
                   [pendingExports,verifiedDeliveries,refundedExports,unverifiedReceipts].allSatisfy({(0...limit).contains($0)}),
                   unverifiedReceipts<=pendingExports,pendingExports+verifiedDeliveries+refundedExports<=limit else { return false }
+            if let recentExports {
+                guard recentExports.count<=min(6,verifiedDeliveries),
+                      Set(recentExports.map { $0.id }).count==recentExports.count,
+                      Set(recentExports.map { $0.subject }).count==recentExports.count,
+                      recentExports.allSatisfy({$0.valid}) else { return false }
+            }
+            if let carcassTransfers {
+                guard let organic=resourceBreakdown?["organic"],carcassTransfers.valid(limit:resourceLimit),
+                      carcassTransfers.pending<=organic.pending,carcassTransfers.delivered<=organic.delivered,
+                      carcassTransfers.refunded<=organic.refunded,carcassTransfers.unverified<=organic.unverified else { return false }
+            }
             if let peerBreakdown {
                 let hex=CharacterSet(charactersIn:"0123456789abcdef")
                 guard peerBreakdown.count<=5,
@@ -812,5 +838,39 @@ nonisolated struct NOSharedControlV1: Decodable, Sendable {
     func validate(world:NOPopulationWorld) throws {
         guard version==1,!ecologyWrites,world.valid,world.id==worldId,world.epoch==worldEpoch,
               (0...2147483646).contains(revision),escrow?.valid != false else { throw NOSceneFailure.invalid }
+    }
+}
+
+
+nonisolated struct NOSharedLifecycleV1: Decodable,Sendable {
+    struct Death: Decodable,Sendable {
+        let at:Double
+        let age:Double
+        let cause:String
+        var valid:Bool { at.isFinite && age.isFinite && at>=0 && age>=0 && (1...64).contains(cause.utf8.count) }
+    }
+    let version:Int
+    let worldId:String
+    let worldEpoch:Int
+    let id:String
+    let ecologyWrites:Bool
+    let available:Bool
+    let subject:UUID?
+    let generation:Int?
+    let state:String?
+    let death:Death?
+    static func validHex(_ s:String)->Bool {
+        s.utf8.count==64 && s.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+    func validate(world:NOPopulationWorld,departure:NOSharedControlV1.Escrow.Departure) throws {
+        guard version==1,world.valid,worldId==world.id,worldEpoch==world.epoch,
+              id==departure.id,Self.validHex(id),!ecologyWrites else { throw NOSceneFailure.invalid }
+        if !available {
+            guard subject==nil,generation==nil,state==nil,death==nil else { throw NOSceneFailure.invalid }
+            return
+        }
+        guard subject==departure.subject,generation==departure.generation,
+              let state,["alive","dead","departed","superseded","unknown"].contains(state),
+              state=="dead" ? death?.valid==true : death==nil else { throw NOSceneFailure.invalid }
     }
 }
