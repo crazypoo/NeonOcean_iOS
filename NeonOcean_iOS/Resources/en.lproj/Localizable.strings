@@ -2119,3 +2119,11 @@
 "shared.activity.resident_killed" = "Prey killed in local encounter";
 "shared.activity.resident_courtship" = "Local courtship recorded";
 "shared.activity.encounterHint" = "Transfer rows show offer time; encounter rows show snapshot commit time. Results refer to the arriving animal's local encounter, not remote damage or successful conception.";
+
+"shared.roster.title" = "Group roster";
+"shared.roster.approved" = "Approved peers";
+"shared.roster.compatible" = "Compatible online";
+"shared.roster.matching" = "Matching roster";
+"shared.roster.different" = "Different roster";
+"shared.roster.legacy" = "Legacy peers";
+"shared.roster.hint" = "Roster agreement is only one condition for new automatic transfers, not proof of ecological write authority.";
