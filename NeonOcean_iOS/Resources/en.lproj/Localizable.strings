@@ -2127,3 +2127,8 @@
 "shared.roster.different" = "Different roster";
 "shared.roster.legacy" = "Legacy peers";
 "shared.roster.hint" = "Roster agreement is only one condition for new automatic transfers, not proof of ecological write authority.";
+
+"shared.tile.title" = "Tile calibration agreement";
+"shared.tile.agreed" = "Matched";
+"shared.tile.waiting" = "Not matched";
+"shared.tile.hint" = "Agreement does not confirm actual screen activation. Each display must enter full-screen tile mode locally (Shift+F5).";
