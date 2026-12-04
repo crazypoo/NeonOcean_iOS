@@ -2057,3 +2057,15 @@
 "shared.control.retiredPeers" = "其他历史对端";
 "shared.control.peer" = "对端";
 "shared.control.retainedResidentHistory" = "已保留生物迁徙事件：%d";
+
+"shared.lifecycle.title" = "迁出生物";
+"shared.lifecycle.hint" = "选择最近六个已验证的迁出个体，接收海域必须在线。";
+"shared.lifecycle.noDepartures" = "没有可查询的已验证迁出个体，或共享已暂停。";
+"shared.lifecycle.unavailable" = "生命状态不可用";
+"shared.lifecycle.alive" = "存活";
+"shared.lifecycle.dead" = "接收海域已记录死亡";
+"shared.lifecycle.departed" = "已从接收海域迁出";
+"shared.lifecycle.superseded" = "所有权代际已更新";
+"shared.lifecycle.unknown" = "生命状态未知";
+"shared.lifecycle.cause" = "记录的死亡原因";
+"shared.lifecycle.carcass" = "含尸体资源的事务";
