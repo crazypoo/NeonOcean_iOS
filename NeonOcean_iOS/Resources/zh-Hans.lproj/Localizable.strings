@@ -2132,3 +2132,7 @@
 "shared.tile.agreed" = "已一致";
 "shared.tile.waiting" = "未一致";
 "shared.tile.hint" = "校准一致不代表屏幕已经启用分屏。每台设备须在本机全屏模式下按 Shift+F5 启用。";
+
+"shared.tile.presented" = "本机分屏画面";
+"shared.tile.drawn" = "近期已绘制";
+"shared.tile.notDrawn" = "无近期分屏帧";
