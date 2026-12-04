@@ -2143,3 +2143,14 @@
 "shared.activity.mother" = "母亲";
 "shared.activity.offspring" = "后代";
 "shared.activity.breedingHint" = "迁徙记录显示邀请时间，生态记录显示快照提交时间。繁殖结果来自迁入生物在本地的实际预约，不代表远程受孕。";
+
+"shared.enrollment.batch.title" = "共享海域组网";
+"shared.enrollment.batch.hint" = "依次连接每台已绑定的海洋馆并收集公开证书。批量应用将替换所选设备的批准成员名单；策略变化会中止批次。";
+"shared.enrollment.batch.progress" = "策略发布进度";
+"shared.enrollment.batch.installed" = "已发布";
+"shared.enrollment.batch.pending" = "待处理";
+"shared.enrollment.batch.collect" = "收集当前海洋馆";
+"shared.enrollment.batch.apply" = "批量应用所选成员";
+"shared.enrollment.batch.clear" = "清除本地草稿";
+"shared.enrollment.batch.published" = "所有选中设备的策略已发布；共享拓扑激活另行确认。";
+"shared.enrollment.batch.stopped" = "批次已停止。重新连接读回后可主动重试；策略变化时需重新收集。";

@@ -2143,3 +2143,14 @@
 "shared.activity.mother" = "母親";
 "shared.activity.offspring" = "後代";
 "shared.activity.breedingHint" = "遷徙記錄顯示邀請時間，生態記錄顯示快照提交時間。繁殖結果來自遷入生物在本地的實際預約，不代表遠端受孕。";
+
+"shared.enrollment.batch.title" = "共享海域組網";
+"shared.enrollment.batch.hint" = "依次連接每台已綁定的海洋館並收集公開憑證。批次套用會替換所選裝置的批准成員名單；策略變化會中止批次。";
+"shared.enrollment.batch.progress" = "策略發布進度";
+"shared.enrollment.batch.installed" = "已發布";
+"shared.enrollment.batch.pending" = "待處理";
+"shared.enrollment.batch.collect" = "收集目前海洋館";
+"shared.enrollment.batch.apply" = "批次套用所選成員";
+"shared.enrollment.batch.clear" = "清除本機草稿";
+"shared.enrollment.batch.published" = "所有選中裝置的策略已發布；共享拓撲啟用另行確認。";
+"shared.enrollment.batch.stopped" = "批次已停止。重新連接讀回後可主動重試；策略變化時需重新收集。";

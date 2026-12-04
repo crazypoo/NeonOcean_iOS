@@ -2143,3 +2143,14 @@
 "shared.activity.mother" = "Mother";
 "shared.activity.offspring" = "Offspring";
 "shared.activity.breedingHint" = "Transfer times are offer times. Local ecology records use snapshot commit times. Breeding outcomes follow an actual migrated parent's local reservation; they do not imply remote conception.";
+
+"shared.enrollment.batch.title" = "Shared ocean setup";
+"shared.enrollment.batch.hint" = "Connect to each owned aquarium once and collect its public certificate. Applying replaces the selected devices' approved peer lists; existing policy changes stop the batch.";
+"shared.enrollment.batch.progress" = "Policies published";
+"shared.enrollment.batch.installed" = "Published";
+"shared.enrollment.batch.pending" = "Pending";
+"shared.enrollment.batch.collect" = "Collect connected aquarium";
+"shared.enrollment.batch.apply" = "Apply selected group";
+"shared.enrollment.batch.clear" = "Clear local draft";
+"shared.enrollment.batch.published" = "All selected policies published. Mesh activation is checked separately.";
+"shared.enrollment.batch.stopped" = "Batch stopped. Reconnect and read back; retry explicitly or recollect if policies changed.";

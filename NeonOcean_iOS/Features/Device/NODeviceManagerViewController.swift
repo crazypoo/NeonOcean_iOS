@@ -160,6 +160,8 @@ final class NODeviceManagerViewController: NOBaseViewController {
     private let results = UIStackView()
     private var rendered: NODeviceSnapshot?
     private var promptedSetup: UUID?
+    private let enrollmentPanel=UIStackView()
+    private var enrollmentTask:Task<Void,Never>?
     private var observation: Task<Void, Never>?
 
     init(deviceSession: NODeviceSession) {
@@ -174,7 +176,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
         titleSet(NOL10n.text("ble.manage"))
         heading(NOL10n.text("ble.manage"), detail: NOL10n.text("ble.pairHint"))
         add(NOComponents.card([status, radio, descriptionLabel, proximityLabel]))
-        for stack in [actions, results] { stack.axis = .vertical; stack.spacing = 8; add(stack) }
+        for stack in [enrollmentPanel, actions, results] { stack.axis = .vertical; stack.spacing = 8; add(stack) }
         add(NOComponents.button(NOL10n.text("common.close")) { [weak self] in
             self?.deviceSession.cancelDiscovery()
             self?.dismiss(animated: true)
@@ -196,6 +198,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        enrollmentTask?.cancel()
         deviceSession.cancelDiscovery()
         observation?.cancel()
         observation = nil
@@ -213,6 +216,9 @@ final class NODeviceManagerViewController: NOBaseViewController {
     }
 
     private func render(_ snapshot: NODeviceSnapshot) {
+        renderEnrollment(snapshot)
+        actions.isUserInteractionEnabled = !deviceSession.sharedEnrollmentRunning
+        results.isUserInteractionEnabled = !deviceSession.sharedEnrollmentRunning
         proximityLabel.isHidden = !snapshot.lanReadActive
         if snapshot.lanOnly { proximityLabel.text = NOL10n.text("lan.only.hint") }
         else if snapshot.lanReadActive {
@@ -340,6 +346,58 @@ final class NODeviceManagerViewController: NOBaseViewController {
                 results.addArrangedSubview(button)
             }
         }
+    }
+
+    private func renderEnrollment(_ snapshot:NODeviceSnapshot) {
+        clear(enrollmentPanel)
+        let members=deviceSession.sharedEnrollmentMembers
+        let busy=deviceSession.sharedEnrollmentRunning || enrollmentTask != nil
+        let available=snapshot.details?.authorization?.role == .owner &&
+            snapshot.dashboard.info?.capabilities.contains(NOSharedEnrollmentV1.batchCapability)==true
+        guard available || !members.isEmpty || deviceSession.sharedEnrollmentMessage != nil else { return }
+        var content:[UIView]=[
+            NOComponents.label(NOL10n.text("shared.enrollment.batch.title"),style:.headline),
+            NOComponents.label(NOL10n.text("shared.enrollment.batch.hint"),secondary:true),
+            NOComponents.label("\(deviceSession.sharedEnrollmentApplied.count)/\(members.count) · \(NOL10n.text("shared.enrollment.batch.progress"))",secondary:true)]
+        for member in members {
+            let applied=deviceSession.sharedEnrollmentApplied.contains(member.info.owner)
+            content.append(NOComponents.label(member.device.name+" · "+String(member.info.owner.suffix(8))+" · "+NOL10n.text(applied ? "shared.enrollment.batch.installed" : "shared.enrollment.batch.pending"),secondary:true))
+        }
+        if let message=deviceSession.sharedEnrollmentMessage {
+            content.append(NOComponents.label(NOL10n.text(message),secondary:true))
+        }
+        if available {
+            let collect=NOComponents.button(NOL10n.text("shared.enrollment.batch.collect")) { [weak self] in
+                guard let self,self.enrollmentTask==nil else { return }
+                self.enrollmentTask=Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    defer { self.enrollmentTask=nil;self.renderEnrollment(self.deviceSession.snapshot) }
+                    do { try await self.deviceSession.collectSharedEnrollmentMember() }
+                    catch { self.renderEnrollment(self.deviceSession.snapshot) }
+                }
+                self.renderEnrollment(self.deviceSession.snapshot)
+            }
+            collect.isEnabled = !busy && snapshot.canQueryScene && !snapshot.lanOnly
+            content.append(collect)
+        }
+        let apply=NOComponents.button(NOL10n.text("shared.enrollment.batch.apply")) { [weak self] in
+            guard let self,self.enrollmentTask==nil else { return }
+            self.enrollmentTask=Task { @MainActor [weak self] in
+                guard let self else { return }
+                defer { self.enrollmentTask=nil;self.renderEnrollment(self.deviceSession.snapshot) }
+                await self.deviceSession.runSharedEnrollmentBatch()
+            }
+            self.renderEnrollment(self.deviceSession.snapshot)
+        }
+        apply.isEnabled = !busy && members.count>=2 && snapshot.active && snapshot.softwarePending==nil && !snapshot.softwareIntentFault
+        content.append(apply)
+        let reset=NOComponents.button(NOL10n.text("shared.enrollment.batch.clear")) { [weak self] in self?.deviceSession.clearSharedEnrollmentDraft() }
+        reset.isEnabled = !busy
+        content.append(reset)
+        if deviceSession.sharedEnrollmentRunning {
+            content.append(NOComponents.button(NOL10n.text("ble.cancel")) { [weak self] in self?.enrollmentTask?.cancel() })
+        }
+        enrollmentPanel.addArrangedSubview(NOComponents.card(content))
     }
 
     private func renderAuthorization(_ auth: NOBindingV1.Authorization, snapshot: NODeviceSnapshot) {

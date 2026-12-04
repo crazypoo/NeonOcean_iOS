@@ -44,6 +44,25 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         XCTAssertEqual(request,["op":"shared_status_v1"])
     }
 
+    func testSharedEnrollmentBatchReadbackAndBaselineConflict() throws {
+        let a=String(repeating:"a",count:64),b=String(repeating:"b",count:64),r=String(repeating:"c",count:64)
+        let certA="-----BEGIN CERTIFICATE-----\nYQ==\n-----END CERTIFICATE-----\n"
+        let certB="-----BEGIN CERTIFICATE-----\nYg==\n-----END CERTIFICATE-----\n"
+        func info(_ id:String,_ cert:String,_ address:String,revision:String?,enabled:Bool,pins:[String:String]) throws -> NOSharedEnrollmentV1.Info {
+            let raw:[String:Any]=["version":1,"owner":id,"certificate":cert,"policyRevision":revision.map{$0 as Any} ?? NSNull(),"enabled":enabled,"peerPins":pins,
+                "address":address,"network":"192.168.1.0/24","port":5000,"worldId":"legacy","worldEpoch":1]
+            return try JSONDecoder().decode(NOSharedEnrollmentV1.Info.self,from:JSONSerialization.data(withJSONObject:raw))
+        }
+        let first=try info(a,certA,"192.168.1.10",revision:nil,enabled:false,pins:[:])
+        let second=try info(b,certB,"192.168.1.11",revision:nil,enabled:false,pins:[:])
+        let group=try NOSharedEnrollmentV1.Group(devices:[first,second])
+        XCTAssertTrue(try group.needsApply(local:first))
+        let pins=try group.targetPins(for:a)
+        XCTAssertFalse(try group.needsApply(local:info(a,certA,"192.168.1.10",revision:r,enabled:true,pins:pins)))
+        XCTAssertThrowsError(try group.needsApply(local:info(a,certA,"192.168.1.10",revision:r,enabled:false,pins:[:])))
+        XCTAssertThrowsError(try group.needsApply(local:info(a,certA,"192.168.1.10",revision:r,enabled:true,pins:[b:r])))
+    }
+
     func testSharedEnrollmentCommandsAreOwnerBLEOnly() throws {
         let world=NOPopulationWorld(id:"legacy",epoch:7)
         let a=String(repeating:"a",count:64),b=String(repeating:"b",count:64)

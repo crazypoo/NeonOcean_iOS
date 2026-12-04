@@ -50,6 +50,14 @@ final class NODeviceSession {
     private var observers: [UUID: AsyncStream<NODeviceSnapshot>.Continuation] = [:]
     private var recordMutation = 0
     private(set) var snapshot = NODeviceSnapshot()
+    struct SharedEnrollmentMember: Equatable, Sendable {
+        let device:NORememberedDevice
+        let info:NOSharedEnrollmentV1.Info
+    }
+    private(set) var sharedEnrollmentMembers:[SharedEnrollmentMember]=[]
+    private(set) var sharedEnrollmentApplied:Set<String>=[]
+    private(set) var sharedEnrollmentRunning=false
+    private(set) var sharedEnrollmentMessage:String?
 
     init() {
         snapshot.autoReconnect = UserDefaults.standard.bool(forKey: autoKey)
@@ -917,6 +925,96 @@ final class NODeviceSession {
             if confirmation.rendered { return true }
         }
         return false
+    }
+
+    /// Draft is scene-owned and never silently executed after app relaunch.
+    /// The user selects already-owned devices once, then the batch uses only
+    /// those exact Bluetooth identifiers and stable device identities.
+    func collectSharedEnrollmentMember() async throws {
+        guard !sharedEnrollmentRunning,snapshot.canQueryScene,!snapshot.lanOnly,
+              let details=snapshot.details,let stable=details.stableID,
+              let generation=snapshot.connectionGeneration,
+              snapshot.dashboard.info?.capabilities.contains(NOSharedEnrollmentV1.batchCapability)==true else { throw NOSceneFailure.unsupported }
+        let info=try await sharedEnrollmentInfo(generation:generation)
+        guard info.peerPins != nil,NOSharedEnrollmentV1.fingerprint(info.certificate) != nil else { throw NOSceneFailure.invalid }
+        guard !sharedEnrollmentMembers.contains(where:{$0.device.stableID==stable && $0.info.owner != info.owner || $0.info.owner==info.owner && $0.device.stableID != stable}),
+              sharedEnrollmentMembers.count<5 || sharedEnrollmentMembers.contains(where:{$0.info.owner==info.owner}) else { throw NOSceneFailure.conflict }
+        let entry=SharedEnrollmentMember(device:.init(identifier:details.identifier,name:details.name,stableID:stable),info:info)
+        sharedEnrollmentMembers.removeAll{$0.info.owner==info.owner}
+        sharedEnrollmentMembers.append(entry)
+        sharedEnrollmentApplied.removeAll()
+        sharedEnrollmentMessage=nil
+        publish()
+    }
+
+    func clearSharedEnrollmentDraft() {
+        guard !sharedEnrollmentRunning else { return }
+        sharedEnrollmentMembers=[];sharedEnrollmentApplied=[];sharedEnrollmentMessage=nil
+        publish()
+    }
+
+    private func waitEnrollment(_ predicate:@MainActor ()->Bool,seconds:Int) async throws {
+        let deadline=ContinuousClock().now.advanced(by:.seconds(seconds))
+        while !predicate() {
+            try Task.checkCancellation()
+            guard snapshot.active,snapshot.softwarePending==nil,!snapshot.softwareIntentFault,
+                  ContinuousClock().now<deadline else { throw NOSceneFailure.uncertain }
+            try await Task.sleep(for:.milliseconds(250))
+        }
+    }
+
+    private func enrollmentConnect(_ member:SharedEnrollmentMember) async throws -> UUID {
+        try Task.checkCancellation()
+        guard snapshot.active,snapshot.softwarePending==nil,!snapshot.softwareIntentFault,
+              lifeID==nil,feedingRun==nil,authorizationTask==nil else { throw NOSceneFailure.busy }
+        if snapshot.details?.stableID != member.device.stableID || snapshot.lanOnly || snapshot.phase != .ready {
+            cancelReconnect();resumePreviousDevice=nil
+            if snapshot.lanOnly {
+                link=nil;linkID=nil;phase(.idle)
+            } else if link != nil || operation != nil {
+                disconnectLink()
+            }
+            try await waitEnrollment({self.snapshot.canStart && self.operation==nil && self.link==nil},seconds:15)
+            beginConnect(member.device,allowClaim:false,automatic:false)
+            try await waitEnrollment({self.snapshot.phase == .ready && self.snapshot.details?.stableID==member.device.stableID},seconds:60)
+        }
+        try await waitEnrollment({self.snapshot.canQueryScene && !self.snapshot.lanOnly &&
+            self.snapshot.dashboard.status?.world?.valid==true &&
+            self.snapshot.dashboard.info?.capabilities.contains(NOSharedEnrollmentV1.batchCapability)==true},seconds:30)
+        guard snapshot.details?.stableID==member.device.stableID,
+              snapshot.details?.authorization?.role == .owner,
+              let generation=snapshot.connectionGeneration else { throw NOSceneFailure.conflict }
+        return generation
+    }
+
+    func runSharedEnrollmentBatch() async {
+        guard !sharedEnrollmentRunning,snapshot.active,snapshot.softwarePending==nil,!snapshot.softwareIntentFault else { return }
+        let members=sharedEnrollmentMembers
+        do {
+            let group=try NOSharedEnrollmentV1.Group(devices:members.map(\.info))
+            sharedEnrollmentRunning=true;sharedEnrollmentMessage=nil;sharedEnrollmentApplied.removeAll()
+            cancelReconnect();resumePreviousDevice=nil
+            publish()
+            defer { sharedEnrollmentRunning=false;publish() }
+            for member in members {
+                try Task.checkCancellation()
+                let generation=try await enrollmentConnect(member)
+                let local=try await sharedEnrollmentInfo(generation:generation)
+                if try group.needsApply(local:local) {
+                    let result=try await queryScene(group.command(for:local),generation:generation)
+                    let receipt=try NODeviceDecoder.decode(NOSharedEnrollmentV1.Receipt.self,from:result.bytes)
+                    try receipt.validate(owner:local.owner,members:members.count,world:local.world)
+                    // A receipt proves publication only, not mesh activation.
+                    // Every later invocation rereads all members, even those
+                    // with a previous successful receipt.
+                }
+                sharedEnrollmentApplied.insert(member.info.owner);publish()
+            }
+            sharedEnrollmentMessage="shared.enrollment.batch.published"
+        } catch {
+            sharedEnrollmentMessage="shared.enrollment.batch.stopped"
+            publish()
+        }
     }
 
     /// Collect the current device's public identity over its bonded BLE
@@ -2132,6 +2230,7 @@ final class NODeviceSession {
     }
 
     private func scheduleReconnect() {
+        guard !sharedEnrollmentRunning else { return }
         let recovering = recoveringSoftware
         guard snapshot.active, (recovering || (snapshot.softwarePending == nil && NORecoveryPolicy.mayReconnectForeground(active:snapshot.active,automatic:snapshot.autoReconnect,resuming:resumePreviousDevice,remembered:snapshot.remembered?.stableID))),
               snapshot.canStart, (recovering || reconnectBudget > 0), operation == nil,reconnectTask == nil,

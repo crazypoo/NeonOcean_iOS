@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 nonisolated enum NOSceneFailure: Error, Equatable, Sendable {
     case invalid, conflict, uncertain, unsupported, busy
@@ -229,6 +230,7 @@ nonisolated struct NOSceneMutation: Decodable, Sendable {
 /// Public certificate roster enrollment over the authenticated owner BLE lane.
 nonisolated enum NOSharedEnrollmentV1 {
     static let capability = "shared_enrollment_v1"
+    static let batchCapability = "shared_enrollment_batch_v1"
     static func hex(_ value:String) -> Bool { NOSharedLifecycleV1.validHex(value) }
     static func certificate(_ value:String) -> Bool {
         let trimmed=value.trimmingCharacters(in:.whitespacesAndNewlines)
@@ -238,10 +240,20 @@ nonisolated enum NOSharedEnrollmentV1 {
                !trimmed.contains("PRIVATE KEY")
     }
 
-    struct Info: Decodable, Equatable, Sendable {
+    static func fingerprint(_ certificate:String) -> String? {
+        guard self.certificate(certificate) else { return nil }
+        let body=certificate.replacingOccurrences(of:"-----BEGIN CERTIFICATE-----",with:"")
+            .replacingOccurrences(of:"-----END CERTIFICATE-----",with:"")
+            .components(separatedBy:.whitespacesAndNewlines).joined()
+        guard let der=Data(base64Encoded:body),!der.isEmpty else { return nil }
+        return SHA256.hash(data:der).map{String(format:"%02x",$0)}.joined()
+    }
+
+    struct Info: Codable, Equatable, Sendable {
         let version:Int
         let owner:String
         let certificate:String
+        let peerPins:[String:String]?
         let policyRevision:String?
         let enabled:Bool
         let address:String
@@ -257,6 +269,7 @@ nonisolated enum NOSharedEnrollmentV1 {
                   NOSharedEnrollmentV1.certificate(certificate),
                   policyRevision.map(NOSharedEnrollmentV1.hex) ?? true,
                   !enabled || policyRevision != nil,
+                  peerPins.map({$0.count<=4 && $0[owner]==nil && $0.allSatisfy{NOSharedEnrollmentV1.hex($0.key) && NOSharedEnrollmentV1.hex($0.value)}}) ?? true,
                   (7...15).contains(address.utf8.count),(9...18).contains(network.utf8.count),
                   (1...65535).contains(port) else { throw NOSceneFailure.invalid }
         }
@@ -292,6 +305,28 @@ nonisolated enum NOSharedEnrollmentV1 {
                   Set(devices.map(\.network)).count==1 else { throw NOSceneFailure.invalid }
             for device in devices { try device.validate(world:device.world) }
             self.devices=devices.sorted { $0.owner<$1.owner }
+        }
+
+        func targetPins(for owner:String) throws -> [String:String] {
+            guard devices.contains(where:{$0.owner==owner}) else { throw NOSceneFailure.conflict }
+            var pins:[String:String]=[:]
+            for device in devices where device.owner != owner {
+                guard let pin=NOSharedEnrollmentV1.fingerprint(device.certificate) else { throw NOSceneFailure.invalid }
+                pins[device.owner]=pin
+            }
+            return pins
+        }
+
+        /// A batch never substitutes a fresh CAS revision for the explicitly
+        /// collected baseline. Readback can prove an uncertain write succeeded.
+        func needsApply(local:Info) throws -> Bool {
+            guard let selected=devices.first(where:{$0.owner==local.owner}),
+                  selected.certificate==local.certificate,selected.network==local.network,
+                  let pins=local.peerPins,selected.peerPins != nil else { throw NOSceneFailure.conflict }
+            if local.enabled,pins == (try targetPins(for:local.owner)) { return false }
+            guard local.policyRevision==selected.policyRevision,
+                  pins==selected.peerPins,local.enabled==selected.enabled else { throw NOSceneFailure.conflict }
+            return true
         }
 
         func command(for local:Info) throws -> NOSceneCommand {
