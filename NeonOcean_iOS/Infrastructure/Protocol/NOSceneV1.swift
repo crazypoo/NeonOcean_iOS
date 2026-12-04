@@ -232,6 +232,7 @@ nonisolated enum NOSceneCommand: Sendable {
     case worldSetting(kind:String,frame:Data?,world:NOPopulationWorld?)
     case sharedControl(paused:Bool?,revision:Int?,world:NOPopulationWorld)
     case sharedLifecycle(id:String,world:NOPopulationWorld)
+    case sharedHistory(before:NOSharedHistoryV1.Cursor?,world:NOPopulationWorld)
     case observeCamera(mode:String,uuid:String?,world:NOPopulationWorld)
     case observeCameraStatus(request:String,world:NOPopulationWorld)
     case world(NOWorlds.Command)
@@ -259,7 +260,7 @@ nonisolated enum NOSceneCommand: Sendable {
 
     var expectedRevision: UInt32? {
         switch self {
-        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl,.sharedLifecycle: nil
+        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl,.sharedLifecycle,.sharedHistory: nil
         case .clone(_,_,_,let r),.patch(_,let r),.save(_,let r),.importScene(_,let r),.preview(_,let r),
              .cancelPreview(let r),.activate(_,let r),.delete(_,let r),.schedule(_,let r): r
         }
@@ -298,6 +299,11 @@ nonisolated enum NOSceneCommand: Sendable {
                 payload["frame"]=frame.map { String(format:"%02x",$0) }.joined()
                 payload["worldId"]=world.id;payload["worldEpoch"]=world.epoch
             }
+            return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
+        case .sharedHistory(let before,let world):
+            guard world.valid,before?.valid != false else { throw NOSceneFailure.invalid }
+            var payload:[String:Any]=["op":"shared_history_v1","worldId":world.id,"worldEpoch":world.epoch]
+            if let before { payload["before"]=["id":before.id,"sourceHead":before.sourceHead] }
             return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
         case .sharedLifecycle(let id,let world):
             guard world.valid,NOSharedLifecycleV1.validHex(id) else { throw NOSceneFailure.invalid }
@@ -872,5 +878,43 @@ nonisolated struct NOSharedLifecycleV1: Decodable,Sendable {
         guard subject==departure.subject,generation==departure.generation,
               let state,["alive","dead","departed","superseded","unknown"].contains(state),
               state=="dead" ? death?.valid==true : death==nil else { throw NOSceneFailure.invalid }
+    }
+}
+
+
+nonisolated struct NOSharedHistoryV1: Decodable,Sendable {
+    struct Cursor: Decodable,Sendable,Equatable {
+        let id:String
+        let sourceHead:Int
+        var valid:Bool { NOSharedLifecycleV1.validHex(id) && (1...9007199254740991).contains(sourceHead) }
+        func precedes(_ other:Cursor)->Bool {
+            sourceHead>other.sourceHead || (sourceHead==other.sourceHead && id<other.id)
+        }
+    }
+    let version:Int
+    let worldId:String
+    let worldEpoch:Int
+    let ecologyWrites:Bool
+    let available:Bool
+    let departures:[NOSharedControlV1.Escrow.Departure]?
+    let next:Cursor?
+    func validate(world:NOPopulationWorld,before:Cursor?) throws {
+        guard version==1,world.valid,worldId==world.id,worldEpoch==world.epoch,!ecologyWrites,before?.valid != false else { throw NOSceneFailure.invalid }
+        if !available {
+            guard departures==nil,next==nil else { throw NOSceneFailure.invalid }
+            return
+        }
+        guard let departures,departures.count<=6,departures.allSatisfy({$0.valid}),
+              Set(departures.map { $0.id }).count==departures.count,
+              Set(departures.map { $0.subject }).count==departures.count else { throw NOSceneFailure.invalid }
+        let keys=departures.map { Cursor(id:$0.id,sourceHead:$0.sourceHead) }
+        var previous=before
+        for key in keys {
+            guard key.valid,previous?.precedes(key) != false else { throw NOSceneFailure.invalid }
+            previous=key
+        }
+        if let next {
+            guard next.valid,departures.count==6,next==keys.last else { throw NOSceneFailure.invalid }
+        }
     }
 }
