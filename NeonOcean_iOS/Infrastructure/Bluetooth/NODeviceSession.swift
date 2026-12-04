@@ -924,6 +924,10 @@ final class NODeviceSession {
               let lane = transactionLane else { throw NOLifeFailure.disconnected }
         guard snapshot.sceneAuthorized else { throw NOSceneFailure.unsupported }
         switch command {
+        case .sharedHistory(_,let target):
+            guard snapshot.details?.authorization?.role == .owner,
+                  snapshot.dashboard.info?.capabilities.contains("shared_history_v1")==true,
+                  snapshot.dashboard.status?.world==target else { throw NOSceneFailure.unsupported }
         case .sharedLifecycle(_,let target):
             guard snapshot.details?.authorization?.role == .owner,
                   snapshot.dashboard.info?.capabilities.contains("shared_lifecycle_v1")==true,
