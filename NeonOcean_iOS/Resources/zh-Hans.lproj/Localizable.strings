@@ -2119,3 +2119,11 @@
 "shared.activity.resident_killed" = "本地捕食导致猎物死亡";
 "shared.activity.resident_courtship" = "已记录本地求偶";
 "shared.activity.encounterHint" = "迁徙记录显示邀请时间，生态行为显示快照提交时间。结果指入境生物在本地发生的行为，不代表远程攻击或成功受孕。";
+
+"shared.roster.title" = "组网成员名单";
+"shared.roster.approved" = "已授权设备";
+"shared.roster.compatible" = "在线且兼容";
+"shared.roster.matching" = "名单一致";
+"shared.roster.different" = "名单不一致";
+"shared.roster.legacy" = "旧版设备";
+"shared.roster.hint" = "名单一致只是新自动迁移的条件之一，不代表已获得生态写入权限。";
