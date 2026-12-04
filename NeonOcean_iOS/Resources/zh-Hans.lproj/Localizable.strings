@@ -2127,3 +2127,8 @@
 "shared.roster.different" = "名单不一致";
 "shared.roster.legacy" = "旧版设备";
 "shared.roster.hint" = "名单一致只是新自动迁移的条件之一，不代表已获得生态写入权限。";
+
+"shared.tile.title" = "分屏校准一致性";
+"shared.tile.agreed" = "已一致";
+"shared.tile.waiting" = "未一致";
+"shared.tile.hint" = "校准一致不代表屏幕已经启用分屏。每台设备须在本机全屏模式下按 Shift+F5 启用。";
