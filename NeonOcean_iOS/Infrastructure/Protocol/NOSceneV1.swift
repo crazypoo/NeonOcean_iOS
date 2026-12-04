@@ -231,6 +231,7 @@ nonisolated struct NOSceneMutation: Decodable, Sendable {
 nonisolated enum NOSharedEnrollmentV1 {
     static let capability = "shared_enrollment_v1"
     static let batchCapability = "shared_enrollment_batch_v1"
+    static let recoveryCapability = "shared_enrollment_recovery_v1"
     static func hex(_ value:String) -> Bool { NOSharedLifecycleV1.validHex(value) }
     static func certificate(_ value:String) -> Bool {
         let trimmed=value.trimmingCharacters(in:.whitespacesAndNewlines)
@@ -249,10 +250,74 @@ nonisolated enum NOSharedEnrollmentV1 {
         return SHA256.hash(data:der).map{String(format:"%02x",$0)}.joined()
     }
 
+    struct Coordination: Codable, Equatable, Sendable {
+        let state:String
+        let online:Int
+        let epoch:String?
+    }
+
+    struct SealVote: Codable, Equatable, Sendable {
+        let `public`:String
+        let signature:String
+        var valid:Bool { NOSharedEnrollmentV1.hex(self.public) && signature.utf8.count==128 && signature.allSatisfy{ "0123456789abcdef".contains($0) } }
+    }
+
+    struct RecoveryCertificate: Codable, Equatable, Sendable {
+        struct Proposal: Codable, Equatable, Sendable {
+            let version:Int
+            let old:[String]
+            let new:[String]
+            let parent:String
+            let abandoned:[String:String?]
+        }
+        let proposal:Proposal
+        let votes:[String:SealVote]
+        var valid:Bool {
+            let old=proposal.old
+            guard proposal.version==2,old==proposal.new,(2...5).contains(old.count),
+                  old==Array(Set(old)).sorted(),old.allSatisfy(NOSharedEnrollmentV1.hex),
+                  NOSharedEnrollmentV1.hex(proposal.parent),
+                  Set(proposal.abandoned.keys)==Set(old),Set(votes.keys)==Set(old),
+                  votes.values.allSatisfy(\.valid) else { return false }
+            let choices=proposal.abandoned.values.compactMap{$0}
+            return !choices.isEmpty && choices.allSatisfy(NOSharedEnrollmentV1.hex) &&
+                   !Set(choices).contains(where:{choice in choices.filter{$0==choice}.count>old.count/2})
+        }
+    }
+
+    struct Recovery: Codable, Equatable, Sendable {
+        let parent:String
+        let members:[String]
+        let choice:String?
+        let sealed:Bool
+        let vote:SealVote?
+        let certificate:RecoveryCertificate?
+        var valid:Bool {
+            NOSharedEnrollmentV1.hex(parent) && (2...5).contains(members.count) &&
+            members==Array(Set(members)).sorted() && members.allSatisfy(NOSharedEnrollmentV1.hex) &&
+            (choice.map(NOSharedEnrollmentV1.hex) ?? true) &&
+            (vote.map{$0.valid && sealed} ?? true) && (certificate.map(\.valid) ?? true)
+        }
+    }
+
+    struct RecoveryReply: Decodable, Sendable {
+        let version:Int
+        let owner:String
+        let recovery:Recovery
+        let worldId:String
+        let worldEpoch:Int
+        func validate(_ info:Info) throws {
+            guard version==1,owner==info.owner,worldId==info.worldId,worldEpoch==info.worldEpoch,
+                  recovery.valid else { throw NOSceneFailure.invalid }
+        }
+    }
+
     struct Info: Codable, Equatable, Sendable {
         let version:Int
         let owner:String
         let certificate:String
+        let coordination:Coordination?
+        let recovery:Recovery?
         let peerPins:[String:String]?
         let policyRevision:String?
         let enabled:Bool
@@ -269,6 +334,8 @@ nonisolated enum NOSharedEnrollmentV1 {
                   NOSharedEnrollmentV1.certificate(certificate),
                   policyRevision.map(NOSharedEnrollmentV1.hex) ?? true,
                   !enabled || policyRevision != nil,
+                  coordination.map({(0...5).contains($0.online) && ($0.epoch.map(NOSharedEnrollmentV1.hex) ?? true)}) ?? true,
+                  recovery.map(\.valid) ?? true,
                   peerPins.map({$0.count<=4 && $0[owner]==nil && $0.allSatisfy{NOSharedEnrollmentV1.hex($0.key) && NOSharedEnrollmentV1.hex($0.value)}}) ?? true,
                   (7...15).contains(address.utf8.count),(9...18).contains(network.utf8.count),
                   (1...65535).contains(port) else { throw NOSceneFailure.invalid }
@@ -347,6 +414,8 @@ nonisolated enum NOSceneCommand: Sendable {
     case sharedControl(paused:Bool?,revision:Int?,world:NOPopulationWorld)
     case sharedEnrollmentInfo(world:NOPopulationWorld)
     case sharedEnrollmentApply(owner:String,revision:String?,certificates:[String],world:NOPopulationWorld)
+    case sharedEnrollmentSeal(owner:String,revision:String,parent:String,choice:String?,world:NOPopulationWorld)
+    case sharedEnrollmentInstall(owner:String,revision:String,certificate:NOSharedEnrollmentV1.RecoveryCertificate,world:NOPopulationWorld)
     case sharedLifecycle(id:String,world:NOPopulationWorld)
     case sharedHistory(before:NOSharedHistoryV1.Cursor?,world:NOPopulationWorld)
     case sharedActivity(before:NOSharedActivityV1.Cursor?,world:NOPopulationWorld)
@@ -370,13 +439,13 @@ nonisolated enum NOSceneCommand: Sendable {
 
     var requiresBLE: Bool {
         switch self {
-        case .sharedEnrollmentInfo,.sharedEnrollmentApply: true
+        case .sharedEnrollmentInfo,.sharedEnrollmentApply,.sharedEnrollmentSeal,.sharedEnrollmentInstall: true
         default: false
         }
     }
 
     var isMutation: Bool {
-        if case .sharedEnrollmentApply = self { return true }
+        switch self { case .sharedEnrollmentApply,.sharedEnrollmentSeal,.sharedEnrollmentInstall: return true; default: break }
         if case .population(let command) = self { return command.isMutation }
         if case .worldSetting(_,let frame,_) = self { return frame != nil }
         if case .sharedControl(let paused,_,_) = self { return paused != nil }
@@ -389,7 +458,7 @@ nonisolated enum NOSceneCommand: Sendable {
 
     var expectedRevision: UInt32? {
         switch self {
-        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl,.sharedEnrollmentInfo,.sharedEnrollmentApply,.sharedLifecycle,.sharedHistory,.sharedActivity,.sharedEncounterHistory,.sharedLayout,.sharedEventReplay: nil
+        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl,.sharedEnrollmentInfo,.sharedEnrollmentApply,.sharedEnrollmentSeal,.sharedEnrollmentInstall,.sharedLifecycle,.sharedHistory,.sharedActivity,.sharedEncounterHistory,.sharedLayout,.sharedEventReplay: nil
         case .clone(_,_,_,let r),.patch(_,let r),.save(_,let r),.importScene(_,let r),.preview(_,let r),
              .cancelPreview(let r),.activate(_,let r),.delete(_,let r),.schedule(_,let r): r
         }
@@ -476,6 +545,21 @@ nonisolated enum NOSceneCommand: Sendable {
                   certificates.allSatisfy(NOSharedEnrollmentV1.certificate) else { throw NOSceneFailure.invalid }
             let payload:[String:Any]=["op":"shared_enrollment_apply_v1","worldId":world.id,"worldEpoch":world.epoch,
                 "owner":owner,"expectedPolicyRevision":revision.map{$0 as Any} ?? NSNull(),"certificates":certificates]
+            let data=try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
+            guard data.count<=16384 else { throw NOSceneFailure.invalid }
+            return data
+        case .sharedEnrollmentSeal(let owner,let revision,let parent,let choice,let world):
+            guard world.valid,[owner,revision,parent].allSatisfy(NOSharedEnrollmentV1.hex),
+                  choice.map(NOSharedEnrollmentV1.hex) ?? true else { throw NOSceneFailure.invalid }
+            let payload:[String:Any]=["op":"shared_enrollment_recovery_seal_v1","worldId":world.id,"worldEpoch":world.epoch,
+                "owner":owner,"expectedPolicyRevision":revision,"parent":parent,"choice":choice.map{$0 as Any} ?? NSNull()]
+            return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
+        case .sharedEnrollmentInstall(let owner,let revision,let certificate,let world):
+            guard world.valid,[owner,revision].allSatisfy(NOSharedEnrollmentV1.hex),certificate.valid,
+                  certificate.proposal.old.contains(owner) else { throw NOSceneFailure.invalid }
+            let evidence=try JSONSerialization.jsonObject(with:JSONEncoder().encode(certificate))
+            let payload:[String:Any]=["op":"shared_enrollment_recovery_install_v1","worldId":world.id,"worldEpoch":world.epoch,
+                "owner":owner,"expectedPolicyRevision":revision,"certificate":evidence]
             let data=try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
             guard data.count<=16384 else { throw NOSceneFailure.invalid }
             return data

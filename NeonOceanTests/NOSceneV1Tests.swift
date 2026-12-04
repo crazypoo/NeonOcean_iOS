@@ -44,6 +44,25 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         XCTAssertEqual(request,["op":"shared_status_v1"])
     }
 
+    func testRecoveryCertificateRequiresAllOldSealsAndNoPossibleMajority() throws {
+        let a=String(repeating:"a",count:64),b=String(repeating:"b",count:64),c=String(repeating:"c",count:64)
+        let parent=String(repeating:"d",count:64),left=String(repeating:"e",count:64),right=String(repeating:"f",count:64)
+        let roster=[a,b,c],world=NOPopulationWorld(id:"legacy",epoch:1)
+        let vote=NOSharedEnrollmentV1.SealVote(public:a,signature:String(repeating:"a",count:128))
+        let choices:[String:String?]=[a:left,b:nil,c:right]
+        let cert=NOSharedEnrollmentV1.RecoveryCertificate(proposal:.init(version:2,old:roster,new:roster,parent:parent,abandoned:choices),votes:[a:vote,b:vote,c:vote])
+        XCTAssertTrue(cert.valid)
+        let command=NOSceneCommand.sharedEnrollmentInstall(owner:a,revision:parent,certificate:cert,world:world)
+        XCTAssertTrue(command.requiresBLE);XCTAssertTrue(command.isMutation)
+        let raw=try XCTUnwrap(JSONSerialization.jsonObject(with:command.encoded()) as? [String:Any])
+        let evidence=try XCTUnwrap(raw["certificate"] as? [String:Any])
+        let proposal=try XCTUnwrap(evidence["proposal"] as? [String:Any])
+        let abandoned=try XCTUnwrap(proposal["abandoned"] as? [String:Any])
+        XCTAssertTrue(abandoned[b] is NSNull)
+        XCTAssertFalse(NOSharedEnrollmentV1.RecoveryCertificate(proposal:cert.proposal,votes:[a:vote,b:vote]).valid)
+        XCTAssertFalse(NOSharedEnrollmentV1.RecoveryCertificate(proposal:.init(version:2,old:roster,new:roster,parent:parent,abandoned:[a:left,b:left,c:right]),votes:cert.votes).valid)
+    }
+
     func testSharedEnrollmentBatchReadbackAndBaselineConflict() throws {
         let a=String(repeating:"a",count:64),b=String(repeating:"b",count:64),r=String(repeating:"c",count:64)
         let certA="-----BEGIN CERTIFICATE-----\nYQ==\n-----END CERTIFICATE-----\n"

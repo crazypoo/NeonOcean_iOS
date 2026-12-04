@@ -354,7 +354,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
         let busy=deviceSession.sharedEnrollmentRunning || enrollmentTask != nil
         let available=snapshot.details?.authorization?.role == .owner &&
             snapshot.dashboard.info?.capabilities.contains(NOSharedEnrollmentV1.batchCapability)==true
-        guard available || !members.isEmpty || deviceSession.sharedEnrollmentMessage != nil else { return }
+        guard available || !members.isEmpty || !deviceSession.sharedEnrollmentKnown.isEmpty || deviceSession.sharedEnrollmentMessage != nil else { return }
         var content:[UIView]=[
             NOComponents.label(NOL10n.text("shared.enrollment.batch.title"),style:.headline),
             NOComponents.label(NOL10n.text("shared.enrollment.batch.hint"),secondary:true),
@@ -362,6 +362,11 @@ final class NODeviceManagerViewController: NOBaseViewController {
         for member in members {
             let applied=deviceSession.sharedEnrollmentApplied.contains(member.info.owner)
             content.append(NOComponents.label(member.device.name+" · "+String(member.info.owner.suffix(8))+" · "+NOL10n.text(applied ? "shared.enrollment.batch.installed" : "shared.enrollment.batch.pending"),secondary:true))
+            if let state=deviceSession.sharedEnrollmentCoordination[member.info.owner] {
+                let allowed=["unconfigured","awaiting_membership","retired","recovery_sealed","transition_pending","paused","awaiting_cohort","awaiting_quorum","coordinating","unavailable"]
+                let key=allowed.contains(state.state) ? state.state : "unavailable"
+                content.append(NOComponents.label(NOL10n.text("shared.enrollment.state."+key)+" · \(state.online)",secondary:true))
+            }
         }
         if let message=deviceSession.sharedEnrollmentMessage {
             content.append(NOComponents.label(NOL10n.text(message),secondary:true))
@@ -380,6 +385,40 @@ final class NODeviceManagerViewController: NOBaseViewController {
             collect.isEnabled = !busy && snapshot.canQueryScene && !snapshot.lanOnly
             content.append(collect)
         }
+        func action(_ key:String,enabled:Bool,run:@escaping @MainActor () async -> Void)->UIButton {
+            let button=NOComponents.button(NOL10n.text(key)) { [weak self] in
+                guard let self,self.enrollmentTask==nil else { return }
+                self.enrollmentTask=Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    defer { self.enrollmentTask=nil;self.renderEnrollment(self.deviceSession.snapshot) }
+                    await run()
+                }
+                self.renderEnrollment(self.deviceSession.snapshot)
+            }
+            button.isEnabled=enabled
+            return button
+        }
+        let eligible = !busy && snapshot.active && snapshot.softwarePending==nil && !snapshot.softwareIntentFault
+        content.append(action("shared.enrollment.batch.collectKnown",enabled:eligible && (2...5).contains(deviceSession.sharedEnrollmentKnown.count)) { [weak self] in
+            await self?.deviceSession.collectKnownSharedEnrollmentDevices()
+        })
+        content.append(action("shared.enrollment.batch.refresh",enabled:eligible && members.count>=2) { [weak self] in
+            await self?.deviceSession.refreshSharedEnrollmentCoordination()
+        })
+        let recover=NOComponents.button(NOL10n.text("shared.enrollment.batch.recover")) { [weak self] in
+            guard let self else { return }
+            self.confirm(title:NOL10n.text("shared.enrollment.batch.recover"),message:NOL10n.text("shared.enrollment.batch.recoverHint")) { [weak self] in
+                guard let self,self.enrollmentTask==nil else { return }
+                self.enrollmentTask=Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    defer { self.enrollmentTask=nil;self.renderEnrollment(self.deviceSession.snapshot) }
+                    await self.deviceSession.recoverSharedEnrollmentConflict()
+                }
+                self.renderEnrollment(self.deviceSession.snapshot)
+            }
+        }
+        recover.isEnabled=eligible && members.count>=2
+        content.append(recover)
         let apply=NOComponents.button(NOL10n.text("shared.enrollment.batch.apply")) { [weak self] in
             guard let self,self.enrollmentTask==nil else { return }
             self.enrollmentTask=Task { @MainActor [weak self] in

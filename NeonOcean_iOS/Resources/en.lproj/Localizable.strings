@@ -2154,3 +2154,24 @@
 "shared.enrollment.batch.clear" = "Clear local draft";
 "shared.enrollment.batch.published" = "All selected policies published. Mesh activation is checked separately.";
 "shared.enrollment.batch.stopped" = "Batch stopped. Reconnect and read back; retry explicitly or recollect if policies changed.";
+
+"shared.enrollment.batch.storage" = "Local draft could not be saved or restored.";
+"shared.enrollment.batch.selection" = "Select 2–5 owned devices on the same LAN.";
+"shared.enrollment.batch.collected" = "Known devices collected. Review the group before applying.";
+"shared.enrollment.batch.sampled" = "Per-device coordination sampled; not a simultaneous group snapshot.";
+"shared.enrollment.batch.recovered" = "Recovery certificate installed. Check live coordination separately.";
+"shared.enrollment.batch.recoveryStopped" = "Recovery stopped. Keep all old devices available; do not erase their records.";
+"shared.enrollment.batch.collectKnown" = "Collect known owned devices";
+"shared.enrollment.batch.refresh" = "Read live coordination";
+"shared.enrollment.batch.recover" = "Recover conflicting old roster";
+"shared.enrollment.batch.recoverHint" = "Restore the exact old approved roster on every old device first. Recovery freezes previous choices and requires all old signatures proving no old majority. An interrupted recovery stays frozen until safe evidence is available.";
+"shared.enrollment.state.unconfigured" = "Unconfigured";
+"shared.enrollment.state.awaiting_membership" = "Awaiting membership";
+"shared.enrollment.state.retired" = "Retired";
+"shared.enrollment.state.recovery_sealed" = "Recovery sealed";
+"shared.enrollment.state.transition_pending" = "Transition pending";
+"shared.enrollment.state.paused" = "Paused";
+"shared.enrollment.state.awaiting_cohort" = "Awaiting full cohort";
+"shared.enrollment.state.awaiting_quorum" = "Awaiting current quorum";
+"shared.enrollment.state.coordinating" = "Live local coordination";
+"shared.enrollment.state.unavailable" = "Unavailable";

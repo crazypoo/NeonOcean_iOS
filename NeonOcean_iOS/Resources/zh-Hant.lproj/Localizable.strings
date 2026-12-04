@@ -2154,3 +2154,24 @@
 "shared.enrollment.batch.clear" = "清除本機草稿";
 "shared.enrollment.batch.published" = "所有選中裝置的策略已發布；共享拓撲啟用另行確認。";
 "shared.enrollment.batch.stopped" = "批次已停止。重新連接讀回後可主動重試；策略變化時需重新收集。";
+
+"shared.enrollment.batch.storage" = "本機草稿儲存或恢復失敗。";
+"shared.enrollment.batch.selection" = "請選擇同一區域網路的2～5台所有者裝置。";
+"shared.enrollment.batch.collected" = "已收集已登記裝置；套用前請核對成員。";
+"shared.enrollment.batch.sampled" = "已逐台取樣協調狀態，並非同一時刻的全組快照。";
+"shared.enrollment.batch.recovered" = "恢復憑證已安裝，即時協調狀態需另行讀取。";
+"shared.enrollment.batch.recoveryStopped" = "恢復中止。請保持全部舊裝置上線，不要清除歷史記錄。";
+"shared.enrollment.batch.collectKnown" = "自動收集已登記所有者裝置";
+"shared.enrollment.batch.refresh" = "讀取即時協調狀態";
+"shared.enrollment.batch.recover" = "恢復衝突舊成員關係";
+"shared.enrollment.batch.recoverHint" = "先在全部舊裝置恢復完全一致的舊批准名單。恢復將封存舊投票，需要所有舊成員簽名證明舊提案均無多數派。中斷後保持凍結，直到取得安全證據。";
+"shared.enrollment.state.unconfigured" = "尚未設定";
+"shared.enrollment.state.awaiting_membership" = "等待成員關係";
+"shared.enrollment.state.retired" = "已退出";
+"shared.enrollment.state.recovery_sealed" = "恢復已封存";
+"shared.enrollment.state.transition_pending" = "遷移等待中";
+"shared.enrollment.state.paused" = "已暫停";
+"shared.enrollment.state.awaiting_cohort" = "等待全組首次啟用";
+"shared.enrollment.state.awaiting_quorum" = "等待即時多數派";
+"shared.enrollment.state.coordinating" = "本機即時協調就緒";
+"shared.enrollment.state.unavailable" = "無法使用";

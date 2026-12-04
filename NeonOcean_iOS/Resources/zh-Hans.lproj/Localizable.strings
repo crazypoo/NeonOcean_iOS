@@ -2154,3 +2154,24 @@
 "shared.enrollment.batch.clear" = "清除本地草稿";
 "shared.enrollment.batch.published" = "所有选中设备的策略已发布；共享拓扑激活另行确认。";
 "shared.enrollment.batch.stopped" = "批次已停止。重新连接读回后可主动重试；策略变化时需重新收集。";
+
+"shared.enrollment.batch.storage" = "本地草稿保存或恢复失败。";
+"shared.enrollment.batch.selection" = "请选择同一局域网的2～5台所有者设备。";
+"shared.enrollment.batch.collected" = "已收集已登记设备；应用前请核对成员。";
+"shared.enrollment.batch.sampled" = "已逐台采样协调状态，并非同一时刻的全组快照。";
+"shared.enrollment.batch.recovered" = "恢复证书已安装，实时协调状态需另行读取。";
+"shared.enrollment.batch.recoveryStopped" = "恢复中止。请保持全部旧设备在线，不要清除历史记录。";
+"shared.enrollment.batch.collectKnown" = "自动收集已登记所有者设备";
+"shared.enrollment.batch.refresh" = "读取实时协调状态";
+"shared.enrollment.batch.recover" = "恢复冲突旧成员关系";
+"shared.enrollment.batch.recoverHint" = "先在全部旧设备恢复完全一致的旧批准名单。恢复将封存旧投票，需要所有旧成员签名证明旧提案均无多数派。中断后保持冻结，直到取得安全证据。";
+"shared.enrollment.state.unconfigured" = "尚未配置";
+"shared.enrollment.state.awaiting_membership" = "等待成员关系";
+"shared.enrollment.state.retired" = "已退出";
+"shared.enrollment.state.recovery_sealed" = "恢复已封存";
+"shared.enrollment.state.transition_pending" = "迁移等待中";
+"shared.enrollment.state.paused" = "已暂停";
+"shared.enrollment.state.awaiting_cohort" = "等待全组首次激活";
+"shared.enrollment.state.awaiting_quorum" = "等待实时多数派";
+"shared.enrollment.state.coordinating" = "本机实时协调就绪";
+"shared.enrollment.state.unavailable" = "不可用";
