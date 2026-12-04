@@ -984,6 +984,28 @@ private final class NOSharedLayoutPreview:UIView {
         guard area.width>0,area.height>0 else { return }
         let scale=min(area.width/extent.width,area.height/extent.height)
         let origin=CGPoint(x:area.midX-extent.width*scale/2,y:area.midY-extent.height*scale/2)
+        // The paired status has already validated the indices and active
+        // overlap. Draw only reported physical seams, never guessed links.
+        if let seams=geometry.seams {
+            context.saveGState()
+            context.setStrokeColor(UIColor.secondaryLabel.cgColor)
+            context.setLineWidth(1.5)
+            context.setLineDash(phase:0,lengths:[3,2])
+            for seam in seams {
+                let a=geometry.screens[seam.first].rect
+                let b=geometry.screens[seam.second].rect
+                let middle=CGFloat((seam.span[0]+seam.span[1])/2)*scale
+                if seam.axis=="horizontal" {
+                    context.move(to:CGPoint(x:origin.x+CGFloat(a[0]+a[2])*scale,y:origin.y+middle))
+                    context.addLine(to:CGPoint(x:origin.x+CGFloat(b[0])*scale,y:origin.y+middle))
+                } else {
+                    context.move(to:CGPoint(x:origin.x+middle,y:origin.y+CGFloat(a[1]+a[3])*scale))
+                    context.addLine(to:CGPoint(x:origin.x+middle,y:origin.y+CGFloat(b[1])*scale))
+                }
+                context.strokePath()
+            }
+            context.restoreGState()
+        }
         for screen in geometry.screens {
             let r=screen.rect
             let box=CGRect(x:origin.x+CGFloat(r[0])*scale,y:origin.y+CGFloat(r[1])*scale,
