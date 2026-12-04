@@ -533,6 +533,10 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
             preview.heightAnchor.constraint(equalToConstant:160).isActive=true
             rows.addArrangedSubview(preview)
             rows.addArrangedSubview(NOComponents.label(NOL10n.text("shared.layout.hint"),secondary:true))
+            if let agreement=value.displayTileAgreement {
+                rows.addArrangedSubview(NOLifePresentation.field("shared.tile.title",NOL10n.text(agreement ? "shared.tile.agreed":"shared.tile.waiting")))
+                rows.addArrangedSubview(NOComponents.label(NOL10n.text("shared.tile.hint"),secondary:true))
+            }
         }
         if let feed=value.eventFeed,!feed.events.isEmpty {
             rows.addArrangedSubview(NOComponents.label(NOL10n.text("shared.events.title"),style:.headline))
