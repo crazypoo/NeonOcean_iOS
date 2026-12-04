@@ -351,8 +351,15 @@ nonisolated struct NOSharedStatusV1: Decodable, Sendable {
             let local:Bool
             let rect:[Double]
         }
+        struct Seam: Decodable, Sendable {
+            let first:Int
+            let second:Int
+            let axis:String
+            let span:[Double]
+        }
         let extent:[Double]
         let screens:[Screen]
+        let seams:[Seam]?
         func validate(members:Int, regions:Int) throws {
             func unit(_ x:Double)->Bool { x.isFinite && (0...1).contains(x) }
             guard extent.count==2,extent.allSatisfy({unit($0) && $0>0}),
@@ -366,6 +373,23 @@ nonisolated struct NOSharedStatusV1: Decodable, Sendable {
                     let p=previous.rect
                     if min(r[0]+r[2],p[0]+p[2])-max(r[0],p[0])>0.000001 &&
                         min(r[1]+r[3],p[1]+p[3])-max(r[1],p[1])>0.000001 { throw NOLifeFailure.invalid }
+                }
+            }
+            if let seams {
+                guard seams.count<=10 else { throw NOLifeFailure.invalid }
+                var seen=Set<Int>()
+                for seam in seams {
+                    guard screens.indices.contains(seam.first),screens.indices.contains(seam.second),
+                          seam.first != seam.second,["horizontal","vertical"].contains(seam.axis),
+                          seam.span.count==2,seam.span.allSatisfy(unit),seam.span[1]>seam.span[0] else { throw NOLifeFailure.invalid }
+                    let key=min(seam.first,seam.second)*5+max(seam.first,seam.second)
+                    guard seen.insert(key).inserted else { throw NOLifeFailure.invalid }
+                    let a=screens[seam.first].rect,b=screens[seam.second].rect
+                    let dim=seam.axis=="horizontal" ? 0 : 1
+                    let cross=1-dim
+                    let low=max(a[cross],b[cross]),high=min(a[cross]+a[cross+2],b[cross]+b[cross+2])
+                    guard high>low,b[dim]-(a[dim]+a[dim+2]) >= -0.000001,
+                          abs(seam.span[0]-low)<=0.000001,abs(seam.span[1]-high)<=0.000001 else { throw NOLifeFailure.invalid }
                 }
             }
         }
