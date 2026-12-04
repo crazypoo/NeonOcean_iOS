@@ -391,6 +391,8 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
     private let rows=UIStackView()
     private let controlMessage=NOComponents.label("",secondary:true)
     private var controlling=false
+    private weak var sharedPrompt:UIAlertController?
+    private var hadOwnerAccess=false
     private var controlSupported:Bool {
         world != nil && deviceSession.snapshot.details?.authorization?.role == .owner &&
         deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_control_v1")==true
@@ -417,6 +419,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         rows.axis = .vertical;rows.spacing=12;add(rows);add(refreshButton);add(escrowButton);add(lifecycleButton);add(controlButton);add(controlMessage)
         NotificationCenter.default.addObserver(self,selector:#selector(appBecameActive),name:UIApplication.didBecomeActiveNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(appResigningActive),name:UIApplication.willResignActiveNotification,object:nil)
+        hadOwnerAccess=controlSupported
         built=true;draw()
     }
     override func viewDidAppear(_ animated:Bool) {
@@ -443,18 +446,33 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
             }
         }
     }
+    private func dismissSharedPrompt() {
+        guard let prompt=sharedPrompt else { return }
+        sharedPrompt=nil
+        // Do not cancel an unrelated presentation or an already dispatched
+        // scene mutation. Only invalidate a pending confirmation/history sheet.
+        controlling=false
+        if presentedViewController === prompt { prompt.dismiss(animated:false) }
+    }
     private func stopPolling() {
         pollTask?.cancel();pollTask=nil
         visibilityToken=UUID()
+        dismissSharedPrompt()
         value=nil;readAt=nil;readUptime=nil;failed=false;controlMessage.text=nil
         if built { draw() }
     }
     override func renderDevice(_ snapshot:NODeviceSnapshot) {
         super.renderDevice(snapshot)
+        if hadOwnerAccess && !controlSupported {
+            visibilityToken=UUID();controlMessage.text=nil
+            dismissSharedPrompt()
+        }
+        hadOwnerAccess=controlSupported
         if snapshot.connectionGeneration != generation || (snapshot.dashboard.status?.world != nil && snapshot.dashboard.status?.world != world) {
             invalidated=true;stopPolling()
         } else if !valid {
             visibilityToken=UUID();value=nil;readAt=nil;readUptime=nil;controlMessage.text=nil
+            dismissSharedPrompt()
         }
         if built { draw() }
     }
@@ -534,24 +552,32 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                 for departure in departures {
                     let title=NOLifePresentation.species(departure.species)+" · "+String(departure.subject.uuidString.prefix(8))
                     sheet.addAction(UIAlertAction(title:title,style:.default) { [weak self] _ in
-                        self?.queryDeparture(departure,world:world,token:token)
+                        guard let self,self.visibilityToken==token else { return }
+                        self.sharedPrompt=nil
+                        self.queryDeparture(departure,world:world,token:token)
                     })
                 }
                 if let next {
                     sheet.addAction(UIAlertAction(title:NOL10n.text("shared.lifecycle.nextPage"),style:.default) { [weak self] _ in
-                        self?.loadDeparturePage(world:world,token:token,before:next)
+                        guard let self,self.visibilityToken==token else { return }
+                        self.sharedPrompt=nil
+                        self.loadDeparturePage(world:world,token:token,before:next)
                     })
                 }
                 if before != nil {
                     sheet.addAction(UIAlertAction(title:NOL10n.text("shared.lifecycle.firstPage"),style:.default) { [weak self] _ in
-                        self?.loadDeparturePage(world:world,token:token,before:nil)
+                        guard let self,self.visibilityToken==token else { return }
+                        self.sharedPrompt=nil
+                        self.loadDeparturePage(world:world,token:token,before:nil)
                     })
                 }
                 sheet.addAction(UIAlertAction(title:NOL10n.text("shared.control.cancel"),style:.cancel) { [weak self] _ in
-                    self?.controlling=false;self?.draw()
+                    guard let self,self.visibilityToken==token else { return }
+                    self.sharedPrompt=nil;self.controlling=false;self.draw()
                 })
                 sheet.popoverPresentationController?.sourceView=lifecycleButton
                 sheet.popoverPresentationController?.sourceRect=lifecycleButton.bounds
+                sharedPrompt=sheet
                 present(sheet,animated:true)
             } catch {
                 controlling=false
@@ -624,11 +650,15 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                 let detail=escrowHint(setting)
                 let alert=UIAlertController(title:title,message:detail.map { hint+"\n\n"+$0 } ?? hint,preferredStyle:.alert)
                 alert.addAction(UIAlertAction(title:NOL10n.text("shared.control.cancel"),style:.cancel) { [weak self] _ in
-                    self?.controlling=false;self?.draw()
+                    guard let self,self.visibilityToken==token else { return }
+                    self.sharedPrompt=nil;self.controlling=false;self.draw()
                 })
                 alert.addAction(UIAlertAction(title:title,style:.default) { [weak self] _ in
-                    self?.applyControl(setting,world:world,token:token)
+                    guard let self,self.visibilityToken==token else { return }
+                    self.sharedPrompt=nil
+                    self.applyControl(setting,world:world,token:token)
                 })
+                sharedPrompt=alert
                 present(alert,animated:true)
             } catch {
                 controlling=false
@@ -681,7 +711,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                 let updated=try NODeviceDecoder.decode(NOSharedControlV1.self,from:reply.bytes)
                 try updated.validate(world:world)
                 guard updated.paused != setting.paused,updated.revision==setting.revision+1 else { throw NOSceneFailure.uncertain }
-                guard foreground,valid,visibilityToken==token else { return }
+                guard foreground,valid,controlSupported,visibilityToken==token else { return }
                 value=nil;readAt=nil;readUptime=nil
                 let message=NOL10n.text(updated.paused ? "shared.control.paused":"shared.control.resumed")
                 controlMessage.text=escrowHint(updated).map { message+"\n"+$0 } ?? message
