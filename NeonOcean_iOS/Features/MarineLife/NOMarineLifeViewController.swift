@@ -503,22 +503,48 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
     private func chooseDeparture() {
         guard foreground,valid,lifecycleSupported,!busy,!controlling,deviceSession.snapshot.canQueryLife,let world else { return }
         controlling=true;controlMessage.text=nil;draw()
-        let token=visibilityToken
+        loadDeparturePage(world:world,token:visibilityToken,before:nil)
+    }
+    private func loadDeparturePage(world:NOPopulationWorld,token:UUID,before:NOSharedHistoryV1.Cursor?) {
+        guard foreground,valid,lifecycleSupported,visibilityToken==token else { controlling=false;draw();return }
         Task { [weak self] in
             guard let self else { return }
             do {
-                let reply=try await deviceSession.queryScene(.sharedControl(paused:nil,revision:nil,world:world),generation:generation)
-                let setting=try NODeviceDecoder.decode(NOSharedControlV1.self,from:reply.bytes)
-                try setting.validate(world:world)
+                let departures:[NOSharedControlV1.Escrow.Departure]
+                let next:NOSharedHistoryV1.Cursor?
+                if deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_history_v1")==true {
+                    let reply=try await deviceSession.queryScene(.sharedHistory(before:before,world:world),generation:generation)
+                    let page=try NODeviceDecoder.decode(NOSharedHistoryV1.self,from:reply.bytes)
+                    try page.validate(world:world,before:before)
+                    guard page.available,let rows=page.departures else { throw NOSceneFailure.invalid }
+                    departures=rows;next=page.next
+                } else {
+                    guard before==nil else { throw NOSceneFailure.invalid }
+                    let reply=try await deviceSession.queryScene(.sharedControl(paused:nil,revision:nil,world:world),generation:generation)
+                    let setting=try NODeviceDecoder.decode(NOSharedControlV1.self,from:reply.bytes)
+                    try setting.validate(world:world)
+                    departures=setting.paused ? [] : setting.escrow?.recentExports ?? []
+                    next=nil
+                }
                 guard foreground,valid,lifecycleSupported,visibilityToken==token else { controlling=false;draw();return }
-                guard !setting.paused,let departures=setting.escrow?.recentExports,!departures.isEmpty else {
+                guard !departures.isEmpty || before != nil else {
                     controlling=false;controlMessage.text=NOL10n.text("shared.lifecycle.noDepartures");draw();return
                 }
                 let sheet=UIAlertController(title:NOL10n.text("shared.lifecycle.title"),message:NOL10n.text("shared.lifecycle.hint"),preferredStyle:.actionSheet)
                 for departure in departures {
-                    let title=departure.species+" · "+String(departure.subject.uuidString.prefix(8))
+                    let title=NOLifePresentation.species(departure.species)+" · "+String(departure.subject.uuidString.prefix(8))
                     sheet.addAction(UIAlertAction(title:title,style:.default) { [weak self] _ in
                         self?.queryDeparture(departure,world:world,token:token)
+                    })
+                }
+                if let next {
+                    sheet.addAction(UIAlertAction(title:NOL10n.text("shared.lifecycle.nextPage"),style:.default) { [weak self] _ in
+                        self?.loadDeparturePage(world:world,token:token,before:next)
+                    })
+                }
+                if before != nil {
+                    sheet.addAction(UIAlertAction(title:NOL10n.text("shared.lifecycle.firstPage"),style:.default) { [weak self] _ in
+                        self?.loadDeparturePage(world:world,token:token,before:nil)
                     })
                 }
                 sheet.addAction(UIAlertAction(title:NOL10n.text("shared.control.cancel"),style:.cancel) { [weak self] _ in
@@ -545,7 +571,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                 try result.validate(world:world,departure:departure)
                 guard foreground,valid,visibilityToken==token,lifecycleSupported else { return }
                 var lines=[NOL10n.text("shared.readAt")+" "+Date().formatted(date:.omitted,time:.standard),
-                           departure.species+" · "+String(departure.subject.uuidString.prefix(8))]
+                           NOLifePresentation.species(departure.species)+" · "+String(departure.subject.uuidString.prefix(8))]
                 if result.available,let state=result.state {
                     lines.append(NOL10n.text("shared.lifecycle."+state))
                     if let death=result.death {
