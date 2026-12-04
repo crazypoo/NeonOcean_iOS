@@ -2136,3 +2136,10 @@
 "shared.tile.presented" = "本機分屏畫面";
 "shared.tile.drawn" = "近期已繪製";
 "shared.tile.notDrawn" = "無近期分屏幀";
+
+"shared.activity.resident_conception" = "本地受孕已記錄";
+"shared.activity.resident_birth" = "本地後代已出生";
+"shared.activity.resident_brood_loss" = "本地妊娠失敗";
+"shared.activity.mother" = "母親";
+"shared.activity.offspring" = "後代";
+"shared.activity.breedingHint" = "遷徙記錄顯示邀請時間，生態記錄顯示快照提交時間。繁殖結果來自遷入生物在本地的實際預約，不代表遠端受孕。";
