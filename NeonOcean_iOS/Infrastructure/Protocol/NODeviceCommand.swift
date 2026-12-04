@@ -436,6 +436,7 @@ nonisolated struct NOSharedStatusV1: Decodable, Sendable {
     let rosterStatus:RosterStatus?
     let eventFeed:EventFeed?
     let displayLayout:DisplayLayout?
+    let displayTileAgreement:Bool?
     let available:Bool
     let version:Int
     let ecologyWrites:Bool
@@ -447,7 +448,7 @@ nonisolated struct NOSharedStatusV1: Decodable, Sendable {
     func validate() throws {
         guard version==1,!ecologyWrites else { throw NOLifeFailure.invalid }
         if !available {
-            guard state==nil,members==nil,visitors==nil,visitorLimit==nil,regions==nil,displayLayout==nil,eventFeed==nil,rosterStatus==nil else { throw NOLifeFailure.invalid }
+            guard state==nil,members==nil,visitors==nil,visitorLimit==nil,regions==nil,displayLayout==nil,eventFeed==nil,rosterStatus==nil,displayTileAgreement==nil else { throw NOLifeFailure.invalid }
             return
         }
         guard let state,let members,let visitors,visitorLimit==32,let regions,
@@ -458,6 +459,10 @@ nonisolated struct NOSharedStatusV1: Decodable, Sendable {
               regions.reduce(0,{$0+$1.visitors})==visitors else { throw NOLifeFailure.invalid }
         try rosterStatus?.validate(members:members)
         try eventFeed?.validate()
+        if displayTileAgreement != nil && displayLayout == nil { throw NOLifeFailure.invalid }
+        if displayTileAgreement == true {
+            guard let rosterStatus,rosterStatus.compatibleOnline==regions.count,rosterStatus.matching==regions.count,regions.count==members else { throw NOLifeFailure.invalid }
+        }
         if let displayLayout {
             guard regions.allSatisfy(\.compatible) else { throw NOLifeFailure.invalid }
             try displayLayout.validate(members:members,regions:regions.count)
