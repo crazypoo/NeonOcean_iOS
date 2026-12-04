@@ -575,7 +575,9 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                 if result.available,let state=result.state {
                     lines.append(NOL10n.text("shared.lifecycle."+state))
                     if let death=result.death {
-                        lines.append(NOL10n.text("shared.lifecycle.cause")+": "+death.cause)
+                        let key="eco.cause."+death.cause
+                        let localized=NOL10n.text(key)
+                        lines.append(NOL10n.text("shared.lifecycle.cause")+": "+(localized==key ? death.cause : localized))
                     }
                 } else { lines.append(NOL10n.text("shared.lifecycle.unavailable")) }
                 controlMessage.text=lines.joined(separator:"\n")
