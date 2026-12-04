@@ -2132,3 +2132,7 @@
 "shared.tile.agreed" = "Matched";
 "shared.tile.waiting" = "Not matched";
 "shared.tile.hint" = "Agreement does not confirm actual screen activation. Each display must enter full-screen tile mode locally (Shift+F5).";
+
+"shared.tile.presented" = "Local tile frame";
+"shared.tile.drawn" = "Recently drawn";
+"shared.tile.notDrawn" = "No recent tile frame";
