@@ -4,6 +4,28 @@ import CryptoKit
 @testable import NeonOcean_iOS
 
 nonisolated final class NODeviceContractTests: XCTestCase {
+    func testSharedRosterStatusIsOptionalAndBounded() throws {
+        let base:[String:Any]=["available":true,"version":1,"state":"observation_only","members":3,
+            "visitors":0,"visitorLimit":32,"regions":[],"ecologyWrites":false]
+        func decode(_ object:[String:Any]) throws -> NOSharedStatusV1 {
+            let value=try JSONDecoder().decode(NOSharedStatusV1.self,from:JSONSerialization.data(withJSONObject:object))
+            try value.validate()
+            return value
+        }
+        XCTAssertNil(try decode(base).rosterStatus)
+        var status=base
+        let good=["approved":4,"compatibleOnline":3,"matching":1,"different":1,"legacy":1]
+        status["rosterStatus"]=good
+        XCTAssertEqual(try decode(status).rosterStatus?.matching,1)
+        for (key,value) in [("matching",2),("compatibleOnline",4),("approved",2),("legacy",-1)] {
+            var invalid=good
+            invalid[key]=value
+            status["rosterStatus"]=invalid
+            XCTAssertThrowsError(try decode(status))
+        }
+        XCTAssertThrowsError(try decode(["available":false,"version":1,"ecologyWrites":false,"rosterStatus":good]))
+    }
+
     func testSharedObservationEventsAreOptionalAndBounded() throws {
         let base:[String:Any]=["available":true,"version":1,"state":"observation_only","members":1,
             "visitors":0,"visitorLimit":32,"regions":[],"ecologyWrites":false]
