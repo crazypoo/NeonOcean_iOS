@@ -62,6 +62,36 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         XCTAssertThrowsError(try decoded.validate(world:.init(id:"legacy",epoch:8)))
     }
 
+    func testSharedHistoryCursorAndPageValidation() throws {
+        let world=NOPopulationWorld(id:"legacy",epoch:7)
+        let ids=(1...6).map { String(repeating:String($0),count:64) }
+        let rows:[[String:Any]]=ids.enumerated().map { i,id in
+            ["id":id,"subject":UUID().uuidString,"species":"orca","generation":0,"sourceHead":10-i]
+        }
+        let cursor=NOSharedHistoryV1.Cursor(id:ids[5],sourceHead:5)
+        let command=NOSceneCommand.sharedHistory(before:cursor,world:world)
+        XCTAssertFalse(command.isMutation)
+        XCTAssertNil(command.expectedRevision)
+        let request=try XCTUnwrap(JSONSerialization.jsonObject(with:command.encoded()) as? [String:Any])
+        XCTAssertEqual(request["op"] as? String,"shared_history_v1")
+        var value:[String:Any]=["version":1,"worldId":"legacy","worldEpoch":7,"ecologyWrites":false,"available":true,"departures":rows,"next":["id":cursor.id,"sourceHead":cursor.sourceHead]]
+        func decode(_ before:NOSharedHistoryV1.Cursor?=nil) throws -> NOSharedHistoryV1 {
+            let reply=try JSONDecoder().decode(NOSharedHistoryV1.self,from:JSONSerialization.data(withJSONObject:value))
+            try reply.validate(world:world,before:before)
+            return reply
+        }
+        XCTAssertEqual(try decode().next,cursor)
+        XCTAssertThrowsError(try decode(cursor))
+        value["departures"]=Array(rows.reversed())
+        XCTAssertThrowsError(try decode())
+        value["departures"]=[rows[0]]
+        XCTAssertThrowsError(try decode())
+        value.removeValue(forKey:"next")
+        XCTAssertEqual(try decode().departures?.count,1)
+        value["worldEpoch"]=8
+        XCTAssertThrowsError(try decode())
+    }
+
     func testSharedLifecycleOwnerReplyAndDepartureBinding() throws {
         let world=NOPopulationWorld(id:"legacy",epoch:7)
         let id=String(repeating:"a",count:64)
