@@ -4,6 +4,31 @@ import CryptoKit
 @testable import NeonOcean_iOS
 
 nonisolated final class NODeviceContractTests: XCTestCase {
+    func testSharedTileAgreementRequiresCompleteLayoutAndRoster() throws {
+        var state:[String:Any]=["available":true,"version":1,"state":"observation_only","members":1,
+            "visitors":0,"visitorLimit":32,"ecologyWrites":false,
+            "regions":[["region":String(repeating:"a",count:64),"compatible":true,"visitors":0]],
+            "displayLayout":["extent":[1.0,0.5],"screens":[
+                ["local":true,"rect":[0.0,0.0,0.45,0.5]],
+                ["local":false,"rect":[0.55,0.0,0.45,0.5]]]],
+            "rosterStatus":["approved":1,"compatibleOnline":1,"matching":1,"different":0,"legacy":0]]
+        func decode(_ object:[String:Any]) throws -> NOSharedStatusV1 {
+            let value=try JSONDecoder().decode(NOSharedStatusV1.self,from:JSONSerialization.data(withJSONObject:object))
+            try value.validate()
+            return value
+        }
+        XCTAssertNil(try decode(state).displayTileAgreement)
+        state["displayTileAgreement"]=true
+        XCTAssertEqual(try decode(state).displayTileAgreement,true)
+        var missing=state;missing.removeValue(forKey:"displayLayout")
+        XCTAssertThrowsError(try decode(missing))
+        var mismatch=state
+        mismatch["rosterStatus"]=["approved":1,"compatibleOnline":1,"matching":0,"different":1,"legacy":0]
+        XCTAssertThrowsError(try decode(mismatch))
+        mismatch["displayTileAgreement"]=false
+        XCTAssertEqual(try decode(mismatch).displayTileAgreement,false)
+    }
+
     func testSharedRosterStatusIsOptionalAndBounded() throws {
         let base:[String:Any]=["available":true,"version":1,"state":"observation_only","members":3,
             "visitors":0,"visitorLimit":32,"regions":[],"ecologyWrites":false]
