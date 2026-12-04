@@ -2071,3 +2071,22 @@
 "shared.lifecycle.carcass" = "含屍體資源的事務";
 "shared.lifecycle.nextPage" = "更早的遷出記錄";
 "shared.lifecycle.firstPage" = "返回最新記錄";
+
+"shared.activity.title" = "共享事務歷史";
+"shared.activity.empty" = "暫無已提交事務";
+"shared.activity.hint" = "顯示原始邀請時間，不代表完成時間或目前所在地。";
+"shared.activity.unavailable" = "事務歷史暫不可用";
+"shared.activity.resident_export" = "生物離境";
+"shared.activity.resident_import" = "生物入境";
+"shared.activity.resident_delivery" = "送達確認";
+"shared.activity.resident_refusal" = "生物拒收";
+"shared.activity.resident_refund" = "生物退回";
+"shared.activity.resource_debit" = "資源扣減";
+"shared.activity.resource_credit" = "資源入帳";
+"shared.activity.resource_settle" = "資源結算";
+"shared.activity.resource_cancel" = "資源取消";
+"shared.activity.resource_refuse" = "資源拒收";
+"shared.activity.resource_refund" = "資源退回";
+"shared.activity.stock" = "食物儲備";
+"shared.activity.organic" = "有機物";
+"shared.activity.mineral" = "礦物質";

@@ -2071,3 +2071,22 @@
 "shared.lifecycle.carcass" = "Carcass-containing transfers";
 "shared.lifecycle.nextPage" = "Older departures";
 "shared.lifecycle.firstPage" = "Latest departures";
+
+"shared.activity.title" = "Shared activity";
+"shared.activity.empty" = "No committed activity";
+"shared.activity.hint" = "Original offer time; not completion time or current location.";
+"shared.activity.unavailable" = "Activity unavailable";
+"shared.activity.resident_export" = "Resident departure";
+"shared.activity.resident_import" = "Resident arrival";
+"shared.activity.resident_delivery" = "Delivery confirmed";
+"shared.activity.resident_refusal" = "Resident refused";
+"shared.activity.resident_refund" = "Resident refunded";
+"shared.activity.resource_debit" = "Resource debit";
+"shared.activity.resource_credit" = "Resource credit";
+"shared.activity.resource_settle" = "Resource settled";
+"shared.activity.resource_cancel" = "Resource cancelled";
+"shared.activity.resource_refuse" = "Resource refused";
+"shared.activity.resource_refund" = "Resource refunded";
+"shared.activity.stock" = "Food stock";
+"shared.activity.organic" = "Organic matter";
+"shared.activity.mineral" = "Minerals";

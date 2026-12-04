@@ -455,4 +455,24 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         try catalog.validate()
         XCTAssertThrowsError(try NOSceneCatalog.validateSchedule(catalog.schedule,catalog:["classic"]))
     }
+    func testSharedActivityReadOnlyPageAndCursor() throws {
+        let world=NOPopulationWorld(id:"legacy",epoch:7)
+        let id=String(repeating:"a",count:64)
+        let peer=String(repeating:"b",count:64)
+        let cursor=NOSharedActivityV1.Cursor(id:id,issuedAt:1000)
+        let cmd=NOSceneCommand.sharedActivity(before:cursor,world:world)
+        XCTAssertFalse(cmd.isMutation)
+        let body=try XCTUnwrap(JSONSerialization.jsonObject(with:cmd.encoded()) as? [String:Any])
+        XCTAssertEqual(body["op"] as? String,"shared_activity_v1")
+        let event:[String:Any]=["id":id,"request":id,"kind":"resource_credit","peer":peer,"issuedAt":1000,
+                                "resource":["kind":"stock","mass":2.5]]
+        let payload:[String:Any]=["version":1,"worldId":"legacy","worldEpoch":7,"ecologyWrites":false,"available":true,"events":[event]]
+        let page=try JSONDecoder().decode(NOSharedActivityV1.self,from:JSONSerialization.data(withJSONObject:payload))
+        XCTAssertNoThrow(try page.validate(world:world,before:nil))
+        XCTAssertThrowsError(try page.validate(world:world,before:cursor))
+        var invalid=payload
+        invalid["events"]=[event,event]
+        let repeated=try JSONDecoder().decode(NOSharedActivityV1.self,from:JSONSerialization.data(withJSONObject:invalid))
+        XCTAssertThrowsError(try repeated.validate(world:world,before:nil))
+    }
 }

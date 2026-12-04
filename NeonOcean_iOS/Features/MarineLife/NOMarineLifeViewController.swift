@@ -400,6 +400,8 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
     private lazy var controlButton=NOComponents.button(NOL10n.text("shared.control.title"),symbol:"gearshape") { [weak self] in self?.openControl() }
     private var lifecycleSupported:Bool { controlSupported && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_lifecycle_v1")==true }
     private lazy var lifecycleButton=NOComponents.button(NOL10n.text("shared.lifecycle.title"),symbol:"fish") { [weak self] in self?.chooseDeparture() }
+    private var activitySupported:Bool { controlSupported && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_activity_v1")==true }
+    private lazy var activityButton=NOComponents.button(NOL10n.text("shared.activity.title"),symbol:"clock.arrow.circlepath") { [weak self] in self?.openActivity() }
     private lazy var escrowButton=NOComponents.button(NOL10n.text("shared.control.escrowDetails"),symbol:"list.bullet.rectangle") { [weak self] in self?.showEscrow() }
     private lazy var refreshButton=NOComponents.button(NOL10n.text("life.refresh"),symbol:"arrow.clockwise") { [weak self] in self?.load() }
     init(deviceSession:NODeviceSession,generation:UUID) {
@@ -416,7 +418,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         titleSet(NOL10n.text("shared.title"))
         heading(NOL10n.text("shared.title"),detail:NOL10n.text("shared.hint"))
         controlMessage.numberOfLines=0
-        rows.axis = .vertical;rows.spacing=12;add(rows);add(refreshButton);add(escrowButton);add(lifecycleButton);add(controlButton);add(controlMessage)
+        rows.axis = .vertical;rows.spacing=12;add(rows);add(refreshButton);add(escrowButton);add(lifecycleButton);add(activityButton);add(controlButton);add(controlMessage)
         NotificationCenter.default.addObserver(self,selector:#selector(appBecameActive),name:UIApplication.didBecomeActiveNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(appResigningActive),name:UIApplication.willResignActiveNotification,object:nil)
         hadOwnerAccess=controlSupported
@@ -483,6 +485,8 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         escrowButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
         lifecycleButton.isHidden = !lifecycleSupported
         lifecycleButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
+        activityButton.isHidden = !activitySupported
+        activityButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
         controlButton.isHidden = !controlSupported
         controlButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
         guard valid else {
@@ -517,6 +521,62 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
             }
         }
         if let readAt { rows.addArrangedSubview(NOLifePresentation.field("shared.readAt",readAt.formatted(date:.omitted,time:.standard))) }
+    }
+    private func openActivity() {
+        guard foreground,valid,activitySupported,!busy,!controlling,deviceSession.snapshot.canQueryLife,let world else { return }
+        controlling=true;controlMessage.text=nil;draw()
+        loadActivity(world:world,token:visibilityToken,before:nil)
+    }
+    private func loadActivity(world:NOPopulationWorld,token:UUID,before:NOSharedActivityV1.Cursor?) {
+        guard foreground,valid,activitySupported,visibilityToken==token else { controlling=false;draw();return }
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let reply=try await deviceSession.queryScene(.sharedActivity(before:before,world:world),generation:generation)
+                let page=try NODeviceDecoder.decode(NOSharedActivityV1.self,from:reply.bytes)
+                try page.validate(world:world,before:before)
+                guard foreground,valid,activitySupported,visibilityToken==token else { controlling=false;draw();return }
+                guard page.available,let events=page.events else { throw NOSceneFailure.invalid }
+                var lines:[String]=[]
+                for event in events {
+                    let name=NOL10n.text("shared.activity."+event.kind)
+                    let time=Date(timeIntervalSince1970:event.issuedAt).formatted(date:.abbreviated,time:.shortened)
+                    var subject=""
+                    if let resident=event.resident {
+                        subject=NOLifePresentation.species(resident.species)+" · "+String(resident.subject.uuidString.prefix(8))+" · #"+String(resident.generation)
+                    } else if let resource=event.resource {
+                        subject=NOL10n.text("shared.activity."+resource.kind)+" · "+resource.mass.formatted(.number.precision(.fractionLength(0...3)))
+                    }
+                    lines.append(time+" · "+name+"\n"+subject+" · "+String(event.peer.prefix(8)))
+                }
+                let message=lines.isEmpty ? NOL10n.text("shared.activity.empty") : NOL10n.text("shared.activity.hint")+"\n\n"+lines.joined(separator:"\n\n")
+                let sheet=UIAlertController(title:NOL10n.text("shared.activity.title"),message:message,preferredStyle:.alert)
+                if let next=page.next {
+                    sheet.addAction(UIAlertAction(title:NOL10n.text("shared.lifecycle.nextPage"),style:.default) { [weak self] _ in
+                        guard let self,self.visibilityToken==token else { return }
+                        self.sharedPrompt=nil
+                        self.loadActivity(world:world,token:token,before:next)
+                    })
+                }
+                if before != nil {
+                    sheet.addAction(UIAlertAction(title:NOL10n.text("shared.lifecycle.firstPage"),style:.default) { [weak self] _ in
+                        guard let self,self.visibilityToken==token else { return }
+                        self.sharedPrompt=nil
+                        self.loadActivity(world:world,token:token,before:nil)
+                    })
+                }
+                sheet.addAction(UIAlertAction(title:NOL10n.text("shared.control.cancel"),style:.cancel) { [weak self] _ in
+                    guard let self,self.visibilityToken==token else { return }
+                    self.sharedPrompt=nil;self.controlling=false;self.draw()
+                })
+                sharedPrompt=sheet
+                present(sheet,animated:true)
+            } catch {
+                controlling=false
+                if foreground,valid,visibilityToken==token,activitySupported { controlMessage.text=NOL10n.text("shared.activity.unavailable") }
+                draw()
+            }
+        }
     }
     private func chooseDeparture() {
         guard foreground,valid,lifecycleSupported,!busy,!controlling,deviceSession.snapshot.canQueryLife,let world else { return }

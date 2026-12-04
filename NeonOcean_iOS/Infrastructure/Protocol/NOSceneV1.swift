@@ -233,6 +233,7 @@ nonisolated enum NOSceneCommand: Sendable {
     case sharedControl(paused:Bool?,revision:Int?,world:NOPopulationWorld)
     case sharedLifecycle(id:String,world:NOPopulationWorld)
     case sharedHistory(before:NOSharedHistoryV1.Cursor?,world:NOPopulationWorld)
+    case sharedActivity(before:NOSharedActivityV1.Cursor?,world:NOPopulationWorld)
     case observeCamera(mode:String,uuid:String?,world:NOPopulationWorld)
     case observeCameraStatus(request:String,world:NOPopulationWorld)
     case world(NOWorlds.Command)
@@ -260,7 +261,7 @@ nonisolated enum NOSceneCommand: Sendable {
 
     var expectedRevision: UInt32? {
         switch self {
-        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl,.sharedLifecycle,.sharedHistory: nil
+        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl,.sharedLifecycle,.sharedHistory,.sharedActivity: nil
         case .clone(_,_,_,let r),.patch(_,let r),.save(_,let r),.importScene(_,let r),.preview(_,let r),
              .cancelPreview(let r),.activate(_,let r),.delete(_,let r),.schedule(_,let r): r
         }
@@ -299,6 +300,11 @@ nonisolated enum NOSceneCommand: Sendable {
                 payload["frame"]=frame.map { String(format:"%02x",$0) }.joined()
                 payload["worldId"]=world.id;payload["worldEpoch"]=world.epoch
             }
+            return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
+        case .sharedActivity(let before,let world):
+            guard world.valid,before?.valid != false else { throw NOSceneFailure.invalid }
+            var payload:[String:Any]=["op":"shared_activity_v1","worldId":world.id,"worldEpoch":world.epoch]
+            if let before { payload["before"]=["id":before.id,"issuedAt":before.issuedAt] }
             return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
         case .sharedHistory(let before,let world):
             guard world.valid,before?.valid != false else { throw NOSceneFailure.invalid }
@@ -915,6 +921,77 @@ nonisolated struct NOSharedHistoryV1: Decodable,Sendable {
         }
         if let next {
             guard next.valid,departures.count==6,next==keys.last else { throw NOSceneFailure.invalid }
+        }
+    }
+}
+
+
+/// Committed local transaction history. Offer time is not completion time;
+/// the keyset is not a push subscription cursor or current ownership proof.
+nonisolated struct NOSharedActivityV1: Decodable,Sendable {
+    struct Cursor: Decodable,Sendable,Equatable {
+        let id:String
+        let issuedAt:Double
+        var valid:Bool { NOSharedLifecycleV1.validHex(id) && issuedAt.isFinite && (0...253402300799).contains(issuedAt) }
+        func precedes(_ other:Cursor)->Bool {
+            issuedAt>other.issuedAt || (issuedAt==other.issuedAt && id<other.id)
+        }
+    }
+    struct Event: Decodable,Sendable {
+        struct Resident: Decodable,Sendable {
+            let subject:UUID
+            let species:String
+            let generation:Int
+        }
+        struct Resource: Decodable,Sendable {
+            let kind:String
+            let mass:Double
+        }
+        let id:String
+        let request:String
+        let kind:String
+        let peer:String
+        let issuedAt:Double
+        let resident:Resident?
+        let resource:Resource?
+        var cursor:Cursor { .init(id:id,issuedAt:issuedAt) }
+        var valid:Bool {
+            guard cursor.valid,NOSharedLifecycleV1.validHex(request),NOSharedLifecycleV1.validHex(peer) else { return false }
+            switch kind {
+            case "resident_export","resident_import","resident_delivery","resident_refusal","resident_refund":
+                guard let resident,resource==nil,(0...2147483646).contains(resident.generation) else { return false }
+                return (1...64).contains(resident.species.utf8.count) && resident.species.utf8.allSatisfy {
+                    (97...122).contains($0) || (48...57).contains($0) || $0==95
+                }
+            case "resource_debit","resource_credit","resource_settle","resource_cancel","resource_refuse","resource_refund":
+                guard let resource,resident==nil else { return false }
+                return ["stock","organic","mineral"].contains(resource.kind) && resource.mass.isFinite && resource.mass>0 && resource.mass<=1e9
+            default: return false
+            }
+        }
+    }
+    let version:Int
+    let worldId:String
+    let worldEpoch:Int
+    let ecologyWrites:Bool
+    let available:Bool
+    let events:[Event]?
+    let next:Cursor?
+    func validate(world:NOPopulationWorld,before:Cursor?) throws {
+        guard version==1,world.valid,worldId==world.id,worldEpoch==world.epoch,!ecologyWrites,before?.valid != false else { throw NOSceneFailure.invalid }
+        if !available {
+            guard events==nil,next==nil else { throw NOSceneFailure.invalid }
+            return
+        }
+        guard let events,events.count<=6,events.allSatisfy({$0.valid}),
+              Set(events.map(\.id)).count==events.count else { throw NOSceneFailure.invalid }
+        var previous=before
+        for event in events {
+            guard previous?.precedes(event.cursor) != false else { throw NOSceneFailure.invalid }
+            previous=event.cursor
+        }
+        if let next {
+            guard events.count==6,next==events.last?.cursor else { throw NOSceneFailure.invalid }
         }
     }
 }

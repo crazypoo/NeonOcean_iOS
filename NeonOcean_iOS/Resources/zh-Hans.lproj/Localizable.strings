@@ -2071,3 +2071,22 @@
 "shared.lifecycle.carcass" = "含尸体资源的事务";
 "shared.lifecycle.nextPage" = "更早的迁出记录";
 "shared.lifecycle.firstPage" = "返回最新记录";
+
+"shared.activity.title" = "共享事务历史";
+"shared.activity.empty" = "暂无已提交事务";
+"shared.activity.hint" = "显示原始邀请时间，不代表完成时间或当前所在地。";
+"shared.activity.unavailable" = "事务历史暂不可用";
+"shared.activity.resident_export" = "生物离境";
+"shared.activity.resident_import" = "生物入境";
+"shared.activity.resident_delivery" = "送达确认";
+"shared.activity.resident_refusal" = "生物拒收";
+"shared.activity.resident_refund" = "生物退回";
+"shared.activity.resource_debit" = "资源扣减";
+"shared.activity.resource_credit" = "资源入账";
+"shared.activity.resource_settle" = "资源结算";
+"shared.activity.resource_cancel" = "资源取消";
+"shared.activity.resource_refuse" = "资源拒收";
+"shared.activity.resource_refund" = "资源退回";
+"shared.activity.stock" = "食物储备";
+"shared.activity.organic" = "有机物";
+"shared.activity.mineral" = "矿物质";
