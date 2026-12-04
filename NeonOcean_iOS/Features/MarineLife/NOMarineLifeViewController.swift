@@ -513,6 +513,15 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         rows.addArrangedSubview(NOComponents.label(NOL10n.text(value.state=="independent" ? "shared.independent":"shared.observation"),style:.headline))
         rows.addArrangedSubview(NOLifePresentation.field("shared.members",String(value.members ?? 0)))
         rows.addArrangedSubview(NOLifePresentation.field("shared.visitors",String(value.visitors ?? 0)+"/32"))
+        if let roster=value.rosterStatus {
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text("shared.roster.title"),style:.headline))
+            rows.addArrangedSubview(NOLifePresentation.field("shared.roster.approved",String(roster.approved)))
+            rows.addArrangedSubview(NOLifePresentation.field("shared.roster.compatible",String(roster.compatibleOnline)))
+            rows.addArrangedSubview(NOLifePresentation.field("shared.roster.matching",String(roster.matching)))
+            rows.addArrangedSubview(NOLifePresentation.field("shared.roster.different",String(roster.different)))
+            rows.addArrangedSubview(NOLifePresentation.field("shared.roster.legacy",String(roster.legacy)))
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text("shared.roster.hint"),secondary:true))
+        }
         for (index,region) in (value.regions ?? []).enumerated() {
             rows.addArrangedSubview(NOComponents.label(NOL10n.text("shared.region")+" "+String(index+1),style:.headline))
             rows.addArrangedSubview(NOLifePresentation.field("shared.compatibility",NOL10n.text(region.compatible ? "shared.match":"shared.restricted")))
