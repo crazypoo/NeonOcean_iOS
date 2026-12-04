@@ -432,7 +432,7 @@ nonisolated enum NOSceneCommand: Sendable {
     case sharedLifecycle(id:String,world:NOPopulationWorld)
     case sharedHistory(before:NOSharedHistoryV1.Cursor?,world:NOPopulationWorld)
     case sharedActivity(before:NOSharedActivityV1.Cursor?,world:NOPopulationWorld)
-    case sharedEncounterHistory(before:NOSharedActivityV1.Cursor?,world:NOPopulationWorld,includeBreeding:Bool=false,includeInteractions:Bool=false,includeContacts:Bool=false)
+    case sharedEncounterHistory(before:NOSharedActivityV1.Cursor?,world:NOPopulationWorld,includeBreeding:Bool=false,includeInteractions:Bool=false,includeContacts:Bool=false,includeContactSpecies:Bool=false)
     case sharedLayout(update:NOSharedLayoutV1.Update?,world:NOPopulationWorld)
     case sharedEventReplay(after:NOSharedEventReplayV1.Cursor?,world:NOPopulationWorld)
     case observeCamera(mode:String,uuid:String?,world:NOPopulationWorld)
@@ -529,12 +529,13 @@ nonisolated enum NOSceneCommand: Sendable {
                 }
             }
             return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
-        case .sharedEncounterHistory(let before,let world,let includeBreeding,let includeInteractions,let includeContacts):
-            guard world.valid,before?.valid != false else { throw NOSceneFailure.invalid }
+        case .sharedEncounterHistory(let before,let world,let includeBreeding,let includeInteractions,let includeContacts,let includeContactSpecies):
+            guard world.valid,before?.valid != false,!includeContactSpecies || includeContacts else { throw NOSceneFailure.invalid }
             var payload:[String:Any]=["op":"shared_encounter_history_v1","worldId":world.id,"worldEpoch":world.epoch]
             if includeBreeding { payload["includeBreeding"]=true }
             if includeInteractions { payload["includeInteractions"]=true }
             if includeContacts { payload["includeContacts"]=true }
+            if includeContactSpecies { payload["includeContactSpecies"]=true }
             if let before { payload["before"]=["id":before.id,"issuedAt":before.issuedAt] }
             return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
         case .sharedActivity(let before,let world):
@@ -1042,8 +1043,18 @@ nonisolated struct NOSharedControlV1: Decodable, Sendable {
             var valid:Bool { NOSharedLifecycleV1.validHex(id) && (1...128).contains(species.utf8.count) &&
                 (0...2147483645).contains(generation) && sourceHead>0 }
         }
+        struct ContactCounts: Decodable, Sendable {
+            let pending:Int
+            let confirmedHits:Int
+            let confirmedMisses:Int
+            let unverified:Int
+            var valid:Bool {
+                [pending,confirmedHits,confirmedMisses,unverified].allSatisfy { (0...2147483647).contains($0) } && unverified<=pending
+            }
+        }
         let recentExports:[Departure]?
         let carcassTransfers:ResourceCounts?
+        let contactBreakdown:ContactCounts?
         let available:Bool
         let pendingExports:Int?
         let verifiedDeliveries:Int?
@@ -1057,9 +1068,9 @@ nonisolated struct NOSharedControlV1: Decodable, Sendable {
         var valid:Bool {
             if !available {
                 return pendingExports==nil && verifiedDeliveries==nil && refundedExports==nil &&
-                    unverifiedReceipts==nil && historyCapacity==nil && retainedResourceEvents==nil && retainedResidentEvents==nil && resourceBreakdown==nil && peerBreakdown==nil && recentExports==nil && carcassTransfers==nil
+                    unverifiedReceipts==nil && historyCapacity==nil && retainedResourceEvents==nil && retainedResidentEvents==nil && resourceBreakdown==nil && peerBreakdown==nil && recentExports==nil && carcassTransfers==nil && contactBreakdown==nil
             }
-            guard (historyCapacity==nil)==(resourceBreakdown==nil) else { return false }
+            guard (historyCapacity==nil)==(resourceBreakdown==nil),contactBreakdown?.valid != false else { return false }
             let activeLimit=historyCapacity ?? 128
             guard (128...8320).contains(activeLimit), retainedResourceEvents==nil || resourceBreakdown != nil else { return false }
             let resourceLimit=retainedResourceEvents ?? 8192
@@ -1223,6 +1234,7 @@ nonisolated struct NOSharedActivityV1: Decodable,Sendable {
         let encounterTarget:UUID?
         let contactPurpose:String?
         let contactRole:String?
+        let contactTargetSpecies:String?
         var isIndependentContact:Bool { ["contact_attempted","contact_hit","contact_miss"].contains(kind) }
         var isExtendedInteraction:Bool { ["resident_defended","resident_school_joined","resident_territory_won","resident_territory_lost"].contains(kind) }
         var cursor:Cursor { .init(id:id,issuedAt:issuedAt) }
@@ -1241,11 +1253,19 @@ nonisolated struct NOSharedActivityV1: Decodable,Sendable {
             if isIndependentContact {
                 guard let resident,resource==nil,resident.generation==0,let contactPurpose,let contactRole,
                       ["pursuit","defense"].contains(contactPurpose),["source","target"].contains(contactRole),
-                      kind != "contact_attempted" || contactRole=="source",
-                      resident.species==(contactPurpose=="pursuit" ? "orca":"humpback_whale") else { return false }
-                return true
+                      kind != "contact_attempted" || contactRole=="source" else { return false }
+                guard let targetSpecies=contactTargetSpecies else {
+                    return resident.species==(contactPurpose=="pursuit" ? "orca":"humpback_whale")
+                }
+                if contactPurpose=="defense" { return resident.species=="humpback_whale" && targetSpecies=="orca" }
+                let sharks:Set<String> = ["shark","tiger_shark","greenland_shark"]
+                let turtles:Set<String> = ["sea_turtle","green_sea_turtle","hawksbill_turtle"]
+                let pinnipeds:Set<String> = ["seal","gray_seal","harp_seal","ringed_seal","bearded_seal","hooded_seal",
+                    "hawaiian_monk_seal","leopard_seal","crabeater_seal","weddell_seal","southern_elephant_seal","california_sea_lion"]
+                if resident.species=="orca" { return pinnipeds.contains(targetSpecies) || sharks.contains(targetSpecies) || turtles.contains(targetSpecies) }
+                return sharks.contains(resident.species) && (pinnipeds.contains(targetSpecies) || turtles.contains(targetSpecies))
             }
-            guard contactPurpose==nil,contactRole==nil else { return false }
+            guard contactPurpose==nil,contactRole==nil,contactTargetSpecies==nil else { return false }
             switch kind {
             case "resident_export","resident_import","resident_delivery","resident_refusal","resident_refund",
                  "resident_encounter","resident_injured","resident_killed","resident_courtship","resident_conception","resident_birth","resident_brood_loss",

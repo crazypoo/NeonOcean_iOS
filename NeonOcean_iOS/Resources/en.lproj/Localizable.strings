@@ -2194,3 +2194,5 @@
 "shared.activity.contactRole.source" = "Initiator";
 "shared.activity.contactRole.target" = "Receiver";
 "shared.activity.contactHint" = "Independent contacts retain both original owners. An attempt consumes local energy; only a committed receiving result proves a nonlethal hit or miss. No feeding or death is implied. Other rows retain their original transfer/encounter meaning.";
+
+"shared.control.contactCounts" = "Boundary contacts — awaiting confirmation %d · hits %d · misses %d · unverified %d";

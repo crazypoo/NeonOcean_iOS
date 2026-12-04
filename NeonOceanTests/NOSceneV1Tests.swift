@@ -601,6 +601,17 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         event["contactPurpose"]="defense"
         XCTAssertFalse(try decode(event).valid)
         event["contactPurpose"]="pursuit"
+        event["resident"]=["subject":actor,"species":"shark","generation":0]
+        XCTAssertFalse(try decode(event).valid)
+        event["contactTargetSpecies"]="hawaiian_monk_seal"
+        XCTAssertTrue(try decode(event).valid)
+        event["contactTargetSpecies"]="blue_whale"
+        XCTAssertFalse(try decode(event).valid)
+        event["contactTargetSpecies"]="hawaiian_monk_seal"
+        let extended=NOSceneCommand.sharedEncounterHistory(before:nil,world:world,includeContacts:true,includeContactSpecies:true)
+        let extendedBody=try XCTUnwrap(JSONSerialization.jsonObject(with:extended.encoded()) as? [String:Any])
+        XCTAssertEqual(extendedBody["includeContactSpecies"] as? Bool,true)
+        XCTAssertThrowsError(try NOSceneCommand.sharedEncounterHistory(before:nil,world:world,includeContactSpecies:true).encoded())
         event["encounterTarget"]=actor
         XCTAssertFalse(try decode(event).valid)
     }
