@@ -2196,3 +2196,5 @@
 "shared.activity.contactHint" = "独立接触保留双方原有所有权。尝试会消耗本地体力，只有接收方提交的结果才证明非致死命中或落空，不代表进食或死亡。其他记录仍为迁徙或本地遭遇。";
 
 "shared.control.contactCounts" = "跨海域接触：待确认 %d · 命中 %d · 未命中 %d · 未验证 %d";
+
+"shared.control.contactUnknownExpired" = "已过期、结果未知的接触：%d（并非已确认未命中）";

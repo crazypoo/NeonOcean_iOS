@@ -1048,8 +1048,9 @@ nonisolated struct NOSharedControlV1: Decodable, Sendable {
             let confirmedHits:Int
             let confirmedMisses:Int
             let unverified:Int
+            let unknownExpired:Int?
             var valid:Bool {
-                [pending,confirmedHits,confirmedMisses,unverified].allSatisfy { (0...2147483647).contains($0) } && unverified<=pending
+                [pending,confirmedHits,confirmedMisses,unverified,unknownExpired ?? 0].allSatisfy { (0...2147483647).contains($0) } && unverified<=pending
             }
         }
         let recentExports:[Departure]?

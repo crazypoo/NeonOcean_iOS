@@ -941,6 +941,9 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         }
         if let counts=escrow.contactBreakdown {
             lines.append(String(format:NOL10n.text("shared.control.contactCounts"),counts.pending,counts.confirmedHits,counts.confirmedMisses,counts.unverified))
+            if let unknown=counts.unknownExpired,unknown>0 {
+                lines.append(String(format:NOL10n.text("shared.control.contactUnknownExpired"),unknown))
+            }
         }
         if let retained=escrow.retainedResourceEvents {
             lines.append(String(format:NOL10n.text("shared.control.retainedHistory"),retained))

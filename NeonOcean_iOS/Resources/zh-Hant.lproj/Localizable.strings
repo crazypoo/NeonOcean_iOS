@@ -2196,3 +2196,5 @@
 "shared.activity.contactHint" = "獨立接觸保留雙方原有所有權。嘗試會消耗本機體力，只有接收方提交的結果才證明非致死命中或落空，不代表進食或死亡。其他記錄仍為遷徙或本機遭遇。";
 
 "shared.control.contactCounts" = "跨海域接觸：待確認 %d · 命中 %d · 未命中 %d · 未驗證 %d";
+
+"shared.control.contactUnknownExpired" = "已過期、結果未知的接觸：%d（並非已確認未命中）";

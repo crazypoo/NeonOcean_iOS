@@ -220,6 +220,20 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         XCTAssertFalse(try valid(value))
     }
 
+    func testContactUnknownExpiredDoesNotImplyMiss() throws {
+        func decode(_ raw:String) throws -> NOSharedControlV1.Escrow.ContactCounts {
+            try JSONDecoder().decode(NOSharedControlV1.Escrow.ContactCounts.self,from:Data(raw.utf8))
+        }
+        let legacy=try decode(#"{"pending":1,"confirmedHits":0,"confirmedMisses":0,"unverified":0}"#)
+        XCTAssertTrue(legacy.valid)
+        XCTAssertNil(legacy.unknownExpired)
+        let retired=try decode(#"{"pending":0,"confirmedHits":0,"confirmedMisses":0,"unverified":0,"unknownExpired":1}"#)
+        XCTAssertTrue(retired.valid)
+        XCTAssertEqual(retired.unknownExpired,1)
+        XCTAssertEqual(retired.confirmedMisses,0)
+        XCTAssertFalse(try decode(#"{"pending":0,"confirmedHits":0,"confirmedMisses":0,"unverified":0,"unknownExpired":-1}"#).valid)
+    }
+
     func testSharedControlEscrowBackwardCompatibilityAndBounds() throws {
         let world=NOPopulationWorld(id:"legacy",epoch:7)
         let base=#"{"version":1,"paused":true,"revision":1,"worldId":"legacy","worldEpoch":7,"ecologyWrites":false"#
