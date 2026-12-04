@@ -2136,3 +2136,10 @@
 "shared.tile.presented" = "Local tile frame";
 "shared.tile.drawn" = "Recently drawn";
 "shared.tile.notDrawn" = "No recent tile frame";
+
+"shared.activity.resident_conception" = "Local conception recorded";
+"shared.activity.resident_birth" = "Local offspring born";
+"shared.activity.resident_brood_loss" = "Local brood lost";
+"shared.activity.mother" = "Mother";
+"shared.activity.offspring" = "Offspring";
+"shared.activity.breedingHint" = "Transfer times are offer times. Local ecology records use snapshot commit times. Breeding outcomes follow an actual migrated parent's local reservation; they do not imply remote conception.";
