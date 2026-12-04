@@ -38,6 +38,28 @@ nonisolated final class NODeviceContractTests: XCTestCase {
         var value=base
         value["displayLayout"]=["extent":[1.0,0.5],"screens":[["local":true,"rect":[0.02,0.02,0.44,0.46]],["local":false,"rect":[0.54,0.02,0.44,0.46]]]]
         XCTAssertEqual(try decode(value).displayLayout?.screens.count,2)
+        var calibrated=try XCTUnwrap(value["displayLayout"] as? [String:Any])
+        XCTAssertNil(try decode(value).displayLayout?.seams)
+        let seam:[String:Any]=["first":0,"second":1,"axis":"horizontal","span":[0.02,0.48]]
+        calibrated["seams"]=[seam]
+        value["displayLayout"]=calibrated
+        XCTAssertEqual(try decode(value).displayLayout?.seams?.count,1)
+        calibrated["seams"]=[seam,seam]
+        value["displayLayout"]=calibrated
+        XCTAssertThrowsError(try decode(value))
+        calibrated["seams"]=[["first":1,"second":0,"axis":"horizontal","span":[0.02,0.48]]]
+        value["displayLayout"]=calibrated
+        XCTAssertThrowsError(try decode(value))
+        calibrated["seams"]=[["first":0,"second":7,"axis":"horizontal","span":[0.02,0.48]]]
+        value["displayLayout"]=calibrated
+        XCTAssertThrowsError(try decode(value))
+        calibrated["seams"]=[["first":0,"second":1,"axis":"horizontal","span":[0.10,0.48]]]
+        value["displayLayout"]=calibrated
+        XCTAssertThrowsError(try decode(value))
+        calibrated["screens"]=[["local":true,"rect":[0.02,0.02,0.44,0.20]],["local":false,"rect":[0.02,0.28,0.44,0.20]]]
+        calibrated["seams"]=[["first":0,"second":1,"axis":"vertical","span":[0.02,0.46]]]
+        value["displayLayout"]=calibrated
+        XCTAssertEqual(try decode(value).displayLayout?.seams?.first?.axis,"vertical")
         value["displayLayout"]=["extent":[1.0,0.5],"screens":[["local":true,"rect":[0.02,0.02,0.44,0.46]],["local":false,"rect":[0.10,0.02,0.44,0.46]]]]
         XCTAssertThrowsError(try decode(value))
         value["displayLayout"]=["extent":[1.0,0.5],"screens":[["local":true,"rect":[0.02,0.02,0.44,0.46]],["local":true,"rect":[0.54,0.02,0.44,0.46]]]]
