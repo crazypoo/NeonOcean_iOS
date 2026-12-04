@@ -56,6 +56,16 @@ jobs:
             sudo xcode-select -s "$candidate/Contents/Developer"
           fi
           swift --version
+      - name: Generate compatibility project only for older CI Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          major="$(xcodebuild -version | awk '/^Xcode / {split($2,v,"."); print v[1]}')"
+          test -n "$major"
+          if [[ "$major" -lt 27 && ! -e NeonOcean_iOS.xcodeproj/project.pbxproj ]]; then
+            python3 Scripts/generate_ci_pbxproj.py --project NeonOcean_iOS.xcodeproj/project.xcproj --output NeonOcean_iOS.xcodeproj/project.pbxproj
+            plutil -lint NeonOcean_iOS.xcodeproj/project.pbxproj
+          fi
       - name: Protocol and renderer tests
         run: bash Scripts/validate_protocols.sh
       - name: Full Xcode Debug, Release and hosted XCTest
