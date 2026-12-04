@@ -385,7 +385,7 @@ final class NODeviceManagerViewController: NOBaseViewController {
             collect.isEnabled = !busy && snapshot.canQueryScene && !snapshot.lanOnly
             content.append(collect)
         }
-        func action(_ key:String,enabled:Bool,run:@escaping @MainActor () async -> Void)->UIButton {
+        func action(_ key:String,enabled:Bool,run:@escaping @MainActor () async -> Void)->UIView {
             let button=NOComponents.button(NOL10n.text(key)) { [weak self] in
                 guard let self,self.enrollmentTask==nil else { return }
                 self.enrollmentTask=Task { @MainActor [weak self] in
@@ -399,8 +399,11 @@ final class NODeviceManagerViewController: NOBaseViewController {
             return button
         }
         let eligible = !busy && snapshot.active && snapshot.softwarePending==nil && !snapshot.softwareIntentFault
+        content.append(action("shared.enrollment.batch.setupKnown",enabled:eligible && (2...5).contains(deviceSession.sharedEnrollmentKnown.count)) { [weak self] in
+            await self?.deviceSession.setupKnownSharedEnrollmentDevices()
+        })
         content.append(action("shared.enrollment.batch.collectKnown",enabled:eligible && (2...5).contains(deviceSession.sharedEnrollmentKnown.count)) { [weak self] in
-            await self?.deviceSession.collectKnownSharedEnrollmentDevices()
+            if let self { _ = await self.deviceSession.collectKnownSharedEnrollmentDevices() }
         })
         content.append(action("shared.enrollment.batch.refresh",enabled:eligible && members.count>=2) { [weak self] in
             await self?.deviceSession.refreshSharedEnrollmentCoordination()

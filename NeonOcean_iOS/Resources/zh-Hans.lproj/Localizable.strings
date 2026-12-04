@@ -2175,3 +2175,6 @@
 "shared.enrollment.state.awaiting_quorum" = "等待实时多数派";
 "shared.enrollment.state.coordinating" = "本机实时协调就绪";
 "shared.enrollment.state.unavailable" = "不可用";
+
+"shared.enrollment.batch.setupKnown" = "一键自动组网（已登记设备）";
+"shared.enrollment.batch.explicitRequired" = "已有信任策略不同或已停用。请核对成员后主动应用配置。";

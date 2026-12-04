@@ -384,6 +384,19 @@ nonisolated enum NOSharedEnrollmentV1 {
             return pins
         }
 
+        /// One-touch initial setup never expands or revives an established
+        /// policy. A partially completed first setup may be resumed only
+        /// when every already published policy exactly equals the target.
+        func permitsInitialSetup() throws -> Bool {
+            for device in devices {
+                guard let pins=device.peerPins else { return false }
+                if device.policyRevision==nil && !device.enabled && pins.isEmpty { continue }
+                if device.enabled,pins == (try targetPins(for:device.owner)) { continue }
+                return false
+            }
+            return true
+        }
+
         /// A batch never substitutes a fresh CAS revision for the explicitly
         /// collected baseline. Readback can prove an uncertain write succeeded.
         func needsApply(local:Info) throws -> Bool {

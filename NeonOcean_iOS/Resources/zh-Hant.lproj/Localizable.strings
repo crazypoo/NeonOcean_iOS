@@ -2175,3 +2175,6 @@
 "shared.enrollment.state.awaiting_quorum" = "等待即時多數派";
 "shared.enrollment.state.coordinating" = "本機即時協調就緒";
 "shared.enrollment.state.unavailable" = "無法使用";
+
+"shared.enrollment.batch.setupKnown" = "一鍵自動組網（已登記裝置）";
+"shared.enrollment.batch.explicitRequired" = "已有信任策略不同或已停用。請核對成員後主動套用設定。";

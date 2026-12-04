@@ -2175,3 +2175,6 @@
 "shared.enrollment.state.awaiting_quorum" = "Awaiting current quorum";
 "shared.enrollment.state.coordinating" = "Live local coordination";
 "shared.enrollment.state.unavailable" = "Unavailable";
+
+"shared.enrollment.batch.setupKnown" = "Automatically set up known aquariums";
+"shared.enrollment.batch.explicitRequired" = "Existing or disabled trust policy differs. Review and explicitly apply the selected group.";

@@ -1018,6 +1018,8 @@ final class NODeviceSession {
                   ContinuousClock().now<deadline else { throw NOSceneFailure.uncertain }
             try await Task.sleep(for:.milliseconds(250))
         }
+        try Task.checkCancellation()
+        guard snapshot.active,snapshot.softwarePending==nil,!snapshot.softwareIntentFault else { throw NOSceneFailure.uncertain }
     }
 
     private func enrollmentConnect(_ device:NORememberedDevice) async throws -> UUID {
@@ -1044,22 +1046,43 @@ final class NODeviceSession {
         return generation
     }
 
-    func collectKnownSharedEnrollmentDevices() async {
-        guard !sharedEnrollmentRunning,snapshot.active,snapshot.softwarePending==nil,!snapshot.softwareIntentFault else { return }
+    @discardableResult
+    func collectKnownSharedEnrollmentDevices() async -> Bool {
+        guard !sharedEnrollmentRunning,snapshot.active,snapshot.softwarePending==nil,!snapshot.softwareIntentFault else { return false }
         let devices=sharedEnrollmentKnown
-        guard (2...5).contains(devices.count) else { sharedEnrollmentMessage="shared.enrollment.batch.selection";publish();return }
+        guard (2...5).contains(devices.count) else { sharedEnrollmentMessage="shared.enrollment.batch.selection";publish();return false }
         sharedEnrollmentRunning=true;sharedEnrollmentMessage=nil
         cancelReconnect();resumePreviousDevice=nil;publish()
         defer { sharedEnrollmentRunning=false;publish() }
         do {
+            var collected:[SharedEnrollmentMember]=[]
             for device in devices {
                 try Task.checkCancellation()
                 let generation=try await enrollmentConnect(device)
                 let info=try await sharedEnrollmentInfo(generation:generation)
-                try recordEnrollment(info,device:device)
+                guard info.peerPins != nil,NOSharedEnrollmentV1.fingerprint(info.certificate) != nil else { throw NOSceneFailure.invalid }
+                collected.append(.init(device:device,info:info))
             }
+            _ = try NOSharedEnrollmentV1.Group(devices:collected.map(\.info))
+            try Task.checkCancellation()
+            let previous=sharedEnrollmentMembers
+            sharedEnrollmentMembers=collected
+            guard persistSharedEnrollmentDraft() else { sharedEnrollmentMembers=previous;return false }
+            sharedEnrollmentApplied=[];sharedEnrollmentCoordination=[:]
             sharedEnrollmentMessage="shared.enrollment.batch.collected"
-        } catch { sharedEnrollmentMessage="shared.enrollment.batch.stopped" }
+            return true
+        } catch { sharedEnrollmentMessage="shared.enrollment.batch.stopped";return false }
+    }
+
+    func setupKnownSharedEnrollmentDevices() async {
+        guard await collectKnownSharedEnrollmentDevices(),!Task.isCancelled else { return }
+        do {
+            let group=try NOSharedEnrollmentV1.Group(devices:sharedEnrollmentMembers.map(\.info))
+            guard try group.permitsInitialSetup() else {
+                sharedEnrollmentMessage="shared.enrollment.batch.explicitRequired";publish();return
+            }
+            await runSharedEnrollmentBatch(initialOnly:true)
+        } catch { sharedEnrollmentMessage="shared.enrollment.batch.stopped";publish() }
     }
 
     func refreshSharedEnrollmentCoordination() async {
@@ -1176,13 +1199,16 @@ final class NODeviceSession {
         } catch { sharedEnrollmentMessage="shared.enrollment.batch.recoveryStopped" }
     }
 
-    func runSharedEnrollmentBatch() async {
+    func runSharedEnrollmentBatch(initialOnly:Bool=false) async {
         guard !sharedEnrollmentRunning,snapshot.active,snapshot.softwarePending==nil,!snapshot.softwareIntentFault else { return }
         let members=sharedEnrollmentMembers
         guard persistSharedEnrollmentDraft() else { publish();return }
         do {
             let group=try NOSharedEnrollmentV1.Group(devices:members.map(\.info))
-            sharedEnrollmentRunning=true;sharedEnrollmentMessage=nil;sharedEnrollmentApplied.removeAll()
+            if initialOnly {
+                guard try group.permitsInitialSetup() else { throw NOSceneFailure.conflict }
+            }
+            sharedEnrollmentRunning=true;sharedEnrollmentMessage=nil;sharedEnrollmentApplied.removeAll();sharedEnrollmentCoordination=[:]
             cancelReconnect();resumePreviousDevice=nil
             publish()
             defer { sharedEnrollmentRunning=false;publish() }
@@ -1191,7 +1217,11 @@ final class NODeviceSession {
                 let generation=try await enrollmentConnect(member.device)
                 let local=try await sharedEnrollmentInfo(generation:generation)
                 try Task.checkCancellation()
+                guard local.owner==member.info.owner,local.certificate==member.info.certificate else { throw NOSceneFailure.conflict }
                 if try group.needsApply(local:local) {
+                    if initialOnly {
+                        guard local.policyRevision==nil,!local.enabled,local.peerPins?.isEmpty==true else { throw NOSceneFailure.conflict }
+                    }
                     let result=try await queryScene(group.command(for:local),generation:generation)
                     let receipt=try NODeviceDecoder.decode(NOSharedEnrollmentV1.Receipt.self,from:result.bytes)
                     try receipt.validate(owner:local.owner,members:members.count,world:local.world)
