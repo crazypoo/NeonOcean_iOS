@@ -396,6 +396,8 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_control_v1")==true
     }
     private lazy var controlButton=NOComponents.button(NOL10n.text("shared.control.title"),symbol:"gearshape") { [weak self] in self?.openControl() }
+    private var lifecycleSupported:Bool { controlSupported && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_lifecycle_v1")==true }
+    private lazy var lifecycleButton=NOComponents.button(NOL10n.text("shared.lifecycle.title"),symbol:"fish") { [weak self] in self?.chooseDeparture() }
     private lazy var escrowButton=NOComponents.button(NOL10n.text("shared.control.escrowDetails"),symbol:"list.bullet.rectangle") { [weak self] in self?.showEscrow() }
     private lazy var refreshButton=NOComponents.button(NOL10n.text("life.refresh"),symbol:"arrow.clockwise") { [weak self] in self?.load() }
     init(deviceSession:NODeviceSession,generation:UUID) {
@@ -412,7 +414,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         titleSet(NOL10n.text("shared.title"))
         heading(NOL10n.text("shared.title"),detail:NOL10n.text("shared.hint"))
         controlMessage.numberOfLines=0
-        rows.axis = .vertical;rows.spacing=12;add(rows);add(refreshButton);add(escrowButton);add(controlButton);add(controlMessage)
+        rows.axis = .vertical;rows.spacing=12;add(rows);add(refreshButton);add(escrowButton);add(lifecycleButton);add(controlButton);add(controlMessage)
         NotificationCenter.default.addObserver(self,selector:#selector(appBecameActive),name:UIApplication.didBecomeActiveNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(appResigningActive),name:UIApplication.willResignActiveNotification,object:nil)
         built=true;draw()
@@ -461,6 +463,8 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         refreshButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
         escrowButton.isHidden = !controlSupported
         escrowButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
+        lifecycleButton.isHidden = !lifecycleSupported
+        lifecycleButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
         controlButton.isHidden = !controlSupported
         controlButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
         guard valid else {
@@ -495,6 +499,64 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
             }
         }
         if let readAt { rows.addArrangedSubview(NOLifePresentation.field("shared.readAt",readAt.formatted(date:.omitted,time:.standard))) }
+    }
+    private func chooseDeparture() {
+        guard foreground,valid,lifecycleSupported,!busy,!controlling,deviceSession.snapshot.canQueryLife,let world else { return }
+        controlling=true;controlMessage.text=nil;draw()
+        let token=visibilityToken
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let reply=try await deviceSession.queryScene(.sharedControl(paused:nil,revision:nil,world:world),generation:generation)
+                let setting=try NODeviceDecoder.decode(NOSharedControlV1.self,from:reply.bytes)
+                try setting.validate(world:world)
+                guard foreground,valid,lifecycleSupported,visibilityToken==token else { controlling=false;draw();return }
+                guard !setting.paused,let departures=setting.escrow?.recentExports,!departures.isEmpty else {
+                    controlling=false;controlMessage.text=NOL10n.text("shared.lifecycle.noDepartures");draw();return
+                }
+                let sheet=UIAlertController(title:NOL10n.text("shared.lifecycle.title"),message:NOL10n.text("shared.lifecycle.hint"),preferredStyle:.actionSheet)
+                for departure in departures {
+                    let title=departure.species+" · "+String(departure.subject.uuidString.prefix(8))
+                    sheet.addAction(UIAlertAction(title:title,style:.default) { [weak self] _ in
+                        self?.queryDeparture(departure,world:world,token:token)
+                    })
+                }
+                sheet.addAction(UIAlertAction(title:NOL10n.text("shared.control.cancel"),style:.cancel) { [weak self] _ in
+                    self?.controlling=false;self?.draw()
+                })
+                sheet.popoverPresentationController?.sourceView=lifecycleButton
+                sheet.popoverPresentationController?.sourceRect=lifecycleButton.bounds
+                present(sheet,animated:true)
+            } catch {
+                controlling=false
+                if foreground,valid,visibilityToken==token { controlMessage.text=NOL10n.text("shared.lifecycle.unavailable") }
+                draw()
+            }
+        }
+    }
+    private func queryDeparture(_ departure:NOSharedControlV1.Escrow.Departure,world:NOPopulationWorld,token:UUID) {
+        guard foreground,valid,lifecycleSupported,visibilityToken==token else { controlling=false;draw();return }
+        Task { [weak self] in
+            guard let self else { return }
+            defer { controlling=false;draw() }
+            do {
+                let reply=try await deviceSession.queryScene(.sharedLifecycle(id:departure.id,world:world),generation:generation)
+                let result=try NODeviceDecoder.decode(NOSharedLifecycleV1.self,from:reply.bytes)
+                try result.validate(world:world,departure:departure)
+                guard foreground,valid,visibilityToken==token,lifecycleSupported else { return }
+                var lines=[NOL10n.text("shared.readAt")+" "+Date().formatted(date:.omitted,time:.standard),
+                           departure.species+" · "+String(departure.subject.uuidString.prefix(8))]
+                if result.available,let state=result.state {
+                    lines.append(NOL10n.text("shared.lifecycle."+state))
+                    if let death=result.death {
+                        lines.append(NOL10n.text("shared.lifecycle.cause")+": "+death.cause)
+                    }
+                } else { lines.append(NOL10n.text("shared.lifecycle.unavailable")) }
+                controlMessage.text=lines.joined(separator:"\n")
+            } catch {
+                if foreground,valid,visibilityToken==token { controlMessage.text=NOL10n.text("shared.lifecycle.unavailable") }
+            }
+        }
     }
     private func showEscrow() {
         guard foreground,valid,controlSupported,!busy,!controlling,deviceSession.snapshot.canQueryLife,let world else { return }
@@ -557,6 +619,9 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                 lines.append(String(format:NOL10n.text("shared.control.resourceCounts"),
                     NOL10n.text("shared.control.resource."+kind),counts.pending,counts.delivered,counts.refunded))
             }
+        }
+        if let counts=escrow.carcassTransfers {
+            lines.append(String(format:NOL10n.text("shared.control.resourceCounts"),NOL10n.text("shared.lifecycle.carcass"),counts.pending,counts.delivered,counts.refunded))
         }
         if let retained=escrow.retainedResourceEvents {
             lines.append(String(format:NOL10n.text("shared.control.retainedHistory"),retained))
