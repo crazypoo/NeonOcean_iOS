@@ -453,12 +453,18 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         }
     }
     private func dismissSharedPrompt() {
+        controlling=false
         guard let prompt=sharedPrompt else { return }
         sharedPrompt=nil
         // Do not cancel an unrelated presentation or an already dispatched
         // scene mutation. Only invalidate a pending confirmation/history sheet.
-        controlling=false
         if presentedViewController === prompt { prompt.dismiss(animated:false) }
+    }
+    // Old transport completions must never clear a newer owner's operation.
+    private func finishSharedOperation(token:UUID,refresh:Bool=false) {
+        guard visibilityToken==token else { return }
+        controlling=false;draw()
+        if refresh { load() }
     }
     private func stopPolling() {
         pollTask?.cancel();pollTask=nil
@@ -536,14 +542,14 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         loadReplay(world:world,token:visibilityToken,after:nil)
     }
     private func loadReplay(world:NOPopulationWorld,token:UUID,after:NOSharedEventReplayV1.Cursor?) {
-        guard foreground,valid,replaySupported,visibilityToken==token else { controlling=false;draw();return }
+        guard foreground,valid,replaySupported,visibilityToken==token else { finishSharedOperation(token:token);return }
         Task { [weak self] in
             guard let self else { return }
             do {
                 let reply=try await deviceSession.queryScene(.sharedEventReplay(after:after,world:world),generation:generation)
                 let page=try NODeviceDecoder.decode(NOSharedEventReplayV1.self,from:reply.bytes)
                 try page.validate(world:world,after:after)
-                guard foreground,valid,replaySupported,visibilityToken==token else { controlling=false;draw();return }
+                guard foreground,valid,replaySupported,visibilityToken==token else { finishSharedOperation(token:token);return }
                 guard page.available,let events=page.events,let cursor=page.cursor else { throw NOSceneFailure.invalid }
                 var lines=[NOL10n.text("shared.replay.hint")]
                 if page.reset==true { lines.append(NOL10n.text("shared.replay.reset")) }
@@ -572,6 +578,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                 })
                 sharedPrompt=sheet;present(sheet,animated:true)
             } catch {
+                guard visibilityToken==token else { return }
                 controlling=false
                 if foreground,valid,replaySupported,visibilityToken==token { controlMessage.text=NOL10n.text("shared.replay.failed") }
                 draw()
@@ -664,20 +671,25 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
     private func openActivity() {
         guard foreground,valid,activitySupported,!busy,!controlling,deviceSession.snapshot.canQueryLife,let world else { return }
         controlling=true;controlMessage.text=nil;draw()
-        loadActivity(world:world,token:visibilityToken,before:nil)
+        let extended=deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_encounter_history_v1")==true
+        loadActivity(world:world,token:visibilityToken,before:nil,extended:extended)
     }
-    private func loadActivity(world:NOPopulationWorld,token:UUID,before:NOSharedActivityV1.Cursor?) {
-        guard foreground,valid,activitySupported,visibilityToken==token else { controlling=false;draw();return }
+    private func loadActivity(world:NOPopulationWorld,token:UUID,before:NOSharedActivityV1.Cursor?,extended:Bool) {
+        guard foreground,valid,activitySupported,visibilityToken==token else { finishSharedOperation(token:token);return }
+        guard (deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_encounter_history_v1")==true)==extended else {
+            controlMessage.text=NOL10n.text("shared.activity.unavailable")
+            finishSharedOperation(token:token);return
+        }
         Task { [weak self] in
             guard let self else { return }
             do {
-                let extended=deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_encounter_history_v1")==true
                 let command:NOSceneCommand=extended ? .sharedEncounterHistory(before:before,world:world) : .sharedActivity(before:before,world:world)
                 let reply=try await deviceSession.queryScene(command,generation:generation)
                 let page=try NODeviceDecoder.decode(NOSharedActivityV1.self,from:reply.bytes)
                 try page.validate(world:world,before:before)
-                guard foreground,valid,activitySupported,visibilityToken==token else { controlling=false;draw();return }
-                guard page.available,let events=page.events else { throw NOSceneFailure.invalid }
+                guard foreground,valid,activitySupported,visibilityToken==token else { finishSharedOperation(token:token);return }
+                guard (deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_encounter_history_v1")==true)==extended,
+                      page.available,let events=page.events else { throw NOSceneFailure.invalid }
                 var lines:[String]=[]
                 for event in events {
                     let name=NOL10n.text("shared.activity."+event.kind)
@@ -697,14 +709,14 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                     sheet.addAction(UIAlertAction(title:NOL10n.text("shared.lifecycle.nextPage"),style:.default) { [weak self] _ in
                         guard let self,self.visibilityToken==token else { return }
                         self.sharedPrompt=nil
-                        self.loadActivity(world:world,token:token,before:next)
+                        self.loadActivity(world:world,token:token,before:next,extended:extended)
                     })
                 }
                 if before != nil {
                     sheet.addAction(UIAlertAction(title:NOL10n.text("shared.lifecycle.firstPage"),style:.default) { [weak self] _ in
                         guard let self,self.visibilityToken==token else { return }
                         self.sharedPrompt=nil
-                        self.loadActivity(world:world,token:token,before:nil)
+                        self.loadActivity(world:world,token:token,before:nil,extended:extended)
                     })
                 }
                 sheet.addAction(UIAlertAction(title:NOL10n.text("shared.control.cancel"),style:.cancel) { [weak self] _ in
@@ -714,6 +726,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                 sharedPrompt=sheet
                 present(sheet,animated:true)
             } catch {
+                guard visibilityToken==token else { return }
                 controlling=false
                 if foreground,valid,visibilityToken==token,activitySupported { controlMessage.text=NOL10n.text("shared.activity.unavailable") }
                 draw()
@@ -726,7 +739,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         loadDeparturePage(world:world,token:visibilityToken,before:nil)
     }
     private func loadDeparturePage(world:NOPopulationWorld,token:UUID,before:NOSharedHistoryV1.Cursor?) {
-        guard foreground,valid,lifecycleSupported,visibilityToken==token else { controlling=false;draw();return }
+        guard foreground,valid,lifecycleSupported,visibilityToken==token else { finishSharedOperation(token:token);return }
         Task { [weak self] in
             guard let self else { return }
             do {
@@ -746,7 +759,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                     departures=setting.paused ? [] : setting.escrow?.recentExports ?? []
                     next=nil
                 }
-                guard foreground,valid,lifecycleSupported,visibilityToken==token else { controlling=false;draw();return }
+                guard foreground,valid,lifecycleSupported,visibilityToken==token else { finishSharedOperation(token:token);return }
                 guard !departures.isEmpty || before != nil else {
                     controlling=false;controlMessage.text=NOL10n.text("shared.lifecycle.noDepartures");draw();return
                 }
@@ -782,6 +795,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                 sharedPrompt=sheet
                 present(sheet,animated:true)
             } catch {
+                guard visibilityToken==token else { return }
                 controlling=false
                 if foreground,valid,visibilityToken==token { controlMessage.text=NOL10n.text("shared.lifecycle.unavailable") }
                 draw()
@@ -789,10 +803,10 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         }
     }
     private func queryDeparture(_ departure:NOSharedControlV1.Escrow.Departure,world:NOPopulationWorld,token:UUID) {
-        guard foreground,valid,lifecycleSupported,visibilityToken==token else { controlling=false;draw();return }
+        guard foreground,valid,lifecycleSupported,visibilityToken==token else { finishSharedOperation(token:token);return }
         Task { [weak self] in
             guard let self else { return }
-            defer { controlling=false;draw() }
+            defer { finishSharedOperation(token:token) }
             do {
                 let reply=try await deviceSession.queryScene(.sharedLifecycle(id:departure.id,world:world),generation:generation)
                 let result=try NODeviceDecoder.decode(NOSharedLifecycleV1.self,from:reply.bytes)
@@ -820,7 +834,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         let token=visibilityToken
         Task { [weak self] in
             guard let self else { return }
-            defer { controlling=false;draw() }
+            defer { finishSharedOperation(token:token) }
             do {
                 let reply=try await deviceSession.queryScene(.sharedControl(paused:nil,revision:nil,world:world),generation:generation)
                 let setting=try NODeviceDecoder.decode(NOSharedControlV1.self,from:reply.bytes)
@@ -845,7 +859,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                 let setting=try NODeviceDecoder.decode(NOSharedControlV1.self,from:reply.bytes)
                 try setting.validate(world:world)
                 guard foreground,valid,controlSupported,visibilityToken==token else {
-                    controlling=false;draw();return
+                    finishSharedOperation(token:token);return
                 }
                 let title=NOL10n.text(setting.paused ? "shared.control.resume":"shared.control.pause")
                 let hint=NOL10n.text("shared.control.hint")
@@ -863,6 +877,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                 sharedPrompt=alert
                 present(alert,animated:true)
             } catch {
+                guard visibilityToken==token else { return }
                 controlling=false
                 if valid && foreground && visibilityToken==token { controlMessage.text=NOL10n.text("shared.control.failed") }
                 draw()
@@ -904,10 +919,10 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         return lines.joined(separator:"\n")
     }
     private func applyControl(_ setting:NOSharedControlV1,world:NOPopulationWorld,token:UUID) {
-        guard foreground,valid,controlSupported,visibilityToken==token else { controlling=false;draw();return }
+        guard foreground,valid,controlSupported,visibilityToken==token else { finishSharedOperation(token:token);return }
         Task { [weak self] in
             guard let self else { return }
-            defer { controlling=false;draw();load() }
+            defer { finishSharedOperation(token:token,refresh:true) }
             do {
                 let reply=try await deviceSession.queryScene(.sharedControl(paused:!setting.paused,revision:setting.revision,world:world),generation:generation)
                 let updated=try NODeviceDecoder.decode(NOSharedControlV1.self,from:reply.bytes)
