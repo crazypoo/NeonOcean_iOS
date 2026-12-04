@@ -2127,3 +2127,8 @@
 "shared.roster.different" = "名單不一致";
 "shared.roster.legacy" = "舊版裝置";
 "shared.roster.hint" = "名單一致只是新自動遷移的條件之一，不代表已取得生態寫入權限。";
+
+"shared.tile.title" = "分屏校準一致性";
+"shared.tile.agreed" = "已一致";
+"shared.tile.waiting" = "未一致";
+"shared.tile.hint" = "校準一致不代表螢幕已啟用分屏。每台裝置須在本機全螢幕模式下按 Shift+F5 啟用。";
