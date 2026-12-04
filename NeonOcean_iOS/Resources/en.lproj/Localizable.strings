@@ -2090,3 +2090,18 @@
 "shared.activity.stock" = "Food stock";
 "shared.activity.organic" = "Organic matter";
 "shared.activity.mineral" = "Minerals";
+
+"shared.calibration.title" = "Screen calibration";
+"shared.calibration.local" = "This device";
+"shared.calibration.remote" = "Other device";
+"shared.calibration.measure" = "Enter measured values separated by commas. Origins describe outer chassis positions; bezel order is left, top, right, bottom. No guessed dimensions.";
+"shared.calibration.origin" = "Origin x,y (mm)";
+"shared.calibration.active" = "Active width,height (mm)";
+"shared.calibration.bezel" = "Bezel l,t,r,b (mm)";
+"shared.calibration.pixels" = "Resolution w,h (px)";
+"shared.calibration.next" = "Next";
+"shared.calibration.save" = "Save calibration";
+"shared.calibration.confirm" = "Save the complete layout on this device only? Other displays need their own matching calibration.";
+"shared.calibration.saved" = "Calibration saved on this device";
+"shared.calibration.failed" = "Calibration could not be confirmed. Reload before retrying.";
+"shared.calibration.invalid" = "Invalid dimensions or pixel aspect ratio. Reopen calibration.";

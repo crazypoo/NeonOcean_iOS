@@ -2090,3 +2090,18 @@
 "shared.activity.stock" = "食物储备";
 "shared.activity.organic" = "有机物";
 "shared.activity.mineral" = "矿物质";
+
+"shared.calibration.title" = "屏幕校准";
+"shared.calibration.local" = "本机";
+"shared.calibration.remote" = "其他设备";
+"shared.calibration.measure" = "请输入实际测量值，以逗号分隔。原点为外壳位置，边框顺序为左、上、右、下。请勿猜测尺寸。";
+"shared.calibration.origin" = "原点 x,y（毫米）";
+"shared.calibration.active" = "有效宽、高（毫米）";
+"shared.calibration.bezel" = "边框 左、上、右、下（毫米）";
+"shared.calibration.pixels" = "分辨率 宽、高（像素）";
+"shared.calibration.next" = "下一步";
+"shared.calibration.save" = "保存校准";
+"shared.calibration.confirm" = "仅在本机保存完整布局？其他设备仍需对应校准。";
+"shared.calibration.saved" = "已保存本机校准";
+"shared.calibration.failed" = "无法确认校准结果，请重新读取后再试。";
+"shared.calibration.invalid" = "尺寸或像素比例无效，请重新打开校准。";

@@ -2090,3 +2090,18 @@
 "shared.activity.stock" = "食物儲備";
 "shared.activity.organic" = "有機物";
 "shared.activity.mineral" = "礦物質";
+
+"shared.calibration.title" = "螢幕校準";
+"shared.calibration.local" = "本機";
+"shared.calibration.remote" = "其他裝置";
+"shared.calibration.measure" = "請輸入實際測量值，以逗號分隔。原點為外殼位置，邊框順序為左、上、右、下。請勿猜測尺寸。";
+"shared.calibration.origin" = "原點 x,y（毫米）";
+"shared.calibration.active" = "有效寬、高（毫米）";
+"shared.calibration.bezel" = "邊框 左、上、右、下（毫米）";
+"shared.calibration.pixels" = "解析度 寬、高（像素）";
+"shared.calibration.next" = "下一步";
+"shared.calibration.save" = "儲存校準";
+"shared.calibration.confirm" = "僅在本機儲存完整配置？其他裝置仍需對應校準。";
+"shared.calibration.saved" = "已儲存本機校準";
+"shared.calibration.failed" = "無法確認校準結果，請重新讀取後再試。";
+"shared.calibration.invalid" = "尺寸或像素比例無效，請重新開啟校準。";

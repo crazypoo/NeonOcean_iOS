@@ -234,6 +234,7 @@ nonisolated enum NOSceneCommand: Sendable {
     case sharedLifecycle(id:String,world:NOPopulationWorld)
     case sharedHistory(before:NOSharedHistoryV1.Cursor?,world:NOPopulationWorld)
     case sharedActivity(before:NOSharedActivityV1.Cursor?,world:NOPopulationWorld)
+    case sharedLayout(update:NOSharedLayoutV1.Update?,world:NOPopulationWorld)
     case observeCamera(mode:String,uuid:String?,world:NOPopulationWorld)
     case observeCameraStatus(request:String,world:NOPopulationWorld)
     case world(NOWorlds.Command)
@@ -253,6 +254,7 @@ nonisolated enum NOSceneCommand: Sendable {
         if case .population(let command) = self { return command.isMutation }
         if case .worldSetting(_,let frame,_) = self { return frame != nil }
         if case .sharedControl(let paused,_,_) = self { return paused != nil }
+        if case .sharedLayout(let update,_) = self { return update != nil }
         if case .observeCamera = self { return true }
         if case .bootstrapConfirm = self { return true }
         if case .world(let command) = self { return command.isMutation }
@@ -261,7 +263,7 @@ nonisolated enum NOSceneCommand: Sendable {
 
     var expectedRevision: UInt32? {
         switch self {
-        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl,.sharedLifecycle,.sharedHistory,.sharedActivity: nil
+        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl,.sharedLifecycle,.sharedHistory,.sharedActivity,.sharedLayout: nil
         case .clone(_,_,_,let r),.patch(_,let r),.save(_,let r),.importScene(_,let r),.preview(_,let r),
              .cancelPreview(let r),.activate(_,let r),.delete(_,let r),.schedule(_,let r): r
         }
@@ -299,6 +301,19 @@ nonisolated enum NOSceneCommand: Sendable {
             if let frame,let world {
                 payload["frame"]=frame.map { String(format:"%02x",$0) }.joined()
                 payload["worldId"]=world.id;payload["worldEpoch"]=world.epoch
+            }
+            return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
+        case .sharedLayout(let update,let world):
+            guard world.valid else { throw NOSceneFailure.invalid }
+            var payload:[String:Any]=["op":"shared_layout_v1","worldId":world.id,"worldEpoch":world.epoch]
+            if let update {
+                guard update.valid else { throw NOSceneFailure.invalid }
+                payload["revision"]=update.revision.map { $0 as Any } ?? NSNull()
+                payload["rosterRevision"]=update.rosterRevision
+                payload["screens"]=update.screens.map { screen in
+                    ["slot":screen.slot,"originMm":screen.geometry.originMm,"activeMm":screen.geometry.activeMm,
+                     "bezelMm":screen.geometry.bezelMm,"pixels":screen.geometry.pixels] as [String:Any]
+                }
             }
             return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
         case .sharedActivity(let before,let world):
@@ -993,5 +1008,59 @@ nonisolated struct NOSharedActivityV1: Decodable,Sendable {
         if let next {
             guard events.count==6,next==events.last?.cursor else { throw NOSceneFailure.invalid }
         }
+    }
+}
+
+
+/// Owner-local measured screen geometry; never an ecology or trust update.
+nonisolated struct NOSharedLayoutV1: Decodable,Sendable {
+    struct Geometry: Codable,Sendable,Equatable {
+        let originMm:[Int]
+        let activeMm:[Int]
+        let bezelMm:[Int]
+        let pixels:[Int]
+        var valid:Bool {
+            func inRange(_ a:[Int],_ n:Int,_ range:ClosedRange<Int>)->Bool {
+                a.count==n && a.allSatisfy { range.contains($0) }
+            }
+            guard inRange(originMm,2,-10000...10000),inRange(activeMm,2,20...2000),
+                  inRange(bezelMm,4,0...100),inRange(pixels,2,160...8192) else { return false }
+            let ratio=(Double(pixels[0])/Double(pixels[1]))/(Double(activeMm[0])/Double(activeMm[1]))
+            return abs(ratio-1)<=0.05
+        }
+    }
+    struct Screen: Decodable,Sendable {
+        let slot:String
+        let local:Bool
+        let geometry:Geometry?
+    }
+    struct Edit: Sendable {
+        let slot:String
+        let geometry:Geometry
+    }
+    struct Update: Sendable {
+        let revision:String?
+        let rosterRevision:String
+        let screens:[Edit]
+        var valid:Bool {
+            guard revision.map(NOSharedLifecycleV1.validHex) != false,NOSharedLifecycleV1.validHex(rosterRevision),
+                  (2...5).contains(screens.count),Set(screens.map(\.slot)).count==screens.count else { return false }
+            return screens.allSatisfy { NOSharedLifecycleV1.validHex($0.slot) && $0.geometry.valid }
+        }
+    }
+    let version:Int
+    let worldId:String
+    let worldEpoch:Int
+    let ecologyWrites:Bool
+    let rosterRevision:String
+    let revision:String?
+    let screens:[Screen]
+    func validate(world:NOPopulationWorld) throws {
+        guard version==1,world.valid,worldId==world.id,worldEpoch==world.epoch,!ecologyWrites,
+              NOSharedLifecycleV1.validHex(rosterRevision),revision.map(NOSharedLifecycleV1.validHex) != false,
+              (2...5).contains(screens.count),screens.filter({$0.local}).count==1,
+              Set(screens.map(\.slot)).count==screens.count,
+              screens.allSatisfy({NOSharedLifecycleV1.validHex($0.slot) && $0.geometry?.valid != false})
+        else { throw NOSceneFailure.invalid }
     }
 }

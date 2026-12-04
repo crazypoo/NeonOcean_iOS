@@ -475,4 +475,19 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         let repeated=try JSONDecoder().decode(NOSharedActivityV1.self,from:JSONSerialization.data(withJSONObject:invalid))
         XCTAssertThrowsError(try repeated.validate(world:world,before:nil))
     }
+    func testSharedLayoutCASCommandAndGeometry() throws {
+        let world=NOPopulationWorld(id:"legacy",epoch:7)
+        let a=String(repeating:"a",count:64),b=String(repeating:"b",count:64)
+        let g=NOSharedLayoutV1.Geometry(originMm:[0,0],activeMm:[160,90],bezelMm:[5,5,5,5],pixels:[1280,720])
+        XCTAssertTrue(g.valid)
+        let query=NOSceneCommand.sharedLayout(update:nil,world:world)
+        XCTAssertFalse(query.isMutation)
+        let update=NOSharedLayoutV1.Update(revision:nil,rosterRevision:a,screens:[.init(slot:a,geometry:g),.init(slot:b,geometry:g)])
+        let command=NOSceneCommand.sharedLayout(update:update,world:world)
+        XCTAssertTrue(command.isMutation)
+        let body=try XCTUnwrap(JSONSerialization.jsonObject(with:command.encoded()) as? [String:Any])
+        XCTAssertEqual(body["op"] as? String,"shared_layout_v1")
+        XCTAssertTrue(body["revision"] is NSNull)
+        XCTAssertThrowsError(try NOSceneCommand.sharedLayout(update:.init(revision:nil,rosterRevision:a,screens:[.init(slot:a,geometry:g),.init(slot:a,geometry:g)]),world:world).encoded())
+    }
 }

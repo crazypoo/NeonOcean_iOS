@@ -402,6 +402,8 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
     private lazy var lifecycleButton=NOComponents.button(NOL10n.text("shared.lifecycle.title"),symbol:"fish") { [weak self] in self?.chooseDeparture() }
     private var activitySupported:Bool { controlSupported && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_activity_v1")==true }
     private lazy var activityButton=NOComponents.button(NOL10n.text("shared.activity.title"),symbol:"clock.arrow.circlepath") { [weak self] in self?.openActivity() }
+    private var layoutSupported:Bool { controlSupported && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_layout_v1")==true }
+    private lazy var layoutButton=NOComponents.button(NOL10n.text("shared.calibration.title"),symbol:"display.2") { [weak self] in self?.openCalibration() }
     private lazy var escrowButton=NOComponents.button(NOL10n.text("shared.control.escrowDetails"),symbol:"list.bullet.rectangle") { [weak self] in self?.showEscrow() }
     private lazy var refreshButton=NOComponents.button(NOL10n.text("life.refresh"),symbol:"arrow.clockwise") { [weak self] in self?.load() }
     init(deviceSession:NODeviceSession,generation:UUID) {
@@ -418,7 +420,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         titleSet(NOL10n.text("shared.title"))
         heading(NOL10n.text("shared.title"),detail:NOL10n.text("shared.hint"))
         controlMessage.numberOfLines=0
-        rows.axis = .vertical;rows.spacing=12;add(rows);add(refreshButton);add(escrowButton);add(lifecycleButton);add(activityButton);add(controlButton);add(controlMessage)
+        rows.axis = .vertical;rows.spacing=12;add(rows);add(refreshButton);add(escrowButton);add(lifecycleButton);add(activityButton);add(layoutButton);add(controlButton);add(controlMessage)
         NotificationCenter.default.addObserver(self,selector:#selector(appBecameActive),name:UIApplication.didBecomeActiveNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(appResigningActive),name:UIApplication.willResignActiveNotification,object:nil)
         hadOwnerAccess=controlSupported
@@ -487,6 +489,8 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         lifecycleButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
         activityButton.isHidden = !activitySupported
         activityButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
+        layoutButton.isHidden = !layoutSupported
+        layoutButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
         controlButton.isHidden = !controlSupported
         controlButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
         guard valid else {
@@ -521,6 +525,89 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
             }
         }
         if let readAt { rows.addArrangedSubview(NOLifePresentation.field("shared.readAt",readAt.formatted(date:.omitted,time:.standard))) }
+    }
+    private func openCalibration() {
+        guard foreground,valid,layoutSupported,!busy,!controlling,deviceSession.snapshot.canQueryLife,let world else { return }
+        controlling=true;controlMessage.text=nil;draw()
+        let token=visibilityToken
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let reply=try await deviceSession.queryScene(.sharedLayout(update:nil,world:world),generation:generation)
+                let model=try NODeviceDecoder.decode(NOSharedLayoutV1.self,from:reply.bytes)
+                try model.validate(world:world)
+                editCalibration(model,index:0,edits:[],world:world,token:token)
+            } catch { finishCalibration(token:token,message:"shared.calibration.failed") }
+        }
+    }
+    private func finishCalibration(token:UUID,message:String?=nil) {
+        guard visibilityToken==token else { return }
+        sharedPrompt=nil;controlling=false
+        if foreground,valid,layoutSupported,let message { controlMessage.text=NOL10n.text(message) }
+        draw()
+    }
+    private func editCalibration(_ model:NOSharedLayoutV1,index:Int,edits:[NOSharedLayoutV1.Edit],world:NOPopulationWorld,token:UUID) {
+        guard foreground,valid,layoutSupported,visibilityToken==token else { finishCalibration(token:token);return }
+        guard index<model.screens.count else {
+            let alert=UIAlertController(title:NOL10n.text("shared.calibration.title"),message:NOL10n.text("shared.calibration.confirm"),preferredStyle:.alert)
+            alert.addAction(UIAlertAction(title:NOL10n.text("shared.control.cancel"),style:.cancel) { [weak self] _ in self?.finishCalibration(token:token) })
+            alert.addAction(UIAlertAction(title:NOL10n.text("shared.calibration.save"),style:.default) { [weak self] _ in
+                guard let self,self.visibilityToken==token else { return }
+                self.sharedPrompt=nil
+                self.saveCalibration(model,edits:edits,world:world,token:token)
+            })
+            sharedPrompt=alert;present(alert,animated:true);return
+        }
+        let row=model.screens[index]
+        let title=NOL10n.text(row.local ? "shared.calibration.local":"shared.calibration.remote")+" "+String(index+1)+" · "+String(row.slot.prefix(8))
+        let alert=UIAlertController(title:title,message:NOL10n.text("shared.calibration.measure"),preferredStyle:.alert)
+        let values:[([Int]?,String)]=[(row.geometry?.originMm,"origin"),(row.geometry?.activeMm,"active"),
+                                     (row.geometry?.bezelMm,"bezel"),(row.geometry?.pixels,"pixels")]
+        for (value,key) in values {
+            alert.addTextField { field in
+                field.placeholder=NOL10n.text("shared.calibration."+key)
+                field.text=value?.map { String($0) }.joined(separator:",")
+                field.autocorrectionType = .no
+                field.keyboardType = .numbersAndPunctuation
+            }
+        }
+        alert.addAction(UIAlertAction(title:NOL10n.text("shared.control.cancel"),style:.cancel) { [weak self] _ in self?.finishCalibration(token:token) })
+        alert.addAction(UIAlertAction(title:NOL10n.text("shared.calibration.next"),style:.default) { [weak self,weak alert] _ in
+            guard let self,self.visibilityToken==token else { return }
+            func parse(_ text:String?)->[Int] {
+                let parts=(text ?? "").replacingOccurrences(of:"，",with:",").split(separator:",",omittingEmptySubsequences:false)
+                let values=parts.compactMap { Int($0.trimmingCharacters(in:.whitespacesAndNewlines)) }
+                return values.count==parts.count ? values : []
+            }
+            let fields=alert?.textFields ?? []
+            guard fields.count==4 else { self.finishCalibration(token:token,message:"shared.calibration.invalid");return }
+            let geometry=NOSharedLayoutV1.Geometry(originMm:parse(fields[0].text),activeMm:parse(fields[1].text),bezelMm:parse(fields[2].text),pixels:parse(fields[3].text))
+            guard geometry.valid else { self.finishCalibration(token:token,message:"shared.calibration.invalid");return }
+            self.sharedPrompt=nil
+            let next=edits+[.init(slot:row.slot,geometry:geometry)]
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for:.milliseconds(350))
+                self?.editCalibration(model,index:index+1,edits:next,world:world,token:token)
+            }
+        })
+        sharedPrompt=alert;present(alert,animated:true)
+    }
+    private func saveCalibration(_ model:NOSharedLayoutV1,edits:[NOSharedLayoutV1.Edit],world:NOPopulationWorld,token:UUID) {
+        guard foreground,valid,layoutSupported,visibilityToken==token else { finishCalibration(token:token);return }
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let update=NOSharedLayoutV1.Update(revision:model.revision,rosterRevision:model.rosterRevision,screens:edits)
+                let reply=try await deviceSession.queryScene(.sharedLayout(update:update,world:world),generation:generation)
+                let saved=try NODeviceDecoder.decode(NOSharedLayoutV1.self,from:reply.bytes)
+                try saved.validate(world:world)
+                guard saved.revision != nil,saved.rosterRevision==model.rosterRevision,
+                      saved.screens.allSatisfy({ row in edits.contains { $0.slot==row.slot && $0.geometry==row.geometry } })
+                else { throw NOSceneFailure.uncertain }
+                finishCalibration(token:token,message:"shared.calibration.saved")
+                if visibilityToken==token { load() }
+            } catch { finishCalibration(token:token,message:"shared.calibration.failed") }
+        }
     }
     private func openActivity() {
         guard foreground,valid,activitySupported,!busy,!controlling,deviceSession.snapshot.canQueryLife,let world else { return }
