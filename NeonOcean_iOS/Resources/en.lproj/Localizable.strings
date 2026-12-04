@@ -2057,3 +2057,15 @@
 "shared.control.retiredPeers" = "Other historical peers";
 "shared.control.peer" = "Peer";
 "shared.control.retainedResidentHistory" = "Retained resident migration events: %d";
+
+"shared.lifecycle.title" = "Migrated residents";
+"shared.lifecycle.hint" = "Choose one of the six latest verified departures. The receiving aquarium must be online.";
+"shared.lifecycle.noDepartures" = "No queryable verified departures, or sharing is paused.";
+"shared.lifecycle.unavailable" = "Lifecycle state unavailable";
+"shared.lifecycle.alive" = "Alive";
+"shared.lifecycle.dead" = "Death recorded by receiving aquarium";
+"shared.lifecycle.departed" = "Departed from receiving aquarium";
+"shared.lifecycle.superseded" = "Ownership generation superseded";
+"shared.lifecycle.unknown" = "Unknown lifecycle state";
+"shared.lifecycle.cause" = "Recorded death cause";
+"shared.lifecycle.carcass" = "Carcass-containing transfers";
