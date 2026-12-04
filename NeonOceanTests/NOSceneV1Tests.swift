@@ -62,6 +62,62 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         XCTAssertThrowsError(try decoded.validate(world:.init(id:"legacy",epoch:8)))
     }
 
+    func testSharedLifecycleOwnerReplyAndDepartureBinding() throws {
+        let world=NOPopulationWorld(id:"legacy",epoch:7)
+        let id=String(repeating:"a",count:64)
+        let uid="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        let departureJSON=["id":id,"subject":uid,"species":"humpback_whale","generation":2,"sourceHead":7] as [String:Any]
+        let departure=try JSONDecoder().decode(NOSharedControlV1.Escrow.Departure.self,from:JSONSerialization.data(withJSONObject:departureJSON))
+        XCTAssertTrue(departure.valid)
+        let request=NOSceneCommand.sharedLifecycle(id:id,world:world)
+        XCTAssertFalse(request.isMutation)
+        XCTAssertNil(request.expectedRevision)
+        let command=try XCTUnwrap(JSONSerialization.jsonObject(with:request.encoded()) as? [String:Any])
+        XCTAssertEqual(command["op"] as? String,"shared_lifecycle_v1")
+        XCTAssertEqual(command["id"] as? String,id)
+        XCTAssertThrowsError(try NOSceneCommand.sharedLifecycle(id:"invalid",world:world).encoded())
+        var reply:[String:Any]=["version":1,"worldId":"legacy","worldEpoch":7,"id":id,"ecologyWrites":false,
+                                 "available":true,"subject":uid,"generation":2,"state":"dead",
+                                 "death":["at":123,"age":456,"cause":"predation"]]
+        func decode(_ value:[String:Any]) throws -> NOSharedLifecycleV1 {
+            let result=try JSONDecoder().decode(NOSharedLifecycleV1.self,from:JSONSerialization.data(withJSONObject:value))
+            try result.validate(world:world,departure:departure)
+            return result
+        }
+        XCTAssertEqual(try decode(reply).death?.cause,"predation")
+        reply["generation"]=1
+        XCTAssertThrowsError(try decode(reply))
+        reply["generation"]=2;reply["state"]="alive"
+        XCTAssertThrowsError(try decode(reply))
+        reply.removeValue(forKey:"death")
+        XCTAssertEqual(try decode(reply).state,"alive")
+        reply["available"]=false
+        XCTAssertThrowsError(try decode(reply))
+        for key in ["subject","generation","state"] { reply.removeValue(forKey:key) }
+        XCTAssertFalse(try decode(reply).available)
+        reply["worldEpoch"]=8
+        XCTAssertThrowsError(try decode(reply))
+    }
+
+    func testSharedCarcassSubsetAndRecentDeparturesValidation() throws {
+        let id=String(repeating:"a",count:64)
+        let counts=["pending":1,"delivered":2,"refunded":0,"unverified":0]
+        let empty=["pending":0,"delivered":0,"refunded":0,"unverified":0]
+        let departure:[String:Any]=["id":id,"subject":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","species":"orca","generation":0,"sourceHead":9]
+        var value:[String:Any]=["available":true,"pendingExports":1,"verifiedDeliveries":3,"refundedExports":0,
+                                "unverifiedReceipts":0,"historyCapacity":8320,"resourceBreakdown":["stock":empty,"organic":counts,"mineral":empty],
+                                "carcassTransfers":["pending":1,"delivered":1,"refunded":0,"unverified":0],"recentExports":[departure]]
+        func valid(_ v:[String:Any]) throws -> Bool {
+            try JSONDecoder().decode(NOSharedControlV1.Escrow.self,from:JSONSerialization.data(withJSONObject:v)).valid
+        }
+        XCTAssertTrue(try valid(value))
+        value["recentExports"]=[departure,departure]
+        XCTAssertFalse(try valid(value))
+        value["recentExports"]=[departure]
+        value["carcassTransfers"]=["pending":1,"delivered":3,"refunded":0,"unverified":0]
+        XCTAssertFalse(try valid(value))
+    }
+
     func testSharedControlEscrowBackwardCompatibilityAndBounds() throws {
         let world=NOPopulationWorld(id:"legacy",epoch:7)
         let base=#"{"version":1,"paused":true,"revision":1,"worldId":"legacy","worldEpoch":7,"ecologyWrites":false"#
