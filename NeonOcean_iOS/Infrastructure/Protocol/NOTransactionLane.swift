@@ -236,10 +236,10 @@ final class NOTransactionLane {
             object["worldId"]=world.id; object["worldEpoch"]=world.epoch
             payload=try JSONSerialization.data(withJSONObject:object,options:.sortedKeys)
         }
-        return try await transact(payload:payload, endpoint:.scene, expectedRevision:command.expectedRevision, readOnly:!command.isMutation)
+        return try await transact(payload:payload, endpoint:.scene, expectedRevision:command.expectedRevision, readOnly:!command.isMutation, forceBLE:command.requiresBLE)
     }
 
-    private func transact(payload: Data, endpoint: NOTransactionEndpoint, expectedRevision: UInt32?, readOnly: Bool) async throws -> NOTransactionReceipt {
+    private func transact(payload: Data, endpoint: NOTransactionEndpoint, expectedRevision: UInt32?, readOnly: Bool, forceBLE:Bool=false) async throws -> NOTransactionReceipt {
         let token = UUID()
         try await acquire(token)
         defer { release(token) }
@@ -247,7 +247,7 @@ final class NOTransactionLane {
         guard valid else { throw Failure.disconnected }
         // Mutations only use a previously verified, explicitly negotiated LAN route.
         // Once a write is attempted, its outcome can be ambiguous: never replay on BLE.
-        if !readOnly,endpoint == .scene,lanWriteSupported,let lan,Date.now < lanExpiry {
+        if !forceBLE,!readOnly,endpoint == .scene,lanWriteSupported,let lan,Date.now < lanExpiry {
             do {
                 let receipt = try await lan.writeScene(payload)
                 guard valid,await sessionReady() else { throw Failure.disconnected }
@@ -262,7 +262,7 @@ final class NOTransactionLane {
             }
         }
         // Only allowlisted reads may transparently fall back.
-        if readOnly,lanSupported,Date.now >= retryLANAfter {
+        if !forceBLE,readOnly,lanSupported,Date.now >= retryLANAfter {
             do {
                 let receipt = try await lanRead(payload,endpoint:endpoint == .device ? "device" : "scene")
                 try Task.checkCancellation()

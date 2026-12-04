@@ -226,11 +226,92 @@ nonisolated struct NOSceneMutation: Decodable, Sendable {
     let revision: UInt32
     let active: String
 }
+/// Public certificate roster enrollment over the authenticated owner BLE lane.
+nonisolated enum NOSharedEnrollmentV1 {
+    static let capability = "shared_enrollment_v1"
+    static func hex(_ value:String) -> Bool { NOSharedLifecycleV1.validHex(value) }
+    static func certificate(_ value:String) -> Bool {
+        let trimmed=value.trimmingCharacters(in:.whitespacesAndNewlines)
+        return (1...8192).contains(value.utf8.count) &&
+               trimmed.hasPrefix("-----BEGIN CERTIFICATE-----\n") &&
+               trimmed.hasSuffix("-----END CERTIFICATE-----") &&
+               !trimmed.contains("PRIVATE KEY")
+    }
+
+    struct Info: Decodable, Equatable, Sendable {
+        let version:Int
+        let owner:String
+        let certificate:String
+        let policyRevision:String?
+        let enabled:Bool
+        let address:String
+        let network:String
+        let port:Int
+        let worldId:String
+        let worldEpoch:Int
+
+        var world:NOPopulationWorld { .init(id:worldId,epoch:worldEpoch) }
+
+        func validate(world expected:NOPopulationWorld) throws {
+            guard version==1,world.valid,world==expected,NOSharedEnrollmentV1.hex(owner),
+                  NOSharedEnrollmentV1.certificate(certificate),
+                  policyRevision.map(NOSharedEnrollmentV1.hex) ?? true,
+                  !enabled || policyRevision != nil,
+                  (7...15).contains(address.utf8.count),(9...18).contains(network.utf8.count),
+                  (1...65535).contains(port) else { throw NOSceneFailure.invalid }
+        }
+    }
+
+    struct Receipt: Decodable, Equatable, Sendable {
+        let version:Int
+        let owner:String
+        let policyRevision:String
+        let enabled:Bool
+        let changed:Bool
+        let members:Int
+        let restartRequired:Bool
+        let worldId:String
+        let worldEpoch:Int
+
+        func validate(owner expected:String,members count:Int,world:NOPopulationWorld) throws {
+            guard version==1,owner==expected,NOSharedEnrollmentV1.hex(policyRevision),
+                  enabled,members==count,(2...5).contains(members),restartRequired,
+                  worldId==world.id,worldEpoch==world.epoch else { throw NOSceneFailure.invalid }
+        }
+    }
+
+    /// The caller collects each record over its own owner-authorized BLE
+    /// connection. No discovered address or arbitrary LAN packet is trusted.
+    struct Group: Sendable {
+        let devices:[Info]
+        init(devices:[Info]) throws {
+            guard (2...5).contains(devices.count),
+                  Set(devices.map(\.owner)).count==devices.count,
+                  Set(devices.map(\.certificate)).count==devices.count,
+                  Set(devices.map(\.address)).count==devices.count,
+                  Set(devices.map(\.network)).count==1 else { throw NOSceneFailure.invalid }
+            for device in devices { try device.validate(world:device.world) }
+            self.devices=devices.sorted { $0.owner<$1.owner }
+        }
+
+        func command(for local:Info) throws -> NOSceneCommand {
+            try local.validate(world:local.world)
+            guard let selected=devices.first(where:{$0.owner==local.owner}),
+                  selected.certificate==local.certificate,
+                  selected.network==local.network else { throw NOSceneFailure.conflict }
+            return .sharedEnrollmentApply(owner:local.owner,revision:local.policyRevision,
+                certificates:devices.filter{$0.owner != local.owner}.map(\.certificate),world:local.world)
+        }
+    }
+}
+
 nonisolated enum NOSceneCommand: Sendable {
     case list, get(String), export(String)
     case population(NOPopulationCommand)
     case worldSetting(kind:String,frame:Data?,world:NOPopulationWorld?)
     case sharedControl(paused:Bool?,revision:Int?,world:NOPopulationWorld)
+    case sharedEnrollmentInfo(world:NOPopulationWorld)
+    case sharedEnrollmentApply(owner:String,revision:String?,certificates:[String],world:NOPopulationWorld)
     case sharedLifecycle(id:String,world:NOPopulationWorld)
     case sharedHistory(before:NOSharedHistoryV1.Cursor?,world:NOPopulationWorld)
     case sharedActivity(before:NOSharedActivityV1.Cursor?,world:NOPopulationWorld)
@@ -252,7 +333,15 @@ nonisolated enum NOSceneCommand: Sendable {
     case delete(String, revision: UInt32)
     case schedule([NOSceneScheduleEntry], revision: UInt32)
 
+    var requiresBLE: Bool {
+        switch self {
+        case .sharedEnrollmentInfo,.sharedEnrollmentApply: true
+        default: false
+        }
+    }
+
     var isMutation: Bool {
+        if case .sharedEnrollmentApply = self { return true }
         if case .population(let command) = self { return command.isMutation }
         if case .worldSetting(_,let frame,_) = self { return frame != nil }
         if case .sharedControl(let paused,_,_) = self { return paused != nil }
@@ -265,7 +354,7 @@ nonisolated enum NOSceneCommand: Sendable {
 
     var expectedRevision: UInt32? {
         switch self {
-        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl,.sharedLifecycle,.sharedHistory,.sharedActivity,.sharedEncounterHistory,.sharedLayout,.sharedEventReplay: nil
+        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl,.sharedEnrollmentInfo,.sharedEnrollmentApply,.sharedLifecycle,.sharedHistory,.sharedActivity,.sharedEncounterHistory,.sharedLayout,.sharedEventReplay: nil
         case .clone(_,_,_,let r),.patch(_,let r),.save(_,let r),.importScene(_,let r),.preview(_,let r),
              .cancelPreview(let r),.activate(_,let r),.delete(_,let r),.schedule(_,let r): r
         }
@@ -342,6 +431,19 @@ nonisolated enum NOSceneCommand: Sendable {
         case .sharedLifecycle(let id,let world):
             guard world.valid,NOSharedLifecycleV1.validHex(id) else { throw NOSceneFailure.invalid }
             return try JSONSerialization.data(withJSONObject:["op":"shared_lifecycle_v1","worldId":world.id,"worldEpoch":world.epoch,"id":id],options:.sortedKeys)
+        case .sharedEnrollmentInfo(let world):
+            guard world.valid else { throw NOSceneFailure.invalid }
+            return try JSONSerialization.data(withJSONObject:["op":"shared_enrollment_info_v1","worldId":world.id,"worldEpoch":world.epoch],options:.sortedKeys)
+        case .sharedEnrollmentApply(let owner,let revision,let certificates,let world):
+            guard world.valid,NOSharedEnrollmentV1.hex(owner),
+                  revision.map(NOSharedEnrollmentV1.hex) ?? true,
+                  (1...4).contains(certificates.count),Set(certificates).count==certificates.count,
+                  certificates.allSatisfy(NOSharedEnrollmentV1.certificate) else { throw NOSceneFailure.invalid }
+            let payload:[String:Any]=["op":"shared_enrollment_apply_v1","worldId":world.id,"worldEpoch":world.epoch,
+                "owner":owner,"expectedPolicyRevision":revision.map{$0 as Any} ?? NSNull(),"certificates":certificates]
+            let data=try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
+            guard data.count<=16384 else { throw NOSceneFailure.invalid }
+            return data
         case .sharedControl(let paused,let revision,let world):
             guard world.valid,(paused==nil && revision==nil) || (paused != nil && revision.map({(0...2147483646).contains($0)})==true) else { throw NOSceneFailure.invalid }
             var payload:[String:Any]=["op":"shared_control_v1","worldId":world.id,"worldEpoch":world.epoch]

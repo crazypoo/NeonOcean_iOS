@@ -44,6 +44,35 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         XCTAssertEqual(request,["op":"shared_status_v1"])
     }
 
+    func testSharedEnrollmentCommandsAreOwnerBLEOnly() throws {
+        let world=NOPopulationWorld(id:"legacy",epoch:7)
+        let a=String(repeating:"a",count:64),b=String(repeating:"b",count:64)
+        let certA="-----BEGIN CERTIFICATE-----\nYQ==\n-----END CERTIFICATE-----\n"
+        let certB="-----BEGIN CERTIFICATE-----\nYg==\n-----END CERTIFICATE-----\n"
+        func info(_ id:String,_ cert:String,_ address:String,_ network:String="192.168.1.0/24") throws -> NOSharedEnrollmentV1.Info {
+            let payload:[String:Any]=["version":1,"owner":id,"certificate":cert,"policyRevision":NSNull(),"enabled":false,
+                 "address":address,"network":network,"port":5000,"worldId":world.id,"worldEpoch":world.epoch]
+            return try JSONDecoder().decode(NOSharedEnrollmentV1.Info.self,from:JSONSerialization.data(withJSONObject:payload))
+        }
+        let first=try info(a,certA,"192.168.1.10"),second=try info(b,certB,"192.168.1.11")
+        let group=try NOSharedEnrollmentV1.Group(devices:[first,second])
+        let query=NOSceneCommand.sharedEnrollmentInfo(world:world)
+        XCTAssertTrue(query.requiresBLE)
+        XCTAssertFalse(query.isMutation)
+        let apply=try group.command(for:first)
+        XCTAssertTrue(apply.requiresBLE)
+        XCTAssertTrue(apply.isMutation)
+        XCTAssertNil(apply.expectedRevision)
+        let object=try XCTUnwrap(JSONSerialization.jsonObject(with:apply.encoded()) as? [String:Any])
+        XCTAssertEqual(object["owner"] as? String,a)
+        XCTAssertEqual(object["certificates"] as? [String],[certB])
+        XCTAssertTrue(object["expectedPolicyRevision"] is NSNull)
+        XCTAssertEqual(object["worldEpoch"] as? Int,7)
+        XCTAssertThrowsError(try NOSharedEnrollmentV1.Group(devices:[first,first]))
+        XCTAssertThrowsError(try NOSharedEnrollmentV1.Group(devices:[first,info(b,certB,"192.168.2.11","192.168.2.0/24")]))
+        XCTAssertThrowsError(try NOSceneCommand.sharedEnrollmentApply(owner:a,revision:nil,certificates:[certB,certB],world:world).encoded())
+    }
+
     func testSharedControlOwnerWireAndReply() throws {
         let world=NOPopulationWorld(id:"legacy",epoch:7)
         let read=NOSceneCommand.sharedControl(paused:nil,revision:nil,world:world)

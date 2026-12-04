@@ -919,6 +919,32 @@ final class NODeviceSession {
         return false
     }
 
+    /// Collect the current device's public identity over its bonded BLE
+    /// owner connection. No LAN fallback or private key export.
+    func sharedEnrollmentInfo(generation:UUID) async throws -> NOSharedEnrollmentV1.Info {
+        guard let world=snapshot.dashboard.status?.world,world.valid else { throw NOSceneFailure.unsupported }
+        let result=try await queryScene(.sharedEnrollmentInfo(world:world),generation:generation)
+        guard snapshot.connectionGeneration==generation,snapshot.dashboard.status?.world==world,
+              snapshot.details?.authorization?.role == .owner else { throw NOSceneFailure.uncertain }
+        let info=try NODeviceDecoder.decode(NOSharedEnrollmentV1.Info.self,from:result.bytes)
+        try info.validate(world:world)
+        return info
+    }
+
+    /// Apply a previously collected, explicitly selected group to this
+    /// member only; reconnect/read before distributing to another member.
+    /// A restart may interrupt the response. Never replay an uncertain write.
+    func applySharedEnrollment(_ group:NOSharedEnrollmentV1.Group,generation:UUID) async throws -> NOSharedEnrollmentV1.Receipt {
+        let local=try await sharedEnrollmentInfo(generation:generation)
+        let command=try group.command(for:local)
+        let result=try await queryScene(command,generation:generation)
+        guard snapshot.connectionGeneration==generation,snapshot.dashboard.status?.world==local.world,
+              snapshot.details?.authorization?.role == .owner else { throw NOSceneFailure.uncertain }
+        let receipt=try NODeviceDecoder.decode(NOSharedEnrollmentV1.Receipt.self,from:result.bytes)
+        try receipt.validate(owner:local.owner,members:group.devices.count,world:local.world)
+        return receipt
+    }
+
     func queryScene(_ command: NOSceneCommand, generation: UUID, world:NOPopulationWorld?=nil) async throws -> NOTransactionReceipt {
         guard snapshot.active, snapshot.softwarePending == nil, !snapshot.softwareIntentFault, snapshot.phase == .ready, linkID == generation,
               let lane = transactionLane else { throw NOLifeFailure.disconnected }
@@ -948,6 +974,10 @@ final class NODeviceSession {
         case .sharedLifecycle(_,let target):
             guard snapshot.details?.authorization?.role == .owner,
                   snapshot.dashboard.info?.capabilities.contains("shared_lifecycle_v1")==true,
+                  snapshot.dashboard.status?.world==target else { throw NOSceneFailure.unsupported }
+        case .sharedEnrollmentInfo(let target), .sharedEnrollmentApply(_,_,_,let target):
+            guard !snapshot.lanOnly,snapshot.details?.authorization?.role == .owner,
+                  snapshot.dashboard.info?.capabilities.contains(NOSharedEnrollmentV1.capability)==true,
                   snapshot.dashboard.status?.world==target else { throw NOSceneFailure.unsupported }
         case .sharedControl(_,_,let target):
             guard snapshot.details?.authorization?.role == .owner,
