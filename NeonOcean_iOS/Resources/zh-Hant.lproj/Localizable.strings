@@ -2178,3 +2178,10 @@
 
 "shared.enrollment.batch.setupKnown" = "一鍵自動組網（已登記裝置）";
 "shared.enrollment.batch.explicitRequired" = "已有信任策略不同或已停用。請核對成員後主動套用設定。";
+
+"shared.activity.resident_defended" = "已完成本機防禦";
+"shared.activity.resident_school_joined" = "已觀察到本機群體會合";
+"shared.activity.resident_territory_won" = "本機領地爭奪獲勝";
+"shared.activity.resident_territory_lost" = "本機領地爭奪失敗";
+"shared.activity.encounterTarget" = "遭遇目標";
+"shared.activity.interactionHint" = "遷徙記錄使用邀請時間，已完成行為使用快照提交時間。結果屬於遷入後本機生物的實際行為，並非遠端修改血量或領地。";

@@ -578,6 +578,31 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         XCTAssertNoThrow(try page.validate(world:world,after:cursor))
         XCTAssertThrowsError(try page.validate(world:world,after:.init(stream:stream,sequence:0)))
     }
+    func testSharedExtendedInteractionHistoryRequiresTargetAndOptIn() throws {
+        let world=NOPopulationWorld(id:"legacy",epoch:7)
+        let cmd=NOSceneCommand.sharedEncounterHistory(before:nil,world:world,includeInteractions:true)
+        XCTAssertFalse(cmd.isMutation)
+        let body=try XCTUnwrap(JSONSerialization.jsonObject(with:cmd.encoded()) as? [String:Any])
+        XCTAssertEqual(body["includeInteractions"] as? Bool,true)
+        XCTAssertNil(body["includeBreeding"])
+        let old=try XCTUnwrap(JSONSerialization.jsonObject(with:NOSceneCommand.sharedEncounterHistory(before:nil,world:world).encoded()) as? [String:Any])
+        XCTAssertNil(old["includeInteractions"])
+        let id=String(repeating:"a",count:64),peer=String(repeating:"b",count:64)
+        let actor="00000000-0000-4000-8000-000000000001",target="00000000-0000-4000-8000-000000000002"
+        func decode(_ event:[String:Any]) throws -> NOSharedActivityV1.Event {
+            try JSONDecoder().decode(NOSharedActivityV1.Event.self,from:JSONSerialization.data(withJSONObject:event))
+        }
+        for kind in ["resident_defended","resident_school_joined","resident_territory_won","resident_territory_lost"] {
+            var event:[String:Any]=["id":id,"request":id,"kind":kind,"peer":peer,"issuedAt":1000,
+                "resident":["subject":actor,"species":"orca","generation":0],"encounterTarget":target]
+            XCTAssertTrue(try decode(event).valid)
+            event["encounterTarget"]=actor
+            XCTAssertFalse(try decode(event).valid)
+            event.removeValue(forKey:"encounterTarget")
+            XCTAssertFalse(try decode(event).valid)
+        }
+    }
+
     func testSharedEncounterHistoryReadOnlyCommand() throws {
         let world=NOPopulationWorld(id:"legacy",epoch:7)
         let cmd=NOSceneCommand.sharedEncounterHistory(before:nil,world:world)

@@ -2178,3 +2178,10 @@
 
 "shared.enrollment.batch.setupKnown" = "Automatically set up known aquariums";
 "shared.enrollment.batch.explicitRequired" = "Existing or disabled trust policy differs. Review and explicitly apply the selected group.";
+
+"shared.activity.resident_defended" = "Local defense completed";
+"shared.activity.resident_school_joined" = "Local schooling observed";
+"shared.activity.resident_territory_won" = "Local territory clash won";
+"shared.activity.resident_territory_lost" = "Local territory clash lost";
+"shared.activity.encounterTarget" = "Encounter target";
+"shared.activity.interactionHint" = "Transfer rows use offer time; completed interaction rows use snapshot commit time. Outcomes refer to locally owned animals after arrival, not remote health or territory writes.";

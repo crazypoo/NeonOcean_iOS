@@ -2178,3 +2178,10 @@
 
 "shared.enrollment.batch.setupKnown" = "一键自动组网（已登记设备）";
 "shared.enrollment.batch.explicitRequired" = "已有信任策略不同或已停用。请核对成员后主动应用配置。";
+
+"shared.activity.resident_defended" = "已完成本地防御";
+"shared.activity.resident_school_joined" = "已观察到本地群体会合";
+"shared.activity.resident_territory_won" = "本地领地争夺获胜";
+"shared.activity.resident_territory_lost" = "本地领地争夺失败";
+"shared.activity.encounterTarget" = "遭遇目标";
+"shared.activity.interactionHint" = "迁徙记录使用邀请时间，已完成行为使用快照提交时间。结果属于迁入后本地生物的实际行为，并非远程修改血量或领地。";
