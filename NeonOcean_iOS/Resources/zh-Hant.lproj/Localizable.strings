@@ -2059,7 +2059,7 @@
 "shared.control.retainedResidentHistory" = "已保留生物遷徙事件：%d";
 
 "shared.lifecycle.title" = "遷出生物";
-"shared.lifecycle.hint" = "選擇最近六個已驗證的遷出個體，接收海域必須在線。";
+"shared.lifecycle.hint" = "選擇已驗證的遷出個體。查詢生命狀態時，接收海域必須在線。";
 "shared.lifecycle.noDepartures" = "沒有可查詢的已驗證遷出個體，或共享已暫停。";
 "shared.lifecycle.unavailable" = "生命狀態不可用";
 "shared.lifecycle.alive" = "存活";
@@ -2069,3 +2069,5 @@
 "shared.lifecycle.unknown" = "生命狀態未知";
 "shared.lifecycle.cause" = "記錄的死亡原因";
 "shared.lifecycle.carcass" = "含屍體資源的事務";
+"shared.lifecycle.nextPage" = "更早的遷出記錄";
+"shared.lifecycle.firstPage" = "返回最新記錄";
