@@ -420,6 +420,20 @@ nonisolated struct NOSharedStatusV1: Decodable, Sendable {
             }
         }
     }
+    struct RosterStatus: Decodable, Sendable {
+        let approved:Int
+        let compatibleOnline:Int
+        let matching:Int
+        let different:Int
+        let legacy:Int
+        func validate(members:Int) throws {
+            guard (1...4).contains(approved),
+                  (0...min(approved,members)).contains(compatibleOnline),
+                  [matching,different,legacy].allSatisfy({(0...4).contains($0)}),
+                  matching+different+legacy==compatibleOnline else { throw NOLifeFailure.invalid }
+        }
+    }
+    let rosterStatus:RosterStatus?
     let eventFeed:EventFeed?
     let displayLayout:DisplayLayout?
     let available:Bool
@@ -433,7 +447,7 @@ nonisolated struct NOSharedStatusV1: Decodable, Sendable {
     func validate() throws {
         guard version==1,!ecologyWrites else { throw NOLifeFailure.invalid }
         if !available {
-            guard state==nil,members==nil,visitors==nil,visitorLimit==nil,regions==nil,displayLayout==nil,eventFeed==nil else { throw NOLifeFailure.invalid }
+            guard state==nil,members==nil,visitors==nil,visitorLimit==nil,regions==nil,displayLayout==nil,eventFeed==nil,rosterStatus==nil else { throw NOLifeFailure.invalid }
             return
         }
         guard let state,let members,let visitors,visitorLimit==32,let regions,
@@ -442,6 +456,7 @@ nonisolated struct NOSharedStatusV1: Decodable, Sendable {
               Set(regions.map(\.region)).count==regions.count,
               regions.allSatisfy({NOSharedContract.hex64($0.region) && (0...8).contains($0.visitors)}),
               regions.reduce(0,{$0+$1.visitors})==visitors else { throw NOLifeFailure.invalid }
+        try rosterStatus?.validate(members:members)
         try eventFeed?.validate()
         if let displayLayout {
             guard regions.allSatisfy(\.compatible) else { throw NOLifeFailure.invalid }
