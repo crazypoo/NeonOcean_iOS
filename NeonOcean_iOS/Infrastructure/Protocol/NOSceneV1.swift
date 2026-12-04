@@ -235,6 +235,7 @@ nonisolated enum NOSceneCommand: Sendable {
     case sharedHistory(before:NOSharedHistoryV1.Cursor?,world:NOPopulationWorld)
     case sharedActivity(before:NOSharedActivityV1.Cursor?,world:NOPopulationWorld)
     case sharedLayout(update:NOSharedLayoutV1.Update?,world:NOPopulationWorld)
+    case sharedEventReplay(after:NOSharedEventReplayV1.Cursor?,world:NOPopulationWorld)
     case observeCamera(mode:String,uuid:String?,world:NOPopulationWorld)
     case observeCameraStatus(request:String,world:NOPopulationWorld)
     case world(NOWorlds.Command)
@@ -263,7 +264,7 @@ nonisolated enum NOSceneCommand: Sendable {
 
     var expectedRevision: UInt32? {
         switch self {
-        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl,.sharedLifecycle,.sharedHistory,.sharedActivity,.sharedLayout: nil
+        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl,.sharedLifecycle,.sharedHistory,.sharedActivity,.sharedLayout,.sharedEventReplay: nil
         case .clone(_,_,_,let r),.patch(_,let r),.save(_,let r),.importScene(_,let r),.preview(_,let r),
              .cancelPreview(let r),.activate(_,let r),.delete(_,let r),.schedule(_,let r): r
         }
@@ -302,6 +303,11 @@ nonisolated enum NOSceneCommand: Sendable {
                 payload["frame"]=frame.map { String(format:"%02x",$0) }.joined()
                 payload["worldId"]=world.id;payload["worldEpoch"]=world.epoch
             }
+            return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
+        case .sharedEventReplay(let after,let world):
+            guard world.valid,after?.valid != false else { throw NOSceneFailure.invalid }
+            var payload:[String:Any]=["op":"shared_event_replay_v1","worldId":world.id,"worldEpoch":world.epoch]
+            if let after { payload["after"]=["stream":after.stream,"sequence":after.sequence] }
             return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
         case .sharedLayout(let update,let world):
             guard world.valid else { throw NOSceneFailure.invalid }
@@ -1062,5 +1068,69 @@ nonisolated struct NOSharedLayoutV1: Decodable,Sendable {
               Set(screens.map(\.slot)).count==screens.count,
               screens.allSatisfy({NOSharedLifecycleV1.validHex($0.slot) && $0.geometry?.valid != false})
         else { throw NOSceneFailure.invalid }
+    }
+}
+
+
+/// Durable sampled observation replay, not authoritative ecological events.
+nonisolated struct NOSharedEventReplayV1: Decodable,Sendable {
+    struct Cursor: Decodable,Sendable,Equatable {
+        let stream:String
+        let sequence:Int
+        var valid:Bool {
+            stream.utf8.count==32 && stream.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+            && (0...9007199254740991).contains(sequence)
+        }
+    }
+    struct Event: Decodable,Sendable {
+        let id:String
+        let sequence:Int
+        let kind:String
+        let before:Int
+        let after:Int
+        let sampledAt:Double
+        var valid:Bool {
+            let limit=["layout_changed","observation_gap"].contains(kind) ? 1 : 4
+            return NOSharedLifecycleV1.validHex(id) && (1...9007199254740991).contains(sequence)
+                && ["members_changed","regions_changed","layout_changed","observation_gap"].contains(kind)
+                && sampledAt.isFinite && sampledAt>0 && (0...limit).contains(before) && (0...limit).contains(after)
+                && (kind != "observation_gap" || (before==0 && after==1))
+        }
+    }
+    let version:Int
+    let worldId:String
+    let worldEpoch:Int
+    let ecologyWrites:Bool
+    let available:Bool
+    let stream:String?
+    let events:[Event]?
+    let cursor:Cursor?
+    let head:Int?
+    let reset:Bool?
+    let truncated:Bool?
+    let more:Bool?
+    func validate(world:NOPopulationWorld,after:Cursor?) throws {
+        guard version==1,world.valid,worldId==world.id,worldEpoch==world.epoch,!ecologyWrites,after?.valid != false else { throw NOSceneFailure.invalid }
+        if !available {
+            guard stream==nil,events==nil,cursor==nil,head==nil,reset==nil,truncated==nil,more==nil else { throw NOSceneFailure.invalid }
+            return
+        }
+        guard let stream,let events,let cursor,let head,let reset,let truncated,let more,
+              cursor.valid,cursor.stream==stream,(cursor.sequence...9007199254740991).contains(head),
+              reset==(after.map{$0.stream != stream} ?? false),more==(cursor.sequence<head),
+              events.count<=16,events.allSatisfy({$0.valid}),Set(events.map(\.id)).count==events.count else { throw NOSceneFailure.invalid }
+        if let first=events.first {
+            guard events.last?.sequence==cursor.sequence else { throw NOSceneFailure.invalid }
+            for (index,event) in events.enumerated() {
+                guard event.sequence==first.sequence+index else { throw NOSceneFailure.invalid }
+            }
+            if let after,!reset {
+                guard first.sequence>after.sequence,
+                      truncated || first.sequence==after.sequence+1 else { throw NOSceneFailure.invalid }
+            } else if !truncated && first.sequence != 1 { throw NOSceneFailure.invalid }
+        } else {
+            guard !more,!truncated,cursor.sequence==(reset ? 0 : after?.sequence ?? 0) else { throw NOSceneFailure.invalid }
+        }
+        if more && events.count != 16 { throw NOSceneFailure.invalid }
     }
 }

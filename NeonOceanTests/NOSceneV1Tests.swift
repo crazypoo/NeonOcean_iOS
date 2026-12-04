@@ -490,4 +490,20 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         XCTAssertTrue(body["revision"] is NSNull)
         XCTAssertThrowsError(try NOSceneCommand.sharedLayout(update:.init(revision:nil,rosterRevision:a,screens:[.init(slot:a,geometry:g),.init(slot:a,geometry:g)]),world:world).encoded())
     }
+    func testSharedReplayCursorAndGap() throws {
+        let world=NOPopulationWorld(id:"legacy",epoch:7)
+        let stream=String(repeating:"a",count:32),id=String(repeating:"b",count:64)
+        let cursor=NOSharedEventReplayV1.Cursor(stream:stream,sequence:1)
+        let command=NOSceneCommand.sharedEventReplay(after:cursor,world:world)
+        XCTAssertFalse(command.isMutation)
+        let encoded=try XCTUnwrap(JSONSerialization.jsonObject(with:command.encoded()) as? [String:Any])
+        XCTAssertEqual(encoded["op"] as? String,"shared_event_replay_v1")
+        let row:[String:Any]=["id":id,"sequence":2,"kind":"observation_gap","before":0,"after":1,"sampledAt":1000]
+        let payload:[String:Any]=["version":1,"worldId":"legacy","worldEpoch":7,"ecologyWrites":false,"available":true,
+                                  "stream":stream,"events":[row],"cursor":["stream":stream,"sequence":2],
+                                  "head":2,"reset":false,"truncated":false,"more":false]
+        let page=try JSONDecoder().decode(NOSharedEventReplayV1.self,from:JSONSerialization.data(withJSONObject:payload))
+        XCTAssertNoThrow(try page.validate(world:world,after:cursor))
+        XCTAssertThrowsError(try page.validate(world:world,after:.init(stream:stream,sequence:0)))
+    }
 }

@@ -2105,3 +2105,11 @@
 "shared.calibration.saved" = "Calibration saved on this device";
 "shared.calibration.failed" = "Calibration could not be confirmed. Reload before retrying.";
 "shared.calibration.invalid" = "Invalid dimensions or pixel aspect ratio. Reopen calibration.";
+
+"shared.replay.title" = "Observation history";
+"shared.replay.hint" = "Retained observations, not ecological transactions. Events may be missing during gaps.";
+"shared.replay.reset" = "Observation stream changed.";
+"shared.replay.truncated" = "Older observations are no longer retained.";
+"shared.replay.empty" = "No retained observations.";
+"shared.replay.gap" = "Observation interrupted; changes during this interval are unknown.";
+"shared.replay.failed" = "Observation history unavailable.";

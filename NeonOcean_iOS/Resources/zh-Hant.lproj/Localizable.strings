@@ -2105,3 +2105,11 @@
 "shared.calibration.saved" = "已儲存本機校準";
 "shared.calibration.failed" = "無法確認校準結果，請重新讀取後再試。";
 "shared.calibration.invalid" = "尺寸或像素比例無效，請重新開啟校準。";
+
+"shared.replay.title" = "共享觀察歷史";
+"shared.replay.hint" = "保留的觀察記錄，不代表生態事務。中斷期間可能缺少事件。";
+"shared.replay.reset" = "觀察事件流已變更。";
+"shared.replay.truncated" = "較早的觀察記錄已超出保留範圍。";
+"shared.replay.empty" = "暫無保留的觀察記錄。";
+"shared.replay.gap" = "觀察中斷，此期間的變化未知。";
+"shared.replay.failed" = "觀察歷史暫不可用。";

@@ -402,6 +402,8 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
     private lazy var lifecycleButton=NOComponents.button(NOL10n.text("shared.lifecycle.title"),symbol:"fish") { [weak self] in self?.chooseDeparture() }
     private var activitySupported:Bool { controlSupported && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_activity_v1")==true }
     private lazy var activityButton=NOComponents.button(NOL10n.text("shared.activity.title"),symbol:"clock.arrow.circlepath") { [weak self] in self?.openActivity() }
+    private var replaySupported:Bool { controlSupported && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_event_replay_v1")==true }
+    private lazy var replayButton=NOComponents.button(NOL10n.text("shared.replay.title"),symbol:"list.bullet") { [weak self] in self?.openReplay() }
     private var layoutSupported:Bool { controlSupported && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_layout_v1")==true }
     private lazy var layoutButton=NOComponents.button(NOL10n.text("shared.calibration.title"),symbol:"display.2") { [weak self] in self?.openCalibration() }
     private lazy var escrowButton=NOComponents.button(NOL10n.text("shared.control.escrowDetails"),symbol:"list.bullet.rectangle") { [weak self] in self?.showEscrow() }
@@ -420,7 +422,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         titleSet(NOL10n.text("shared.title"))
         heading(NOL10n.text("shared.title"),detail:NOL10n.text("shared.hint"))
         controlMessage.numberOfLines=0
-        rows.axis = .vertical;rows.spacing=12;add(rows);add(refreshButton);add(escrowButton);add(lifecycleButton);add(activityButton);add(layoutButton);add(controlButton);add(controlMessage)
+        rows.axis = .vertical;rows.spacing=12;add(rows);add(refreshButton);add(escrowButton);add(lifecycleButton);add(activityButton);add(replayButton);add(layoutButton);add(controlButton);add(controlMessage)
         NotificationCenter.default.addObserver(self,selector:#selector(appBecameActive),name:UIApplication.didBecomeActiveNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(appResigningActive),name:UIApplication.willResignActiveNotification,object:nil)
         hadOwnerAccess=controlSupported
@@ -489,6 +491,8 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         lifecycleButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
         activityButton.isHidden = !activitySupported
         activityButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
+        replayButton.isHidden = !replaySupported
+        replayButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
         layoutButton.isHidden = !layoutSupported
         layoutButton.isEnabled=foreground && valid && !busy && !controlling && deviceSession.snapshot.canQueryLife
         controlButton.isHidden = !controlSupported
@@ -525,6 +529,54 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
             }
         }
         if let readAt { rows.addArrangedSubview(NOLifePresentation.field("shared.readAt",readAt.formatted(date:.omitted,time:.standard))) }
+    }
+    private func openReplay() {
+        guard foreground,valid,replaySupported,!busy,!controlling,deviceSession.snapshot.canQueryLife,let world else { return }
+        controlling=true;controlMessage.text=nil;draw()
+        loadReplay(world:world,token:visibilityToken,after:nil)
+    }
+    private func loadReplay(world:NOPopulationWorld,token:UUID,after:NOSharedEventReplayV1.Cursor?) {
+        guard foreground,valid,replaySupported,visibilityToken==token else { controlling=false;draw();return }
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let reply=try await deviceSession.queryScene(.sharedEventReplay(after:after,world:world),generation:generation)
+                let page=try NODeviceDecoder.decode(NOSharedEventReplayV1.self,from:reply.bytes)
+                try page.validate(world:world,after:after)
+                guard foreground,valid,replaySupported,visibilityToken==token else { controlling=false;draw();return }
+                guard page.available,let events=page.events,let cursor=page.cursor else { throw NOSceneFailure.invalid }
+                var lines=[NOL10n.text("shared.replay.hint")]
+                if page.reset==true { lines.append(NOL10n.text("shared.replay.reset")) }
+                if page.truncated==true { lines.append(NOL10n.text("shared.replay.truncated")) }
+                if events.isEmpty { lines.append(NOL10n.text("shared.replay.empty")) }
+                for event in events {
+                    let time=Date(timeIntervalSince1970:event.sampledAt).formatted(date:.abbreviated,time:.shortened)
+                    let detail:String
+                    if event.kind=="observation_gap" { detail=NOL10n.text("shared.replay.gap") }
+                    else if event.kind=="layout_changed" {
+                        detail=NOL10n.text("shared.events.layout_changed")+" · "+NOL10n.text(event.after==1 ? "shared.events.layoutReady":"shared.events.layoutUnavailable")
+                    } else { detail=NOL10n.text("shared.events."+event.kind)+" · "+String(event.before)+" → "+String(event.after) }
+                    lines.append(time+" · "+detail)
+                }
+                let sheet=UIAlertController(title:NOL10n.text("shared.replay.title"),message:lines.joined(separator:"\n\n"),preferredStyle:.alert)
+                if page.more==true {
+                    sheet.addAction(UIAlertAction(title:NOL10n.text("shared.lifecycle.nextPage"),style:.default) { [weak self] _ in
+                        guard let self,self.visibilityToken==token else { return }
+                        self.sharedPrompt=nil
+                        self.loadReplay(world:world,token:token,after:cursor)
+                    })
+                }
+                sheet.addAction(UIAlertAction(title:NOL10n.text("shared.control.cancel"),style:.cancel) { [weak self] _ in
+                    guard let self,self.visibilityToken==token else { return }
+                    self.sharedPrompt=nil;self.controlling=false;self.draw()
+                })
+                sharedPrompt=sheet;present(sheet,animated:true)
+            } catch {
+                controlling=false
+                if foreground,valid,replaySupported,visibilityToken==token { controlMessage.text=NOL10n.text("shared.replay.failed") }
+                draw()
+            }
+        }
     }
     private func openCalibration() {
         guard foreground,valid,layoutSupported,!busy,!controlling,deviceSession.snapshot.canQueryLife,let world else { return }
