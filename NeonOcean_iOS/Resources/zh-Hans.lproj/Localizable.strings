@@ -2198,3 +2198,9 @@
 "shared.control.contactCounts" = "跨海域接触：待确认 %d · 命中 %d · 未命中 %d · 未验证 %d";
 
 "shared.control.contactUnknownExpired" = "已过期、结果未知的接触：%d（并非已确认未命中）";
+
+"shared.activity.contactPurpose.capture" = "原生捕猎";
+"shared.activity.nativeOutcome.unconfirmed" = "执行尚未确认";
+"shared.activity.nativeOutcome.not_admitted" = "未获准执行";
+"shared.activity.nativeOutcome.injured" = "已确认原生受伤";
+"shared.activity.nativeOutcome.killed" = "已确认原生死亡";

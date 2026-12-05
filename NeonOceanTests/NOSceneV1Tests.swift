@@ -4,6 +4,29 @@ import CryptoKit
 @testable import NeonOcean_iOS
 
 nonisolated final class NOSceneV1Tests: XCTestCase {
+    func testNativeCaptureHistoryOptInAndOutcome() throws {
+        let world=NOPopulationWorld(id:"legacy",epoch:7)
+        XCTAssertThrowsError(try NOSceneCommand.sharedEncounterHistory(before:nil,world:world,includeNativeCapture:true).encoded())
+        let cmd=NOSceneCommand.sharedEncounterHistory(before:nil,world:world,includeContacts:true,includeContactSpecies:true,includeNativeCapture:true)
+        let body=try XCTUnwrap(JSONSerialization.jsonObject(with:cmd.encoded()) as? [String:Any])
+        XCTAssertEqual(body["includeNativeCapture"] as? Bool,true)
+        var row:[String:Any]=["id":String(repeating:"a",count:64),"request":String(repeating:"b",count:64),
+            "kind":"contact_hit","peer":String(repeating:"c",count:64),"issuedAt":1000,
+            "resident":["subject":"00000000-0000-4000-8000-000000000001","species":"orca","generation":0],
+            "encounterTarget":"00000000-0000-4000-8000-000000000002","contactPurpose":"capture",
+            "contactRole":"target","contactTargetSpecies":"seal","nativeOutcome":"killed"]
+        func valid(_ value:[String:Any]) throws -> Bool {
+            try JSONDecoder().decode(NOSharedActivityV1.Event.self,from:JSONSerialization.data(withJSONObject:value)).valid
+        }
+        XCTAssertTrue(try valid(row))
+        row["nativeOutcome"]="unconfirmed"
+        XCTAssertTrue(try valid(row))
+        row["kind"]="contact_miss";row["nativeOutcome"]="killed"
+        XCTAssertFalse(try valid(row))
+        row["nativeOutcome"]="not_admitted"
+        XCTAssertTrue(try valid(row))
+    }
+
     func testSharedIndependentV1HandshakeAndPhoneCommandIsolation() throws {
         XCTAssertEqual(NOSharedContract.service,"_neonshare._tcp")
         XCTAssertEqual(NOSharedContract.version,1)

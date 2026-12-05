@@ -432,7 +432,7 @@ nonisolated enum NOSceneCommand: Sendable {
     case sharedLifecycle(id:String,world:NOPopulationWorld)
     case sharedHistory(before:NOSharedHistoryV1.Cursor?,world:NOPopulationWorld)
     case sharedActivity(before:NOSharedActivityV1.Cursor?,world:NOPopulationWorld)
-    case sharedEncounterHistory(before:NOSharedActivityV1.Cursor?,world:NOPopulationWorld,includeBreeding:Bool=false,includeInteractions:Bool=false,includeContacts:Bool=false,includeContactSpecies:Bool=false)
+    case sharedEncounterHistory(before:NOSharedActivityV1.Cursor?,world:NOPopulationWorld,includeBreeding:Bool=false,includeInteractions:Bool=false,includeContacts:Bool=false,includeContactSpecies:Bool=false,includeNativeCapture:Bool=false)
     case sharedLayout(update:NOSharedLayoutV1.Update?,world:NOPopulationWorld)
     case sharedEventReplay(after:NOSharedEventReplayV1.Cursor?,world:NOPopulationWorld)
     case observeCamera(mode:String,uuid:String?,world:NOPopulationWorld)
@@ -529,13 +529,14 @@ nonisolated enum NOSceneCommand: Sendable {
                 }
             }
             return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
-        case .sharedEncounterHistory(let before,let world,let includeBreeding,let includeInteractions,let includeContacts,let includeContactSpecies):
-            guard world.valid,before?.valid != false,!includeContactSpecies || includeContacts else { throw NOSceneFailure.invalid }
+        case .sharedEncounterHistory(let before,let world,let includeBreeding,let includeInteractions,let includeContacts,let includeContactSpecies,let includeNativeCapture):
+            guard world.valid,before?.valid != false,!includeContactSpecies || includeContacts, !includeNativeCapture || (includeContacts && includeContactSpecies) else { throw NOSceneFailure.invalid }
             var payload:[String:Any]=["op":"shared_encounter_history_v1","worldId":world.id,"worldEpoch":world.epoch]
             if includeBreeding { payload["includeBreeding"]=true }
             if includeInteractions { payload["includeInteractions"]=true }
             if includeContacts { payload["includeContacts"]=true }
             if includeContactSpecies { payload["includeContactSpecies"]=true }
+            if includeNativeCapture { payload["includeNativeCapture"]=true }
             if let before { payload["before"]=["id":before.id,"issuedAt":before.issuedAt] }
             return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
         case .sharedActivity(let before,let world):
@@ -1236,6 +1237,7 @@ nonisolated struct NOSharedActivityV1: Decodable,Sendable {
         let contactPurpose:String?
         let contactRole:String?
         let contactTargetSpecies:String?
+        let nativeOutcome:String?
         var isIndependentContact:Bool { ["contact_attempted","contact_hit","contact_miss"].contains(kind) }
         var isExtendedInteraction:Bool { ["resident_defended","resident_school_joined","resident_territory_won","resident_territory_lost"].contains(kind) }
         var cursor:Cursor { .init(id:id,issuedAt:issuedAt) }
@@ -1253,8 +1255,15 @@ nonisolated struct NOSharedActivityV1: Decodable,Sendable {
             } else if encounterTarget != nil { return false }
             if isIndependentContact {
                 guard let resident,resource==nil,resident.generation==0,let contactPurpose,let contactRole,
-                      ["pursuit","defense"].contains(contactPurpose),["source","target"].contains(contactRole),
+                      ["pursuit","defense","capture"].contains(contactPurpose),["source","target"].contains(contactRole),
                       kind != "contact_attempted" || contactRole=="source" else { return false }
+                if contactPurpose=="capture" {
+                    guard let nativeOutcome,["unconfirmed","not_admitted","injured","killed"].contains(nativeOutcome),
+                          resident.species=="orca",contactTargetSpecies != nil else { return false }
+                    if kind=="contact_miss" { guard nativeOutcome=="not_admitted" else { return false } }
+                    else if kind=="contact_attempted" { guard nativeOutcome=="unconfirmed" else { return false } }
+                    else { guard nativeOutcome != "not_admitted" else { return false } }
+                } else if nativeOutcome != nil { return false }
                 guard let targetSpecies=contactTargetSpecies else {
                     return resident.species==(contactPurpose=="pursuit" ? "orca":"humpback_whale")
                 }
@@ -1263,10 +1272,11 @@ nonisolated struct NOSharedActivityV1: Decodable,Sendable {
                 let turtles:Set<String> = ["sea_turtle","green_sea_turtle","hawksbill_turtle"]
                 let pinnipeds:Set<String> = ["seal","gray_seal","harp_seal","ringed_seal","bearded_seal","hooded_seal",
                     "hawaiian_monk_seal","leopard_seal","crabeater_seal","weddell_seal","southern_elephant_seal","california_sea_lion"]
+                if contactPurpose=="capture" { return pinnipeds.contains(targetSpecies) }
                 if resident.species=="orca" { return pinnipeds.contains(targetSpecies) || sharks.contains(targetSpecies) || turtles.contains(targetSpecies) }
                 return sharks.contains(resident.species) && (pinnipeds.contains(targetSpecies) || turtles.contains(targetSpecies))
             }
-            guard contactPurpose==nil,contactRole==nil,contactTargetSpecies==nil else { return false }
+            guard contactPurpose==nil,contactRole==nil,contactTargetSpecies==nil,nativeOutcome==nil else { return false }
             switch kind {
             case "resident_export","resident_import","resident_delivery","resident_refusal","resident_refund",
                  "resident_encounter","resident_injured","resident_killed","resident_courtship","resident_conception","resident_birth","resident_brood_loss",

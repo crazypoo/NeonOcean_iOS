@@ -692,22 +692,24 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
         let interactions=extended && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_interaction_history_v1")==true
         let contacts=extended && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_contact_history_v1")==true
         let contactSpecies=contacts && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_contact_species_v2")==true
-        loadActivity(world:world,token:visibilityToken,before:nil,extended:extended,breeding:breeding,interactions:interactions,contacts:contacts,contactSpecies:contactSpecies)
+        let nativeCapture=contactSpecies && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_native_capture_history_v1")==true
+        loadActivity(world:world,token:visibilityToken,before:nil,extended:extended,breeding:breeding,interactions:interactions,contacts:contacts,contactSpecies:contactSpecies,nativeCapture:nativeCapture)
     }
-    private func loadActivity(world:NOPopulationWorld,token:UUID,before:NOSharedActivityV1.Cursor?,extended:Bool,breeding:Bool,interactions:Bool,contacts:Bool,contactSpecies:Bool) {
+    private func loadActivity(world:NOPopulationWorld,token:UUID,before:NOSharedActivityV1.Cursor?,extended:Bool,breeding:Bool,interactions:Bool,contacts:Bool,contactSpecies:Bool,nativeCapture:Bool) {
         guard foreground,valid,activitySupported,visibilityToken==token else { finishSharedOperation(token:token);return }
         guard (deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_encounter_history_v1")==true)==extended,
               (extended && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_breeding_history_v1")==true)==breeding,
               (extended && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_interaction_history_v1")==true)==interactions,
               (extended && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_contact_history_v1")==true)==contacts,
-                       (contacts && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_contact_species_v2")==true)==contactSpecies else {
+                       (contacts && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_contact_species_v2")==true)==contactSpecies,
+                       (contactSpecies && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_native_capture_history_v1")==true)==nativeCapture else {
             controlMessage.text=NOL10n.text("shared.activity.unavailable")
             finishSharedOperation(token:token);return
         }
         Task { [weak self] in
             guard let self else { return }
             do {
-                let command:NOSceneCommand=extended ? .sharedEncounterHistory(before:before,world:world,includeBreeding:breeding,includeInteractions:interactions,includeContacts:contacts,includeContactSpecies:contactSpecies) : .sharedActivity(before:before,world:world)
+                let command:NOSceneCommand=extended ? .sharedEncounterHistory(before:before,world:world,includeBreeding:breeding,includeInteractions:interactions,includeContacts:contacts,includeContactSpecies:contactSpecies,includeNativeCapture:nativeCapture) : .sharedActivity(before:before,world:world)
                 let reply=try await deviceSession.queryScene(command,generation:generation)
                 let page=try NODeviceDecoder.decode(NOSharedActivityV1.self,from:reply.bytes)
                 try page.validate(world:world,before:before)
@@ -717,13 +719,15 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                       (extended && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_interaction_history_v1")==true)==interactions,
                       (extended && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_contact_history_v1")==true)==contacts,
                        (contacts && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_contact_species_v2")==true)==contactSpecies,
+                       (contactSpecies && deviceSession.snapshot.dashboard.info?.capabilities.contains("shared_native_capture_history_v1")==true)==nativeCapture,
                       page.available,let events=page.events,breeding || events.allSatisfy({$0.mother==nil && $0.offspring==nil}),
                       interactions || events.allSatisfy({!$0.isExtendedInteraction}),
                       contacts || events.allSatisfy({!$0.isIndependentContact}),
+                      nativeCapture || events.allSatisfy({$0.nativeOutcome==nil}),
                        events.allSatisfy({!$0.isIndependentContact || ($0.contactTargetSpecies != nil)==contactSpecies}) else { throw NOSceneFailure.invalid }
                 var lines:[String]=[]
                 for event in events {
-                    let name=NOL10n.text("shared.activity."+event.kind)
+                    let name=NOL10n.text(event.nativeOutcome.map { "shared.activity.nativeOutcome."+$0 } ?? ("shared.activity."+event.kind))
                     let time=Date(timeIntervalSince1970:event.issuedAt).formatted(date:.abbreviated,time:.shortened)
                     var subject=""
                     if let resident=event.resident {
@@ -750,14 +754,14 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                     sheet.addAction(UIAlertAction(title:NOL10n.text("shared.lifecycle.nextPage"),style:.default) { [weak self] _ in
                         guard let self,self.visibilityToken==token else { return }
                         self.sharedPrompt=nil
-                        self.loadActivity(world:world,token:token,before:next,extended:extended,breeding:breeding,interactions:interactions,contacts:contacts,contactSpecies:contactSpecies)
+                        self.loadActivity(world:world,token:token,before:next,extended:extended,breeding:breeding,interactions:interactions,contacts:contacts,contactSpecies:contactSpecies,nativeCapture:nativeCapture)
                     })
                 }
                 if before != nil {
                     sheet.addAction(UIAlertAction(title:NOL10n.text("shared.lifecycle.firstPage"),style:.default) { [weak self] _ in
                         guard let self,self.visibilityToken==token else { return }
                         self.sharedPrompt=nil
-                        self.loadActivity(world:world,token:token,before:nil,extended:extended,breeding:breeding,interactions:interactions,contacts:contacts,contactSpecies:contactSpecies)
+                        self.loadActivity(world:world,token:token,before:nil,extended:extended,breeding:breeding,interactions:interactions,contacts:contacts,contactSpecies:contactSpecies,nativeCapture:nativeCapture)
                     })
                 }
                 sheet.addAction(UIAlertAction(title:NOL10n.text("shared.control.cancel"),style:.cancel) { [weak self] _ in

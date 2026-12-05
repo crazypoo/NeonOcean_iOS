@@ -2198,3 +2198,9 @@
 "shared.control.contactCounts" = "Boundary contacts — awaiting confirmation %d · hits %d · misses %d · unverified %d";
 
 "shared.control.contactUnknownExpired" = "Expired contacts with unknown outcomes: %d (not confirmed misses)";
+
+"shared.activity.contactPurpose.capture" = "Native capture";
+"shared.activity.nativeOutcome.unconfirmed" = "Execution unconfirmed";
+"shared.activity.nativeOutcome.not_admitted" = "Not admitted";
+"shared.activity.nativeOutcome.injured" = "Native injury confirmed";
+"shared.activity.nativeOutcome.killed" = "Native death confirmed";
