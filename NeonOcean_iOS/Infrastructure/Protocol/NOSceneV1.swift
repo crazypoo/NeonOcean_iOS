@@ -1326,6 +1326,7 @@ nonisolated struct NOSharedActivityV1: Decodable,Sendable {
                     return abs(after-max(min(before,45),before-min(4,Double(units)/2_000_000)))<=0.000001
                 case "expired": return at>=expiresAt && before==nil && after==nil
                 case "unavailable": return at<expiresAt && before==nil && after==nil
+                case "legacy_unconfirmed": return at==issuedAt && before==nil && after==nil
                 default:return false
                 }
             }

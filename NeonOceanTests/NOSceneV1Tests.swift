@@ -25,6 +25,10 @@ nonisolated final class NOSceneV1Tests: XCTestCase {
         counter["after"]=86;counter["at"]=1120;row["counterResult"]=counter;XCTAssertFalse(try valid())
         counter["status"]="expired";counter["before"]=NSNull();counter["after"]=NSNull()
         row["counterResult"]=counter;XCTAssertTrue(try valid())
+        counter["status"]="legacy_unconfirmed";counter["at"]=1000
+        row["counterResult"]=counter;XCTAssertTrue(try valid())
+        counter["after"]=86;row["counterResult"]=counter;XCTAssertFalse(try valid())
+        counter["after"]=NSNull();row["counterResult"]=counter
         row.removeValue(forKey:"defenseResult");XCTAssertFalse(try valid())
     }
 

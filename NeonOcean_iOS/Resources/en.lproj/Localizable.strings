@@ -2229,3 +2229,4 @@
 "shared.activity.counterStatus.expired" = "Expired";
 "shared.activity.counterStatus.unavailable" = "Unavailable";
 "shared.activity.contactPurpose.guard" = "Protective interception";
+"shared.activity.counterStatus.legacy_unconfirmed" = "Historical outcome unconfirmed";

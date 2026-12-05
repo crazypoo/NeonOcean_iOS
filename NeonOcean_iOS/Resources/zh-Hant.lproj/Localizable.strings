@@ -2229,3 +2229,4 @@
 "shared.activity.counterStatus.expired" = "已過期";
 "shared.activity.counterStatus.unavailable" = "不可用";
 "shared.activity.contactPurpose.guard" = "保護攔截";
+"shared.activity.counterStatus.legacy_unconfirmed" = "歷史結果未確認";
