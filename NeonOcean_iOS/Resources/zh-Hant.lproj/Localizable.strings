@@ -2218,3 +2218,14 @@
 "shared.activity.shareStatus.settled" = "已交割";
 "shared.activity.shareStatus.refunded" = "已退款";
 "shared.activity.shareStatus.unavailable" = "不可用";
+
+"shared.activity.defenseResult" = "聯合防禦";
+"shared.activity.threat" = "威脅來源";
+"shared.activity.preventedDamage" = "實際減傷";
+"shared.activity.counterResult" = "反擊";
+"shared.activity.counterStatus.applied" = "已執行";
+"shared.activity.counterStatus.remote_unexecuted" = "等待威脅所有者確認";
+"shared.activity.counterStatus.not_requested" = "未請求";
+"shared.activity.counterStatus.expired" = "已過期";
+"shared.activity.counterStatus.unavailable" = "不可用";
+"shared.activity.contactPurpose.guard" = "保護攔截";

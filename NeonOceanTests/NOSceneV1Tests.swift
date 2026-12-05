@@ -4,6 +4,30 @@ import CryptoKit
 @testable import NeonOcean_iOS
 
 nonisolated final class NOSceneV1Tests: XCTestCase {
+    func testRemoteCounterResultValidation() throws {
+        func h(_ c:Character)->String { String(repeating:String(c),count:64) }
+        let hunter="00000000-0000-4000-8000-000000000001"
+        let prey="00000000-0000-4000-8000-000000000002"
+        let guardID="00000000-0000-4000-8000-000000000003"
+        let defense:[String:Any]=["protected":prey,"threat":hunter,"contributions":[["subject":guardID,"units":8_400_000]],
+            "counterState":"remote_unexecuted","counter":NSNull()]
+        var counter:[String:Any]=["aggregate":h("d"),"subject":hunter,"owner":h("e"),"scope":h("f"),"authorization":h("a"),
+            "units":8_400_000,"issuedAt":1000,"expiresAt":1120,"at":1001,"status":"applied","before":90,"after":86]
+        var row:[String:Any]=["id":h("a"),"request":h("b"),"kind":"contact_hit","peer":h("c"),"issuedAt":1000,
+            "resident":["subject":hunter,"species":"orca","generation":0],"encounterTarget":prey,"contactPurpose":"capture",
+            "contactRole":"source","contactTargetSpecies":"seal","nativeOutcome":"injured","defenseResult":defense]
+        func valid() throws -> Bool {
+            try JSONDecoder().decode(NOSharedActivityV1.Event.self,from:JSONSerialization.data(withJSONObject:row)).valid
+        }
+        XCTAssertTrue(try valid())
+        row["counterResult"]=counter;XCTAssertTrue(try valid())
+        counter["after"]=85;row["counterResult"]=counter;XCTAssertFalse(try valid())
+        counter["after"]=86;counter["at"]=1120;row["counterResult"]=counter;XCTAssertFalse(try valid())
+        counter["status"]="expired";counter["before"]=NSNull();counter["after"]=NSNull()
+        row["counterResult"]=counter;XCTAssertTrue(try valid())
+        row.removeValue(forKey:"defenseResult");XCTAssertFalse(try valid())
+    }
+
     func testCooperativeDetailAndCancelledExecution() throws {
         func h(_ c:Character)->String { String(repeating:String(c),count:64) }
         let hunter="00000000-0000-4000-8000-000000000001"

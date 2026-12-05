@@ -1272,13 +1272,82 @@ nonisolated struct NOSharedActivityV1: Decodable,Sendable {
                 shares.reduce(0) { $0+$1.units }<=25_000_000
             }
         }
+        struct DefenseResult: Decodable,Sendable {
+            struct Contribution: Decodable,Sendable {
+                let subject:UUID
+                let units:Int
+            }
+            struct LocalCounter: Decodable,Sendable {
+                let subject:UUID
+                let before:Double
+                let after:Double
+            }
+            let protected:UUID
+            let threat:UUID
+            let contributions:[Contribution]
+            let counterState:String
+            let counter:LocalCounter?
+            var units:Int { contributions.reduce(0) { $0+$1.units } }
+            var valid:Bool {
+                guard protected != threat, (1...3).contains(contributions.count),
+                    contributions.allSatisfy({ (0...22_400_000).contains($0.units) && $0.subject != protected && $0.subject != threat }),
+                    Set(contributions.map(\.subject)).count==contributions.count,units<=22_400_000 else { return false }
+                switch counterState {
+                case "applied":
+                    guard let counter,counter.subject==threat,counter.before.isFinite,counter.after.isFinite,
+                        (0...100).contains(counter.before),(0...counter.before).contains(counter.after) else { return false }
+                    return abs(counter.after-max(min(counter.before,45),counter.before-min(4,Double(units)/2_000_000)))<=0.000001
+                case "remote_unexecuted","not_requested": return counter==nil
+                default:return false
+                }
+            }
+        }
+        struct CounterResult: Decodable,Sendable {
+            let aggregate:String
+            let subject:UUID
+            let owner:String
+            let scope:String
+            let authorization:String
+            let units:Int
+            let issuedAt:Double
+            let expiresAt:Double
+            let at:Double
+            let status:String
+            let before:Double?
+            let after:Double?
+            var valid:Bool {
+                guard [aggregate,owner,scope,authorization].allSatisfy({ NOSharedLifecycleV1.validHex($0) }),
+                    (0...22_400_000).contains(units),issuedAt.isFinite,expiresAt.isFinite,at.isFinite,
+                    issuedAt>=0,at>=issuedAt,expiresAt==issuedAt+120 else { return false }
+                switch status {
+                case "applied":
+                    guard at<expiresAt,let before,let after,before.isFinite,after.isFinite,
+                        (0.001...100).contains(before),(0...before).contains(after) else { return false }
+                    return abs(after-max(min(before,45),before-min(4,Double(units)/2_000_000)))<=0.000001
+                case "expired": return at>=expiresAt && before==nil && after==nil
+                case "unavailable": return at<expiresAt && before==nil && after==nil
+                default:return false
+                }
+            }
+        }
         let nativeOutcome:String?
         let cooperativeDetail:CooperativeDetail?
+        let defenseResult:DefenseResult?
+        let counterResult:CounterResult?
         var isIndependentContact:Bool { ["contact_attempted","contact_hit","contact_miss"].contains(kind) }
         var isExtendedInteraction:Bool { ["resident_defended","resident_school_joined","resident_territory_won","resident_territory_lost"].contains(kind) }
         var cursor:Cursor { .init(id:id,issuedAt:issuedAt) }
         var valid:Bool {
             guard cursor.valid,NOSharedLifecycleV1.validHex(request),NOSharedLifecycleV1.validHex(peer) else { return false }
+            if let defense=defenseResult {
+                guard defense.valid,isIndependentContact,["capture","guard"].contains(contactPurpose ?? ""),kind=="contact_hit",
+                    defense.protected==encounterTarget,["injured","killed"].contains(nativeOutcome ?? "") else { return false }
+                if let counter=counterResult {
+                    guard counter.valid,defense.counterState=="remote_unexecuted",counter.subject==defense.threat,
+                        counter.units==defense.units,cooperativeDetail?.aggregate==nil || cooperativeDetail?.aggregate==counter.aggregate,
+                        contactRole != "source" || (resident?.subject==counter.subject && contactPurpose=="capture") else { return false }
+                }
+            } else if counterResult != nil { return false }
             if let detail=cooperativeDetail {
                 guard detail.valid, detail.planRequest==request, contactPurpose=="capture",contactRole=="target",
                     let nativeOutcome, ["injured","killed","not_executed"].contains(nativeOutcome),
@@ -1298,11 +1367,12 @@ nonisolated struct NOSharedActivityV1: Decodable,Sendable {
             } else if encounterTarget != nil { return false }
             if isIndependentContact {
                 guard let resident,resource==nil,resident.generation==0,let contactPurpose,let contactRole,
-                      ["pursuit","defense","capture"].contains(contactPurpose),["source","target"].contains(contactRole),
+                      ["pursuit","defense","capture","guard"].contains(contactPurpose),["source","target"].contains(contactRole),
                       kind != "contact_attempted" || contactRole=="source" else { return false }
-                if contactPurpose=="capture" {
+                if contactPurpose=="capture" || contactPurpose=="guard" {
                     guard let nativeOutcome,["unconfirmed","not_admitted","not_executed","injured","killed"].contains(nativeOutcome),
-                          resident.species=="orca",contactTargetSpecies != nil else { return false }
+                          resident.species==(contactPurpose=="guard" ? "humpback_whale":"orca"),contactTargetSpecies != nil,
+                          contactPurpose != "guard" || contactRole=="source" else { return false }
                     if kind=="contact_miss" { guard ["not_admitted","not_executed"].contains(nativeOutcome) else { return false } }
                     else if kind=="contact_attempted" { guard nativeOutcome=="unconfirmed" else { return false } }
                     else { guard ["unconfirmed","injured","killed"].contains(nativeOutcome) else { return false } }
@@ -1315,7 +1385,7 @@ nonisolated struct NOSharedActivityV1: Decodable,Sendable {
                 let turtles:Set<String> = ["sea_turtle","green_sea_turtle","hawksbill_turtle"]
                 let pinnipeds:Set<String> = ["seal","gray_seal","harp_seal","ringed_seal","bearded_seal","hooded_seal",
                     "hawaiian_monk_seal","leopard_seal","crabeater_seal","weddell_seal","southern_elephant_seal","california_sea_lion"]
-                if contactPurpose=="capture" { return pinnipeds.contains(targetSpecies) }
+                if contactPurpose=="capture" || contactPurpose=="guard" { return pinnipeds.contains(targetSpecies) }
                 if resident.species=="orca" { return pinnipeds.contains(targetSpecies) || sharks.contains(targetSpecies) || turtles.contains(targetSpecies) }
                 return sharks.contains(resident.species) && (pinnipeds.contains(targetSpecies) || turtles.contains(targetSpecies))
             }

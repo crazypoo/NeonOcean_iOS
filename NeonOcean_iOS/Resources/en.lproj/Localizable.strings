@@ -2218,3 +2218,14 @@
 "shared.activity.shareStatus.settled" = "Settled";
 "shared.activity.shareStatus.refunded" = "Refunded";
 "shared.activity.shareStatus.unavailable" = "Unavailable";
+
+"shared.activity.defenseResult" = "Joint defense";
+"shared.activity.threat" = "Threat";
+"shared.activity.preventedDamage" = "Damage prevented";
+"shared.activity.counterResult" = "Counterstrike";
+"shared.activity.counterStatus.applied" = "Applied";
+"shared.activity.counterStatus.remote_unexecuted" = "Awaiting threat-owner confirmation";
+"shared.activity.counterStatus.not_requested" = "Not requested";
+"shared.activity.counterStatus.expired" = "Expired";
+"shared.activity.counterStatus.unavailable" = "Unavailable";
+"shared.activity.contactPurpose.guard" = "Protective interception";

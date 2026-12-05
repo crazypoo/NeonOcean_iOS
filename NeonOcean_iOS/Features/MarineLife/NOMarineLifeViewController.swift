@@ -723,7 +723,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                       page.available,let events=page.events,breeding || events.allSatisfy({$0.mother==nil && $0.offspring==nil}),
                       interactions || events.allSatisfy({!$0.isExtendedInteraction}),
                       contacts || events.allSatisfy({!$0.isIndependentContact}),
-                      nativeCapture || events.allSatisfy({$0.nativeOutcome==nil && $0.resource?.captureShare==nil && $0.cooperativeDetail==nil}),
+                      nativeCapture || events.allSatisfy({$0.nativeOutcome==nil &&  $0.resource?.captureShare==nil && $0.cooperativeDetail==nil && $0.defenseResult==nil && $0.counterResult==nil}),
                        events.allSatisfy({!$0.isIndependentContact || ($0.contactTargetSpecies != nil)==contactSpecies}) else { throw NOSceneFailure.invalid }
                 var lines:[String]=[]
                 for event in events {
@@ -759,6 +759,18 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                             let mass=(Double(share.units)/1_000_000).formatted(.number.precision(.fractionLength(0...6)))
                             subject+="\n"+String(share.actor.uuidString.prefix(8))+" · "+String(share.owner.prefix(8))+" · "+mass+" · "+NOL10n.text("shared.activity.shareStatus."+share.status)
                             subject+="\n"+NOL10n.text("shared.activity.nutritionShare")+" "+String(share.shareId.prefix(12))
+                        }
+                    }
+                    if let defense=event.defenseResult {
+                        subject+="\n"+NOL10n.text("shared.activity.defenseResult")+" · "+NOL10n.text("shared.activity.threat")+" "+String(defense.threat.uuidString.prefix(8))
+                        for contribution in defense.contributions {
+                            let prevented=(Double(contribution.units)/1_000_000).formatted(.number.precision(.fractionLength(0...6)))
+                            subject+="\n"+String(contribution.subject.uuidString.prefix(8))+" · "+NOL10n.text("shared.activity.preventedDamage")+" "+prevented
+                        }
+                        let status=event.counterResult?.status ?? defense.counterState
+                        subject+="\n"+NOL10n.text("shared.activity.counterResult")+" · "+NOL10n.text("shared.activity.counterStatus."+status)
+                        if let before=event.counterResult?.before ?? defense.counter?.before,let after=event.counterResult?.after ?? defense.counter?.after {
+                            subject+=" · "+before.formatted(.number.precision(.fractionLength(0...6)))+" → "+after.formatted(.number.precision(.fractionLength(0...6)))
                         }
                     }
                     lines.append(time+" · "+name+"\n"+subject+" · "+String(event.peer.prefix(8)))
