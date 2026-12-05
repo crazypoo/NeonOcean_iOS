@@ -35,6 +35,14 @@ final class NOSettingsViewController: NODeviceAwareViewController {
             }
         ]))
         add(NOComponents.card([
+            NOComponents.row(title: NOL10n.text("settings.notifications"), detail: NOL10n.text("settings.notifications.detail"), symbol: "bell") { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    let granted = await NOAppPushCenter.shared.requestAuthorization()
+                    let key = granted ? "settings.notifications.enabled" : "settings.notifications.denied"
+                    NOComponents.alert(from: self, title: NOL10n.text("settings.notifications"), message: NOL10n.text(key))
+                }
+            },
             NOComponents.row(title: NOL10n.text("settings.diagnostics"), detail: NOL10n.text("settings.diagnostics.detail"), symbol: "waveform.path.ecg", action: openDiagnostics),
             NOComponents.row(title: NOL10n.text("settings.language"), detail: NOL10n.text("settings.language.detail"), symbol: "globe") {
                 guard let url = URL(string: UIApplication.openSettingsURLString) else { return }

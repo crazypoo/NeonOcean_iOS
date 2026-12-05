@@ -338,8 +338,11 @@ nonisolated enum NOSharedIdentity {
 }
 
 
-/// Redacted paired-device status. Counts represent ephemeral guest
+/// English: Redacted paired-device status. Counts represent ephemeral guest
 /// projections, never a merged resident roster or ecological authority.
+/// Español: Estado redactado del dispositivo emparejado. Los conteos representan
+/// proyecciones efímeras de visitantes, nunca un registro residente fusionado ni autoridad ecológica.
+/// 中文：脱敏的配对设备状态。计数只表示临时访客投影，永远不是合并的常驻生物名册或生态权限。
 nonisolated struct NOSharedStatusV1: Decodable, Sendable {
     struct Region: Decodable, Sendable {
         let region:String
@@ -438,6 +441,7 @@ nonisolated struct NOSharedStatusV1: Decodable, Sendable {
     let displayLayout:DisplayLayout?
     let displayTileAgreement:Bool?
     let displayTilePresented:Bool?
+    let closure46:NOSharedClosure46V1?
     let available:Bool
     let version:Int
     let ecologyWrites:Bool
@@ -449,7 +453,7 @@ nonisolated struct NOSharedStatusV1: Decodable, Sendable {
     func validate() throws {
         guard version==1,!ecologyWrites else { throw NOLifeFailure.invalid }
         if !available {
-            guard state==nil,members==nil,visitors==nil,visitorLimit==nil,regions==nil,displayLayout==nil,eventFeed==nil,rosterStatus==nil,displayTileAgreement==nil,displayTilePresented==nil else { throw NOLifeFailure.invalid }
+            guard state==nil,members==nil,visitors==nil,visitorLimit==nil,regions==nil,displayLayout==nil,eventFeed==nil,rosterStatus==nil,displayTileAgreement==nil,displayTilePresented==nil,closure46==nil else { throw NOLifeFailure.invalid }
             return
         }
         guard let state,let members,let visitors,visitorLimit==32,let regions,
@@ -460,6 +464,7 @@ nonisolated struct NOSharedStatusV1: Decodable, Sendable {
               regions.reduce(0,{$0+$1.visitors})==visitors else { throw NOLifeFailure.invalid }
         try rosterStatus?.validate(members:members)
         try eventFeed?.validate()
+        try closure46?.validate()
         if displayTileAgreement != nil && displayLayout == nil { throw NOLifeFailure.invalid }
         if displayTilePresented != nil && displayTileAgreement == nil { throw NOLifeFailure.invalid }
         if displayTilePresented == true && displayTileAgreement != true { throw NOLifeFailure.invalid }

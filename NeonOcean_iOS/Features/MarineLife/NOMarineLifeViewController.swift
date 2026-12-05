@@ -522,6 +522,23 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
             rows.addArrangedSubview(NOLifePresentation.field("shared.roster.legacy",String(roster.legacy)))
             rows.addArrangedSubview(NOComponents.label(NOL10n.text("shared.roster.hint"),secondary:true))
         }
+        if let closure=value.closure46 {
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text("shared.closure.title"),style:.headline))
+            rows.addArrangedSubview(NOLifePresentation.field("shared.closure.phase",NOL10n.text("shared.closure.phase."+closure.phase)))
+            rows.addArrangedSubview(NOLifePresentation.field("shared.closure.members",String(closure.members)))
+            rows.addArrangedSubview(NOLifePresentation.field("shared.closure.live",String(closure.live)))
+            rows.addArrangedSubview(NOLifePresentation.field("shared.closure.partitioned",NOL10n.text(closure.partitioned ? "shared.closure.yes":"shared.closure.no")))
+            rows.addArrangedSubview(NOLifePresentation.field("shared.closure.rejoined",NOL10n.text(closure.rejoined ? "shared.closure.yes":"shared.closure.no")))
+            if let display=closure.display {
+                rows.addArrangedSubview(NOLifePresentation.field("shared.closure.display",NOL10n.text("shared.closure.display.mode."+display.mode)))
+                rows.addArrangedSubview(NOLifePresentation.field("shared.closure.presented",NOL10n.text(display.presented ? "shared.closure.yes":"shared.closure.no")))
+            }
+            if let phone=closure.phone {
+                rows.addArrangedSubview(NOComponents.label(NOL10n.text("shared.closure.phone"),style:.headline))
+                rows.addArrangedSubview(NOLifePresentation.field("shared.closure.minimumIOS",String(phone.minimumIOS)))
+                rows.addArrangedSubview(NOLifePresentation.field("shared.closure.controlRevision",String(phone.controlRevision)))
+            }
+        }
         for (index,region) in (value.regions ?? []).enumerated() {
             rows.addArrangedSubview(NOComponents.label(NOL10n.text("shared.region")+" "+String(index+1),style:.headline))
             rows.addArrangedSubview(NOLifePresentation.field("shared.compatibility",NOL10n.text(region.compatible ? "shared.match":"shared.restricted")))

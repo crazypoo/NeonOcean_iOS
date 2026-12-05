@@ -1750,7 +1750,7 @@
 "worlds.background.health" = "平均健康值";
 "worlds.background.events" = "已提交事件";
 "worlds.background.next" = "下一頁事件";
-"worlds.background.subscribe" = "儲存本機事件訂閱偏好（尚無推播）";
+"worlds.background.subscribe" = "儲存本機事件訂閱偏好（推播由獨立服務設定）";
 "worlds.background.unsubscribe" = "清除本機事件訂閱偏好";
 "worlds.background.refreshSummary" = "摘要已變更或不可用，請重新整理後讀取。";
 
@@ -2198,3 +2198,52 @@
 "shared.control.contactCounts" = "跨海域接觸：待確認 %d · 命中 %d · 未命中 %d · 未驗證 %d";
 
 "shared.control.contactUnknownExpired" = "已過期、結果未知的接觸：%d（並非已確認未命中）";
+
+"settings.notifications" = "通知";
+"settings.notifications.detail" = "要求 APNs 權限；服務端註冊獨立進行。";
+"settings.notifications.enabled" = "通知已啟用。服務端註冊與實際送達仍需獨立完成。";
+"settings.notifications.denied" = "通知尚未獲得授權。如需啟用，請前往 iOS 設定。";
+
+"push.route.title" = "NeonOcean 事件";
+"push.route.world" = "世界";
+"push.route.event" = "事件";
+"push.route.sequence" = "序列";
+"push.route.snapshot" = "快照";
+
+"shared.closure.title" = "SHARED 閉環 4–6";
+"shared.closure.phase" = "組網階段";
+"shared.closure.phase.independent" = "獨立";
+"shared.closure.phase.partitioned" = "分區";
+"shared.closure.phase.rejoining" = "重新加入";
+"shared.closure.phase.cohort_ready" = "群組就緒";
+"shared.closure.members" = "已核准成員";
+"shared.closure.live" = "上線成員";
+"shared.closure.partitioned" = "已分區";
+"shared.closure.rejoined" = "已重新加入";
+"shared.closure.yes" = "是";
+"shared.closure.no" = "否";
+"shared.closure.display" = "拼接顯示";
+"shared.closure.display.mode.local" = "本機";
+"shared.closure.display.mode.observation" = "觀察";
+"shared.closure.display.mode.stitched" = "拼接";
+"shared.closure.presented" = "已呈現";
+"shared.closure.phone" = "iOS 擁有者控制";
+"shared.closure.minimumIOS" = "最低 iOS";
+"shared.closure.controlRevision" = "控制修訂";
+
+"neonocean.push.title" = "NeonOcean";
+"neonocean.push.members_changed" = "共享成員已變更";
+"neonocean.push.regions_changed" = "共享區域已變更";
+"neonocean.push.layout_changed" = "拼接版面已變更";
+"neonocean.push.observation_gap" = "共享觀察出現間隙";
+"neonocean.push.creature_life_birth" = "觀察到新的生物出生";
+"neonocean.push.creature_life_death" = "觀察到生物死亡";
+"neonocean.push.creature_life_brood" = "觀察到繁殖活動";
+"neonocean.push.creature_life_brood_loss" = "觀察到繁殖損失";
+"neonocean.push.creature_life_courtship" = "觀察到求偶活動";
+"neonocean.push.creature_eco_capture" = "觀察到捕食";
+"neonocean.push.creature_eco_shared_capture" = "觀察到共享捕食";
+"neonocean.push.creature_eco_shared_injury" = "觀察到共享受傷";
+"neonocean.push.creature_eco_defense" = "觀察到防禦行為";
+"neonocean.push.creature_social_school" = "觀察到群體會合";
+"neonocean.push.creature_territory_clash" = "觀察到領地衝突";

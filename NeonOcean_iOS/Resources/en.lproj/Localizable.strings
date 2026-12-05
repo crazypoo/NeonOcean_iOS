@@ -1750,7 +1750,7 @@
 "worlds.background.health" = "Mean health";
 "worlds.background.events" = "Committed events";
 "worlds.background.next" = "Next event page";
-"worlds.background.subscribe" = "Save local event preference (no push yet)";
+"worlds.background.subscribe" = "Save local event preference (push delivery configured separately)";
 "worlds.background.unsubscribe" = "Clear local event preference";
 "worlds.background.refreshSummary" = "Summary changed or unavailable; refresh and read again.";
 
@@ -2198,3 +2198,52 @@
 "shared.control.contactCounts" = "Boundary contacts — awaiting confirmation %d · hits %d · misses %d · unverified %d";
 
 "shared.control.contactUnknownExpired" = "Expired contacts with unknown outcomes: %d (not confirmed misses)";
+
+"settings.notifications" = "Notifications";
+"settings.notifications.detail" = "Request APNs permission; provider registration is separate.";
+"settings.notifications.enabled" = "Notifications enabled. Provider registration and delivery remain separate.";
+"settings.notifications.denied" = "Notifications are not authorized. Review iOS Settings to enable them.";
+
+"push.route.title" = "NeonOcean event";
+"push.route.world" = "World";
+"push.route.event" = "Event";
+"push.route.sequence" = "Sequence";
+"push.route.snapshot" = "Snapshot";
+
+"shared.closure.title" = "SHARED closures 4–6";
+"shared.closure.phase" = "Mesh phase";
+"shared.closure.phase.independent" = "Independent";
+"shared.closure.phase.partitioned" = "Partitioned";
+"shared.closure.phase.rejoining" = "Rejoining";
+"shared.closure.phase.cohort_ready" = "Cohort ready";
+"shared.closure.members" = "Approved members";
+"shared.closure.live" = "Live members";
+"shared.closure.partitioned" = "Partitioned";
+"shared.closure.rejoined" = "Rejoined";
+"shared.closure.yes" = "Yes";
+"shared.closure.no" = "No";
+"shared.closure.display" = "Stitched display";
+"shared.closure.display.mode.local" = "Local";
+"shared.closure.display.mode.observation" = "Observation";
+"shared.closure.display.mode.stitched" = "Stitched";
+"shared.closure.presented" = "Presented";
+"shared.closure.phone" = "iOS owner control";
+"shared.closure.minimumIOS" = "Minimum iOS";
+"shared.closure.controlRevision" = "Control revision";
+
+"neonocean.push.title" = "NeonOcean";
+"neonocean.push.members_changed" = "Shared members changed";
+"neonocean.push.regions_changed" = "Shared regions changed";
+"neonocean.push.layout_changed" = "Stitched layout changed";
+"neonocean.push.observation_gap" = "Shared observation gap";
+"neonocean.push.creature_life_birth" = "A new creature was observed";
+"neonocean.push.creature_life_death" = "A creature death was observed";
+"neonocean.push.creature_life_brood" = "Brood activity was observed";
+"neonocean.push.creature_life_brood_loss" = "Brood loss was observed";
+"neonocean.push.creature_life_courtship" = "Courtship was observed";
+"neonocean.push.creature_eco_capture" = "A capture was observed";
+"neonocean.push.creature_eco_shared_capture" = "A shared capture was observed";
+"neonocean.push.creature_eco_shared_injury" = "A shared injury was observed";
+"neonocean.push.creature_eco_defense" = "A defense was observed";
+"neonocean.push.creature_social_school" = "Schooling was observed";
+"neonocean.push.creature_territory_clash" = "A territory clash was observed";
