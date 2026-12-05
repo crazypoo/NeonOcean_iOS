@@ -2209,3 +2209,12 @@
 "shared.activity.nutritionShare" = "Nutrition share";
 "shared.activity.captureActor" = "Hunter";
 "shared.activity.actionId" = "Paid action";
+
+"shared.activity.nativeOutcome.not_executed" = "Admitted, not executed";
+"shared.activity.cooperativeShares" = "All nutrition shares (target ledger)";
+"shared.activity.shareStatus.no_allocation" = "No allocation";
+"shared.activity.shareStatus.reserved" = "Reserved";
+"shared.activity.shareStatus.in_transit" = "In transit";
+"shared.activity.shareStatus.settled" = "Settled";
+"shared.activity.shareStatus.refunded" = "Refunded";
+"shared.activity.shareStatus.unavailable" = "Unavailable";

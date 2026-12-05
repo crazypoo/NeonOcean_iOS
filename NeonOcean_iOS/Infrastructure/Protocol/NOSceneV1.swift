@@ -1249,12 +1249,43 @@ nonisolated struct NOSharedActivityV1: Decodable,Sendable {
         let contactPurpose:String?
         let contactRole:String?
         let contactTargetSpecies:String?
+        struct CooperativeDetail: Decodable,Sendable {
+            struct Share: Decodable,Sendable {
+                let shareId:String
+                let actor:UUID
+                let owner:String
+                let units:Int
+                let status:String
+                var valid:Bool {
+                    NOSharedLifecycleV1.validHex(shareId) && NOSharedLifecycleV1.validHex(owner) &&
+                    (0...25_000_000).contains(units) &&
+                    (units==0 ? status=="no_allocation" : ["reserved","in_transit","settled","refunded","unavailable"].contains(status))
+                }
+            }
+            let planRequest:String
+            let aggregate:String
+            let shares:[Share]
+            var valid:Bool {
+                NOSharedLifecycleV1.validHex(planRequest) && NOSharedLifecycleV1.validHex(aggregate) &&
+                (1...15).contains(shares.count) && shares.allSatisfy { $0.valid } &&
+                Set(shares.map(\.shareId)).count==shares.count && Set(shares.map(\.actor)).count==shares.count &&
+                shares.reduce(0) { $0+$1.units }<=25_000_000
+            }
+        }
         let nativeOutcome:String?
+        let cooperativeDetail:CooperativeDetail?
         var isIndependentContact:Bool { ["contact_attempted","contact_hit","contact_miss"].contains(kind) }
         var isExtendedInteraction:Bool { ["resident_defended","resident_school_joined","resident_territory_won","resident_territory_lost"].contains(kind) }
         var cursor:Cursor { .init(id:id,issuedAt:issuedAt) }
         var valid:Bool {
             guard cursor.valid,NOSharedLifecycleV1.validHex(request),NOSharedLifecycleV1.validHex(peer) else { return false }
+            if let detail=cooperativeDetail {
+                guard detail.valid, detail.planRequest==request, contactPurpose=="capture",contactRole=="target",
+                    let nativeOutcome, ["injured","killed","not_executed"].contains(nativeOutcome),
+                    let resident,detail.shares.contains(where:{$0.actor==resident.subject && $0.owner==peer}),
+                    let encounterTarget,detail.shares.allSatisfy({$0.actor != encounterTarget}),
+                    nativeOutcome=="killed" || detail.shares.allSatisfy({$0.units==0}) else { return false }
+            }
             let breeding=["resident_conception","resident_birth","resident_brood_loss"].contains(kind)
             if breeding {
                 guard let resident,let mother,mother != resident.subject else { return false }
@@ -1270,11 +1301,11 @@ nonisolated struct NOSharedActivityV1: Decodable,Sendable {
                       ["pursuit","defense","capture"].contains(contactPurpose),["source","target"].contains(contactRole),
                       kind != "contact_attempted" || contactRole=="source" else { return false }
                 if contactPurpose=="capture" {
-                    guard let nativeOutcome,["unconfirmed","not_admitted","injured","killed"].contains(nativeOutcome),
+                    guard let nativeOutcome,["unconfirmed","not_admitted","not_executed","injured","killed"].contains(nativeOutcome),
                           resident.species=="orca",contactTargetSpecies != nil else { return false }
-                    if kind=="contact_miss" { guard nativeOutcome=="not_admitted" else { return false } }
+                    if kind=="contact_miss" { guard ["not_admitted","not_executed"].contains(nativeOutcome) else { return false } }
                     else if kind=="contact_attempted" { guard nativeOutcome=="unconfirmed" else { return false } }
-                    else { guard nativeOutcome != "not_admitted" else { return false } }
+                    else { guard ["unconfirmed","injured","killed"].contains(nativeOutcome) else { return false } }
                 } else if nativeOutcome != nil { return false }
                 guard let targetSpecies=contactTargetSpecies else {
                     return resident.species==(contactPurpose=="pursuit" ? "orca":"humpback_whale")

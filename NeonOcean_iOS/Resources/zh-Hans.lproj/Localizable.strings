@@ -2209,3 +2209,12 @@
 "shared.activity.nutritionShare" = "营养份额";
 "shared.activity.captureActor" = "捕猎者";
 "shared.activity.actionId" = "已支付行动";
+
+"shared.activity.nativeOutcome.not_executed" = "已准入但未执行";
+"shared.activity.cooperativeShares" = "全部营养份额（目标端账本）";
+"shared.activity.shareStatus.no_allocation" = "未分配";
+"shared.activity.shareStatus.reserved" = "已预留";
+"shared.activity.shareStatus.in_transit" = "交割中";
+"shared.activity.shareStatus.settled" = "已交割";
+"shared.activity.shareStatus.refunded" = "已退款";
+"shared.activity.shareStatus.unavailable" = "不可用";

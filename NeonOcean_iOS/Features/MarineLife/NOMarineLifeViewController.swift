@@ -723,7 +723,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                       page.available,let events=page.events,breeding || events.allSatisfy({$0.mother==nil && $0.offspring==nil}),
                       interactions || events.allSatisfy({!$0.isExtendedInteraction}),
                       contacts || events.allSatisfy({!$0.isIndependentContact}),
-                      nativeCapture || events.allSatisfy({$0.nativeOutcome==nil && $0.resource?.captureShare==nil}),
+                      nativeCapture || events.allSatisfy({$0.nativeOutcome==nil && $0.resource?.captureShare==nil && $0.cooperativeDetail==nil}),
                        events.allSatisfy({!$0.isIndependentContact || ($0.contactTargetSpecies != nil)==contactSpecies}) else { throw NOSceneFailure.invalid }
                 var lines:[String]=[]
                 for event in events {
@@ -752,6 +752,15 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                     }
                     if let mother=event.mother { subject+=" · "+NOL10n.text("shared.activity.mother")+" "+String(mother.uuidString.prefix(8)) }
                     if let offspring=event.offspring { subject+=" · "+NOL10n.text("shared.activity.offspring")+" "+String(offspring.uuidString.prefix(8)) }
+                    if let detail=event.cooperativeDetail {
+                        subject+="\n"+NOL10n.text("shared.activity.cooperativePlan")+" "+String(detail.planRequest.prefix(12))
+                        subject+="\n"+NOL10n.text("shared.activity.cooperativeShares")+" ("+String(detail.shares.count)+")"
+                        for share in detail.shares {
+                            let mass=(Double(share.units)/1_000_000).formatted(.number.precision(.fractionLength(0...6)))
+                            subject+="\n"+String(share.actor.uuidString.prefix(8))+" · "+String(share.owner.prefix(8))+" · "+mass+" · "+NOL10n.text("shared.activity.shareStatus."+share.status)
+                            subject+="\n"+NOL10n.text("shared.activity.nutritionShare")+" "+String(share.shareId.prefix(12))
+                        }
+                    }
                     lines.append(time+" · "+name+"\n"+subject+" · "+String(event.peer.prefix(8)))
                 }
                 let hint=NOL10n.text(contacts ? "shared.activity.contactHint" : (interactions ? "shared.activity.interactionHint" : (breeding ? "shared.activity.breedingHint" : (extended ? "shared.activity.encounterHint":"shared.activity.hint"))))

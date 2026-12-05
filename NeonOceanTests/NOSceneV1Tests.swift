@@ -4,6 +4,25 @@ import CryptoKit
 @testable import NeonOcean_iOS
 
 nonisolated final class NOSceneV1Tests: XCTestCase {
+    func testCooperativeDetailAndCancelledExecution() throws {
+        func h(_ c:Character)->String { String(repeating:String(c),count:64) }
+        let hunter="00000000-0000-4000-8000-000000000001"
+        let prey="00000000-0000-4000-8000-000000000002"
+        let share:[String:Any]=["shareId":h("e"),"actor":hunter,"owner":h("c"),"units":0,"status":"no_allocation"]
+        var row:[String:Any]=["id":h("a"),"request":h("b"),"kind":"contact_miss","peer":h("c"),"issuedAt":1000,
+            "resident":["subject":hunter,"species":"orca","generation":0],"encounterTarget":prey,
+            "contactPurpose":"capture","contactRole":"target","contactTargetSpecies":"seal","nativeOutcome":"not_executed",
+            "cooperativeDetail":["planRequest":h("b"),"aggregate":h("d"),"shares":[share]]]
+        func valid() throws -> Bool {
+            try JSONDecoder().decode(NOSharedActivityV1.Event.self,from:JSONSerialization.data(withJSONObject:row)).valid
+        }
+        XCTAssertTrue(try valid())
+        row["kind"]="contact_hit";XCTAssertFalse(try valid())
+        row["nativeOutcome"]="killed";XCTAssertTrue(try valid())
+        row["cooperativeDetail"]=["planRequest":h("b"),"aggregate":h("d"),"shares":[share,share]]
+        XCTAssertFalse(try valid())
+    }
+
     func testCooperativeNutritionShareJournalLegs() throws {
         func h(_ c:Character)->String { String(repeating:String(c),count:64) }
         let share:[String:Any]=["planRequest":h("d"),"shareId":h("e"),"actionId":h("f"),
