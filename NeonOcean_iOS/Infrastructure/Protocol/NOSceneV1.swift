@@ -1221,8 +1221,20 @@ nonisolated struct NOSharedActivityV1: Decodable,Sendable {
             let generation:Int
         }
         struct Resource: Decodable,Sendable {
+            struct CaptureShare: Decodable,Sendable {
+                let planRequest:String
+                let shareId:String
+                let actionId:String
+                let actor:UUID
+                let victim:UUID
+                var valid:Bool {
+                    NOSharedLifecycleV1.validHex(planRequest) && NOSharedLifecycleV1.validHex(shareId) &&
+                    NOSharedLifecycleV1.validHex(actionId) && actor != victim
+                }
+            }
             let kind:String
             let mass:Double
+            let captureShare:CaptureShare?
         }
         let id:String
         let request:String
@@ -1287,6 +1299,9 @@ nonisolated struct NOSharedActivityV1: Decodable,Sendable {
                 }
             case "resource_debit","resource_credit","resource_settle","resource_cancel","resource_refuse","resource_refund":
                 guard let resource,resident==nil else { return false }
+                if let share=resource.captureShare {
+                    guard resource.kind=="organic",share.valid else { return false }
+                }
                 return ["stock","organic","mineral"].contains(resource.kind) && resource.mass.isFinite && resource.mass>0 && resource.mass<=1e9
             default: return false
             }

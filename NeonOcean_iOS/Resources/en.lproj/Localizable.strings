@@ -2204,3 +2204,8 @@
 "shared.activity.nativeOutcome.not_admitted" = "Not admitted";
 "shared.activity.nativeOutcome.injured" = "Native injury confirmed";
 "shared.activity.nativeOutcome.killed" = "Native death confirmed";
+
+"shared.activity.cooperativePlan" = "Cooperative plan";
+"shared.activity.nutritionShare" = "Nutrition share";
+"shared.activity.captureActor" = "Hunter";
+"shared.activity.actionId" = "Paid action";

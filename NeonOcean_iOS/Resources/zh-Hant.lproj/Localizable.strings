@@ -2204,3 +2204,8 @@
 "shared.activity.nativeOutcome.not_admitted" = "未獲准執行";
 "shared.activity.nativeOutcome.injured" = "已確認原生受傷";
 "shared.activity.nativeOutcome.killed" = "已確認原生死亡";
+
+"shared.activity.cooperativePlan" = "聯合計劃";
+"shared.activity.nutritionShare" = "營養份額";
+"shared.activity.captureActor" = "捕獵者";
+"shared.activity.actionId" = "已支付行動";

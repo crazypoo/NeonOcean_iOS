@@ -4,6 +4,30 @@ import CryptoKit
 @testable import NeonOcean_iOS
 
 nonisolated final class NOSceneV1Tests: XCTestCase {
+    func testCooperativeNutritionShareJournalLegs() throws {
+        func h(_ c:Character)->String { String(repeating:String(c),count:64) }
+        let share:[String:Any]=["planRequest":h("d"),"shareId":h("e"),"actionId":h("f"),
+            "actor":"00000000-0000-4000-8000-000000000001","victim":"00000000-0000-4000-8000-000000000002"]
+        var row:[String:Any]=["id":h("a"),"request":h("b"),"kind":"resource_debit","peer":h("c"),"issuedAt":1000,
+            "resource":["kind":"organic","mass":3.900001,"captureShare":share]]
+        func decode() throws -> NOSharedActivityV1.Event {
+            try JSONDecoder().decode(NOSharedActivityV1.Event.self,from:JSONSerialization.data(withJSONObject:row))
+        }
+        for kind in ["resource_debit","resource_credit","resource_settle","resource_cancel","resource_refuse","resource_refund"] {
+            row["kind"]=kind
+            let event=try decode()
+            XCTAssertTrue(event.valid)
+            XCTAssertEqual(event.resource?.captureShare?.shareId,h("e"))
+        }
+        row["resource"]=["kind":"mineral","mass":3.900001,"captureShare":share]
+        XCTAssertFalse(try decode().valid)
+        var invalid=share;invalid["shareId"]="invalid"
+        row["resource"]=["kind":"organic","mass":3.900001,"captureShare":invalid]
+        XCTAssertFalse(try decode().valid)
+        row["resource"]=["kind":"organic","mass":3.900001]
+        XCTAssertTrue(try decode().valid)
+    }
+
     func testNativeCaptureHistoryOptInAndOutcome() throws {
         let world=NOPopulationWorld(id:"legacy",epoch:7)
         XCTAssertThrowsError(try NOSceneCommand.sharedEncounterHistory(before:nil,world:world,includeNativeCapture:true).encoded())

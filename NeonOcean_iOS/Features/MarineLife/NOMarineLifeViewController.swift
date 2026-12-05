@@ -723,7 +723,7 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                       page.available,let events=page.events,breeding || events.allSatisfy({$0.mother==nil && $0.offspring==nil}),
                       interactions || events.allSatisfy({!$0.isExtendedInteraction}),
                       contacts || events.allSatisfy({!$0.isIndependentContact}),
-                      nativeCapture || events.allSatisfy({$0.nativeOutcome==nil}),
+                      nativeCapture || events.allSatisfy({$0.nativeOutcome==nil && $0.resource?.captureShare==nil}),
                        events.allSatisfy({!$0.isIndependentContact || ($0.contactTargetSpecies != nil)==contactSpecies}) else { throw NOSceneFailure.invalid }
                 var lines:[String]=[]
                 for event in events {
@@ -734,7 +734,14 @@ private final class NOSharedStatusViewController:NODeviceAwareViewController {
                         subject=NOLifePresentation.species(resident.species)+" · "+String(resident.subject.uuidString.prefix(8))
                         if !event.isIndependentContact { subject+=" · #"+String(resident.generation) }
                     } else if let resource=event.resource {
-                        subject=NOL10n.text("shared.activity."+resource.kind)+" · "+resource.mass.formatted(.number.precision(.fractionLength(0...3)))
+                        subject=NOL10n.text("shared.activity."+resource.kind)+" · "+resource.mass.formatted(.number.precision(.fractionLength(0...6)))
+                        if let share=resource.captureShare {
+                            subject+="\n"+NOL10n.text("shared.activity.cooperativePlan")+" "+String(share.planRequest.prefix(12))
+                            subject+=" · "+NOL10n.text("shared.activity.nutritionShare")+" "+String(share.shareId.prefix(12))
+                            subject+="\n"+NOL10n.text("shared.activity.captureActor")+" "+String(share.actor.uuidString.prefix(8))
+                            subject+=" · "+NOL10n.text("shared.activity.encounterTarget")+" "+String(share.victim.uuidString.prefix(8))
+                            subject+=" · "+NOL10n.text("shared.activity.actionId")+" "+String(share.actionId.prefix(12))
+                        }
                     }
                     if let purpose=event.contactPurpose,let role=event.contactRole {
                         subject+=" · "+NOL10n.text("shared.activity.contactPurpose."+purpose)+" · "+NOL10n.text("shared.activity.contactRole."+role)
