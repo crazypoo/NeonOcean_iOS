@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: crazypoo/NeonOcean_Raspberry
-          ref: 6f194cd4ce354c5593349ba643cbe72cd5ab7c84
+          ref: 75e2e9949e7671cd85891f50ea9dfd5d030a7838
           path: raspberry
       - name: Record pinned input commits
         run: |
@@ -50,12 +50,30 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! swift --version | grep -Eq 'Swift version (6\.[2-9]|[7-9]\.)'; then
-            candidate="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort | tail -1)"
-            test -n "$candidate"
-            sudo xcode-select -s "$candidate/Contents/Developer"
-          fi
+          # Select the newest installed iOS SDK, not merely the default
+          # Swift compiler. PTools has iOS 27.1 UIKit declarations that
+          # cannot be typechecked by Xcode with older SDK headers.
+          best=""
+          best_sdk=0
+          for candidate in /Applications/Xcode*.app; do
+            dev="$candidate/Contents/Developer"
+            test -d "$dev" || continue
+            sdk="$(DEVELOPER_DIR="$dev" xcrun --sdk iphoneos --show-sdk-version 2>/dev/null)" || continue
+            if ! DEVELOPER_DIR="$dev" xcrun swift --version | grep -Eq 'Swift version (6\.[2-9]|[7-9]\.)'; then continue; fi
+            if python3 -c 'import sys; v=lambda s: tuple(int(p) for p in s.split(".")); sys.exit(0 if v(sys.argv[1])>v(sys.argv[2]) else 1)' "$sdk" "$best_sdk"; then
+              best="$dev"
+              best_sdk="$sdk"
+            fi
+          done
+          test -n "$best"
+          sudo xcode-select -s "$best"
           swift --version
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          echo "Selected iOS SDK: $best_sdk" >> "$GITHUB_STEP_SUMMARY"
+          if python3 -c 'import sys; v=tuple(int(p) for p in sys.argv[1].split(".")); sys.exit(0 if v < (27,1) else 1)' "$best_sdk"; then
+            echo "::warning::PTools pinned revision references iOS 27.1 UIKit APIs; the installed SDK may block the full build."
+          fi
       - name: Generate compatibility project only for older CI Xcode
         shell: bash
         run: |
