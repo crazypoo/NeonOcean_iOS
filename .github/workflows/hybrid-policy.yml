@@ -1,7 +1,7 @@
 name: Hybrid policy Swift 6.2
 on:
   push:
-    branches: [main]
+    branches: [main, integration/shared-core2-authoritative-chain]
   pull_request:
   workflow_dispatch:
 permissions:
