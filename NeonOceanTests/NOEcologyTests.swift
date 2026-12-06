@@ -32,14 +32,14 @@ nonisolated final class NOEcologyTests: XCTestCase {
     }
     func testEventTailAndOlderPartialPage() throws {
         var pages = NOEcologyPages<NOLifeEvent>()
-        try pages.seedEventTail(page(NOLifeEvent.self,[event(0)],total:12,offset:0))
+        try pages.seedEventTail(page(NOLifeEvent.self,[event(0)],total:22,offset:0))
         XCTAssertEqual(pages.request.offset,2)
-        XCTAssertEqual(pages.request.limit,10)
-        try pages.prependEventPage(page(NOLifeEvent.self,(2..<12).map(event),total:12,offset:2),offset:2,limit:10)
+        XCTAssertEqual(pages.request.limit,20)
+        try pages.prependEventPage(page(NOLifeEvent.self,(2..<22).map(event),total:22,offset:2),offset:2,limit:20)
         XCTAssertEqual(pages.request.offset,0)
         XCTAssertEqual(pages.request.limit,2)
-        try pages.prependEventPage(page(NOLifeEvent.self,[event(0),event(1)],total:12,offset:0),offset:0,limit:2)
-        XCTAssertEqual(pages.rows.map(\.id),Array(0..<12))
+        try pages.prependEventPage(page(NOLifeEvent.self,[event(0),event(1)],total:22,offset:0),offset:0,limit:2)
+        XCTAssertEqual(pages.rows.map(\.id),Array(0..<22))
         XCTAssertFalse(pages.hasMore)
     }
     func testEventTailRejectsDriftAndRetainsDuplicateEvents() throws {

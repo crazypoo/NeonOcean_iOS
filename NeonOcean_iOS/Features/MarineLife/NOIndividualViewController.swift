@@ -162,6 +162,18 @@ final class NOIndividualViewController: NODeviceAwareViewController {
             f.field("life.school", f.yes(v.spec.school)),
             f.field("life.partner", v.partnerUUID.isEmpty ? NOL10n.text("life.none") : v.partnerUUID)
         ]))
+        if deviceSession.snapshot.dashboard.info?.capabilities.contains("product_passport_v1") == true {
+            body.addArrangedSubview(NOComponents.button(NOL10n.text("product.passport"), symbol: "person.text.rectangle") { [weak self] in
+                guard let self, self.valid else { return }
+                self.navigationController?.pushViewController(NOLifePassportViewController(deviceSession: self.deviceSession, generation: self.generation, uuid: self.uuid), animated: true)
+            })
+        }
+        if deviceSession.snapshot.dashboard.info?.capabilities.contains("intelligence_explain_v1") == true {
+            body.addArrangedSubview(NOComponents.button(NOL10n.text("intelligence.explain"), symbol: "brain.head.profile") { [weak self] in
+                guard let self, self.valid else { return }
+                self.navigationController?.pushViewController(NOIntelligenceExplainViewController(deviceSession: self.deviceSession, generation: self.generation, uuid: self.uuid), animated: true)
+            })
+        }
         if deviceSession.snapshot.details?.authorization?.role == .owner,
            deviceSession.snapshot.dashboard.info?.capabilities.contains("observe_camera_v1")==true {
             let follow=NOComponents.button(NOL10n.text("observe.camera.follow"),symbol:"eye") { [weak self] in self?.followOnDisplay() }
@@ -344,6 +356,10 @@ final class NOObserveHistoryViewController:NODeviceAwareViewController {
                 if error as? NOLifeFailure == .snapshotChanged { self.page=nil;self.stamp=nil }
             }
         }
+    }
+    override func contentScrollViewDidApproachBottom() {
+        guard valid,!busy,let next=page?.nextOffset else { return }
+        load(offset:next,reset:false)
     }
     private func draw() {
         NOLifePresentation.clear(rows)

@@ -135,6 +135,7 @@ nonisolated struct NOEcologyPage<Row: NOEcologyRow>: Decodable, Sendable {
     let items: [Row]?
 }
 nonisolated struct NOEcologyPages<Row: NOEcologyRow>: Sendable {
+    private static var pageSize: Int { 20 }
     private(set) var stamp: NOLifeStamp?
     private(set) var total: Int?
     private(set) var rows: [Row] = []
@@ -144,8 +145,8 @@ nonisolated struct NOEcologyPages<Row: NOEcologyRow>: Sendable {
     var nextOffset: Int { rows.count }
     var hasMore: Bool { tailStart.map { $0 > 0 } ?? (total.map { rows.count < $0 } ?? false) }
     var request: (offset: Int, limit: Int) {
-        if let tailStart { return (max(0,tailStart-10),min(10,tailStart)) }
-        return (rows.count,10)
+        if let tailStart { return (max(0,tailStart-Self.pageSize),min(Self.pageSize,tailStart)) }
+        return (rows.count,Self.pageSize)
     }
 
     mutating func append(_ page: NOEcologyPage<Row>, offset: Int, limit: Int) throws {

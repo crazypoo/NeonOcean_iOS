@@ -14,6 +14,7 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
     private var errorKey: String?
     private var visible = false
     private var built = false
+    private var autoPaging = false
     private var displayOffset = 0
     private var filter = ""
     private var hideSensitive=UserDefaults.standard.bool(forKey:"neonocean.hideSensitiveEvents.v1")
@@ -107,7 +108,7 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
     private func load(reset: Bool) {
         guard visible, !loading, generation == deviceSession.snapshot.connectionGeneration,deviceSession.snapshot.canQueryLife else { return }
         guard reset || pages.hasMore else { return }
-        if reset { pages = .init(); changed = false; displayOffset = 0 }
+        if reset { pages = .init(); changed = false; displayOffset = 0; autoPaging = false }
         let token = UUID()
         attempted = true; requestID = token; loading = true; errorKey = nil
         let session = deviceSession
@@ -124,7 +125,12 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
                         try await self.readPage(token)
                     }
                 }
-                if Row.collection == .events { self.displayOffset = 0 }
+                let wasAutoPaging = self.autoPaging
+                if wasAutoPaging {
+                    self.displayOffset = max(0,self.pages.rows.count-20)
+                    self.autoPaging = false
+                }
+                if Row.collection == .events && !wasAutoPaging { self.displayOffset = 0 }
             } catch {
                 guard let self,self.current(token) else { return }
                 if let failure = error as? NOLifeFailure, failure == .snapshotChanged {
@@ -166,7 +172,7 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
         let valid = snapshot.connectionGeneration == generation
         updateStamp(snapshot)
         refresh.isEnabled = valid && snapshot.canQueryLife && !loading
-        more.isHidden = !valid || !pages.hasMore
+        more.isHidden = !valid || !pages.hasMore || loading
         more.isEnabled = valid && snapshot.canQueryLife && !loading
         if loading { spinner.startAnimating() } else { spinner.stopAnimating() }
         spinner.isHidden = !loading
@@ -177,15 +183,7 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
         if let errorKey { body.addArrangedSubview(NOComponents.label(NOL10n.text(errorKey),secondary:true)) }
         if pages.total == 0 { body.addArrangedSubview(NOComponents.label(NOL10n.text("eco.empty"),secondary:true)) }
         if let total = pages.total { body.addArrangedSubview(NOLifePresentation.field("eco.loaded","\(pages.rows.count)/\(total)")) }
-        var filtered = pages.rows.filter { row in
-            if hideSensitive,let event=row as? NOLifeEvent {
-                let type=event.type.lowercased()
-                if ["death","brood_loss","capture","combat","injury","strike","defense","clash","takeover","retreat","removed","removal"].contains(where:{type.contains($0)}) { return false }
-            }
-            return filter.isEmpty || NOEcologyPresentation.searchText(row).localizedCaseInsensitiveContains(filter)
-        }
-        // Pi stores events oldest-first; tail pages show newest first, including equal timestamps.
-        if Row.collection == .events { filtered.reverse() }
+        let filtered = filteredRows()
         if filtered.isEmpty && !pages.rows.isEmpty { body.addArrangedSubview(NOComponents.label(NOL10n.text("life.noMatch"),secondary:true)) }
         displayOffset = min(displayOffset,max(0,((max(1,filtered.count)-1)/20)*20))
         let end = min(filtered.count,displayOffset+20)
@@ -196,6 +194,29 @@ final class NOEcologyCollectionViewController<Row: NOEcologyRow>: NODeviceAwareV
                 guard let self,self.deviceSession.snapshot.connectionGeneration == self.generation else { return }
                 self.navigationController?.pushViewController(NOLineageViewController(deviceSession:self.deviceSession,generation:self.generation,uuid:id,path:[]),animated:true)
             })
+        }
+    }
+    private func filteredRows() -> [Row] {
+        var filtered = pages.rows.filter { row in
+            if hideSensitive,let event=row as? NOLifeEvent {
+                let type=event.type.lowercased()
+                if ["death","brood_loss","capture","combat","injury","strike","defense","clash","takeover","retreat","removed","removal"].contains(where:{type.contains($0)}) { return false }
+            }
+            return filter.isEmpty || NOEcologyPresentation.searchText(row).localizedCaseInsensitiveContains(filter)
+        }
+        // Pi stores events oldest-first; tail pages show newest first, including equal timestamps.
+        if Row.collection == .events { filtered.reverse() }
+        return filtered
+    }
+    override func contentScrollViewDidApproachBottom() {
+        guard visible,!loading,deviceSession.snapshot.connectionGeneration == generation else { return }
+        let filtered = filteredRows()
+        if displayOffset + 20 < filtered.count {
+            displayOffset += 20
+            draw(deviceSession.snapshot)
+        } else if pages.hasMore {
+            autoPaging = true
+            load(reset:false)
         }
     }
     // Non-generic NSObject owns the Objective-C delegate entry points.

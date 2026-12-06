@@ -204,9 +204,9 @@ nonisolated struct NOCompanionPage:Decodable,Sendable {
     let total:Int?
     let offset:Int?
     let items:[Entry]?
-    func validate(offset expected:Int) throws -> NOLifeStamp? {
+    func validate(offset expected:Int, limit:Int = 10) throws -> NOLifeStamp? {
         guard available else { return nil }
-        guard let total,(0...100).contains(total),offset==expected,let items,items.count==min(10,max(0,total-expected)),items.allSatisfy({$0.valid}),Set(items.map(\.uuid)).count==items.count else { throw NOLifeFailure.invalid }
+        guard (1...20).contains(limit),let total,(0...100).contains(total),offset==expected,let items,items.count==min(limit,max(0,total-expected)),items.allSatisfy({$0.valid}),Set(items.map(\.uuid)).count==items.count else { throw NOLifeFailure.invalid }
         return try NOLifeStamp(id:snapshotId,savedAt:savedAt,recovered:recovered,worldId:worldId,worldEpoch:worldEpoch)
     }
 }

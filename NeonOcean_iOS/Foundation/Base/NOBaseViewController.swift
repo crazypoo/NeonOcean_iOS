@@ -5,7 +5,10 @@ import ptools
 @MainActor
 class NOBaseViewController: PTBaseViewController {
     let contentStack = UIStackView()
-    private let scroll = UIScrollView()
+    /// The single page scroll container is exposed to list screens so they can
+    /// prefetch before the user reaches the end without nesting another scroll
+    /// view inside the base controller.
+    let contentScrollView = UIScrollView()
     private var scrollBottom: NSLayoutConstraint?
     
     open override func preferredNavigationBarStyle() -> PTNavigationBarStyle {
@@ -25,35 +28,49 @@ class NOBaseViewController: PTBaseViewController {
         view.tintColor = NOTheme.color(.accent)
         contentStack.axis = .vertical
         contentStack.spacing = 16
-        view.addSubview(scroll)
-        scroll.addSubview(contentStack)
-        scroll.alwaysBounceVertical = true
-        scroll.keyboardDismissMode = .interactive
-        scroll.contentInsetAdjustmentBehavior = .never
-        scroll.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(contentScrollView)
+        contentScrollView.addSubview(contentStack)
+        contentScrollView.delegate = self
+        contentScrollView.alwaysBounceVertical = true
+        contentScrollView.keyboardDismissMode = .interactive
+        contentScrollView.contentInsetAdjustmentBehavior = .never
+        contentScrollView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor)
+            contentScrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            contentScrollView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            contentScrollView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor)
         ])
         // A hidden tab bar can leave UIKit's cached bottom safe area behind.
         // Own the bottom constraint independently; keep the top/side safe areas.
-        let bottom = scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        let bottom = contentScrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         bottom.isActive = true
         scrollBottom = bottom
         updateContentBottom()
         contentStack.translatesAutoresizingMaskIntoConstraints = false
-        let preferredWidth = contentStack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -32)
+        let preferredWidth = contentStack.widthAnchor.constraint(equalTo: contentScrollView.frameLayoutGuide.widthAnchor, constant: -32)
         preferredWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            contentStack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 20),
-            contentStack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -32),
-            contentStack.centerXAnchor.constraint(equalTo: scroll.frameLayoutGuide.centerXAnchor),
-            contentStack.widthAnchor.constraint(lessThanOrEqualTo: scroll.frameLayoutGuide.widthAnchor, constant: -32),
+            contentStack.topAnchor.constraint(equalTo: contentScrollView.contentLayoutGuide.topAnchor, constant: 20),
+            contentStack.bottomAnchor.constraint(equalTo: contentScrollView.contentLayoutGuide.bottomAnchor, constant: -32),
+            contentStack.centerXAnchor.constraint(equalTo: contentScrollView.frameLayoutGuide.centerXAnchor),
+            contentStack.widthAnchor.constraint(lessThanOrEqualTo: contentScrollView.frameLayoutGuide.widthAnchor, constant: -32),
             contentStack.widthAnchor.constraint(lessThanOrEqualToConstant: CGFloat(NOAppConfig.contentMaxWidth)),
             preferredWidth,
-            scroll.contentLayoutGuide.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor)
+            contentScrollView.contentLayoutGuide.widthAnchor.constraint(equalTo: contentScrollView.frameLayoutGuide.widthAnchor)
         ])
+    }
+
+    /// List screens override this to advance a local page or start the next
+    /// remote page. The base keeps the trigger deliberately conservative so a
+    /// large history does not get downloaded until the user approaches it.
+    func contentScrollViewDidApproachBottom() {}
+
+    override func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        super.scrollViewDidScroll(scrollView)
+        guard scrollView === contentScrollView else { return }
+        let remaining = scrollView.contentSize.height - scrollView.bounds.height -
+            scrollView.contentOffset.y - scrollView.adjustedContentInset.bottom
+        if remaining <= 720 { contentScrollViewDidApproachBottom() }
     }
 
     override func viewDidLayoutSubviews() {

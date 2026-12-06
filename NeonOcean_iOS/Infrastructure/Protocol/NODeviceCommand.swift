@@ -8,6 +8,16 @@ nonisolated enum NODeviceCommand: Sendable {
     case worldDelta(NOWorldDelta.Cursor?)
     case scaleRoster(offset:Int,limit:Int,stamp:NOScaleRosterPage.Stamp?)
     case bootstrapStatus, oceanCatalog, oceanBiomes(String), worldList
+    case scienceStatus, scienceSources
+    case scienceEvidence(speciesId:String?)
+    case scienceCandidates(speciesId:String?, status:String?)
+    case scienceKnowledge(speciesId:String?, kind:String?, limit:Int)
+    case sciencePackStatus
+    case meshStatus, meshAnnounce, meshContentList, meshPeers
+    case meshContentReconcile(peerId:String, contentHashes:[String])
+    case intelligenceStatus, intelligenceProfile(String), intelligenceCompare([String]), intelligenceExplain(String)
+    case productStatus, productBackupManifest, productLifePassport(String), productDiagnostics, productExperimentPreview
+    case notifyStatus
     case backgroundSummary(worldId:String,revision:Int,snapshotId:Int64?,offset:Int,limit:Int)
     case backgroundEvents(worldId:String,revision:Int,cursor:NOWorlds.EventCursor?,limit:Int)
     case foodWeb(biome: String, offset: Int, limit: Int)
@@ -33,6 +43,27 @@ nonisolated enum NODeviceCommand: Sendable {
         case .bootstrapStatus: "bootstrap_status"
         case .oceanCatalog: "ocean_catalog"
         case .oceanBiomes: "ocean_biomes"
+        case .scienceStatus: "science_status"
+        case .scienceSources: "science_sources"
+        case .scienceEvidence: "science_evidence"
+        case .scienceCandidates: "science_candidates"
+        case .scienceKnowledge: "science_knowledge"
+        case .sciencePackStatus: "science_pack_status"
+        case .meshStatus: "mesh_status"
+        case .meshAnnounce: "mesh_announce"
+        case .meshContentList: "mesh_content_list"
+        case .meshPeers: "mesh_peers"
+        case .meshContentReconcile: "mesh_content_reconcile"
+        case .intelligenceStatus: "intelligence_status"
+        case .intelligenceProfile: "intelligence_profile"
+        case .intelligenceCompare: "intelligence_compare"
+        case .intelligenceExplain: "intelligence_explain"
+        case .productStatus: "product_status"
+        case .productBackupManifest: "product_backup_manifest"
+        case .productLifePassport: "product_life_passport"
+        case .productDiagnostics: "product_diagnostics"
+        case .productExperimentPreview: "product_experiment_preview"
+        case .notifyStatus: "notify_status"
         case .worldDelta: "world_delta"
         case .scaleRoster: "scale_roster_v1"
         case .info: "info"
@@ -50,7 +81,28 @@ nonisolated enum NODeviceCommand: Sendable {
         case .observeHistory: "observe_history_v1"
         }
     }
-    var capability: String { rawValue == "world_delta" ? "world_delta_v1" : rawValue }
+    var capability: String {
+        switch self {
+        case .worldDelta: "world_delta_v1"
+        case .scienceStatus: "science_v1"
+        case .scienceSources: "science_source_v1"
+        case .scienceEvidence: "science_evidence_v1"
+        case .scienceCandidates: "science_candidate_v1"
+        case .scienceKnowledge: "science_knowledge_v1"
+        case .sciencePackStatus: "science_pack_v1"
+        case .meshStatus,.meshAnnounce: "mesh_v1"
+        case .meshContentList: "mesh_content_v1"
+        case .meshPeers: "mesh_peer_v1"
+        case .meshContentReconcile: "mesh_reconcile_v1"
+        case .intelligenceStatus,.intelligenceProfile,.intelligenceCompare: "intelligence_v1"
+        case .intelligenceExplain: "intelligence_explain_v1"
+        case .productStatus,.productDiagnostics,.productExperimentPreview: "product_v1"
+        case .productBackupManifest: "product_backup_v1"
+        case .productLifePassport: "product_passport_v1"
+        case .notifyStatus: "notify_v1"
+        default: rawValue
+        }
+    }
     func encoded() throws -> Data {
         struct Request: Encodable {
             let op: String
@@ -68,6 +120,11 @@ nonisolated enum NODeviceCommand: Sendable {
             var eventCursor:NOWorlds.EventCursor? = nil
             var kind:String? = nil
             var species:String? = nil
+            var speciesId:String? = nil
+            var peerId:String? = nil
+            var status:String? = nil
+            var speciesIds:[String]? = nil
+            var contentHashes:[String]? = nil
             var timezone:String? = nil
         }
         var request = Request(op: rawValue)
@@ -127,6 +184,36 @@ nonisolated enum NODeviceCommand: Sendable {
         case .individual(let uuid), .lineage(let uuid):
             guard NOLifeValidation.validID(uuid) else { throw NOLifeFailure.invalid }
             request.uuid = uuid // preserve exact server key casing
+        case .scienceEvidence(let speciesId):
+            guard speciesId.map(NOSceneSchema.id) ?? true else { throw NOLifeFailure.invalid }
+            request.speciesId = speciesId
+        case .scienceCandidates(let speciesId,let status):
+            guard speciesId.map(NOSceneSchema.id) ?? true,
+                  status.map({ ["pending","approved","rejected"].contains($0) }) ?? true else { throw NOLifeFailure.invalid }
+            request.speciesId = speciesId; request.status = status
+        case .scienceKnowledge(let speciesId,let kind,let limit):
+            guard speciesId.map(NOSceneSchema.id) ?? true,
+                  kind.map(NOPlanV3.scienceKinds.contains) ?? true,
+                  (1...512).contains(limit) else { throw NOLifeFailure.invalid }
+            request.speciesId = speciesId; request.kind = kind; request.limit = limit
+        case .meshContentReconcile(let peerId,let contentHashes):
+            guard NOLifeValidation.validID(peerId),contentHashes.count<=128,
+                  Set(contentHashes).count==contentHashes.count,
+                  contentHashes.allSatisfy(NOPlanV3.hex64) else { throw NOLifeFailure.invalid }
+            request.peerId = peerId; request.contentHashes = contentHashes
+        case .intelligenceProfile(let speciesId):
+            guard NOSceneSchema.id(speciesId) else { throw NOLifeFailure.invalid }
+            request.speciesId = speciesId
+        case .intelligenceCompare(let speciesIds):
+            guard (1...12).contains(speciesIds.count),Set(speciesIds).count==speciesIds.count,
+                  speciesIds.allSatisfy(NOSceneSchema.id) else { throw NOLifeFailure.invalid }
+            request.speciesIds = speciesIds
+        case .intelligenceExplain(let uuid):
+            guard NOLifeValidation.validID(uuid) else { throw NOLifeFailure.invalid }
+            request.uuid = uuid
+        case .productLifePassport(let uuid):
+            guard NOLifeValidation.validID(uuid) else { throw NOLifeFailure.invalid }
+            request.uuid = uuid
         default: break
         }
         return try JSONEncoder().encode(request)

@@ -263,6 +263,45 @@ nonisolated enum NOWorlds {
             zoom.isFinite && (1...4).contains(zoom) && (overview?.valid ?? true)
         }
     }
+    /// Five-ocean orchestration projection. The Raspberry Pi owns world
+    /// creation and switching; iOS only chooses a basin and observes progress.
+    struct Universe: Decodable, Sendable {
+        let version: Int
+        let defaultOn: Bool
+        let enabledOceanIds: [String]
+        let state: String
+        let selectedOceanId: String?
+        let selectedWorldId: String?
+        let currentOceanId: String?
+        let worldIds: [String: String]?
+        let completedOceanIds: [String]
+        let progress: Int
+        let attempts: [String: Int]?
+        let legacyWorldId: String?
+        let error: String?
+
+        var valid: Bool {
+            let oceans = ["pacific", "atlantic", "indian", "arctic", "southern"]
+            guard version == 1, defaultOn, enabledOceanIds == oceans,
+                  ["disabled", "blocked", "waiting", "selection_required", "provisioning", "returning", "ready"].contains(state),
+                  completedOceanIds.count <= oceans.count, Set(completedOceanIds).count == completedOceanIds.count,
+                  completedOceanIds.allSatisfy(oceans.contains), progress == completedOceanIds.count,
+                  selectedOceanId.map(oceans.contains) ?? true,
+                  selectedWorldId.map(NOWorlds.validID) ?? true,
+                  currentOceanId.map(oceans.contains) ?? true,
+                  legacyWorldId.map(NOWorlds.validID) ?? true,
+                  error.map({ !$0.isEmpty && $0.utf8.count <= 128 }) ?? true else { return false }
+            if let worldIds {
+                guard Set(worldIds.keys) == Set(oceans), worldIds.values.allSatisfy(NOWorlds.validID) else { return false }
+            }
+            if let attempts {
+                guard Set(attempts.keys) == Set(oceans), attempts.values.allSatisfy({ (0...3).contains($0) }) else { return false }
+            }
+            if state == "ready" { return completedOceanIds.count == oceans.count && worldIds != nil }
+            if state == "disabled" { return completedOceanIds.isEmpty && progress == 0 }
+            return true
+        }
+    }
     struct Listing: Decodable, Sendable {
         let schemaVersion:Int
         let revision:Int
@@ -276,6 +315,7 @@ nonisolated enum NOWorlds {
         var lastMaintenance:Maintenance? = nil
         var activationEpoch:Int? = nil
         var observationV1:Observation? = nil
+        var universeV1:Universe? = nil
         var busy:Bool { pending != nil || last?.state=="activating" }
         func validate() throws {
             guard schemaVersion==1,(0..<2147483647).contains(revision),limit==8,(1...limit).contains(worlds.count),Set(worlds.map(\.id)).count==worlds.count,worlds.contains(where:{$0.id==activeWorldId}),worlds.contains(where:{$0.id=="legacy"}) else { throw NOSceneFailure.invalid }
@@ -285,6 +325,7 @@ nonisolated enum NOWorlds {
             if let observationV1 {
                 guard !busy,let epoch=activationEpoch,observationV1.valid(world:activeWorldId,epoch:epoch) else { throw NOSceneFailure.invalid }
             }
+            if let universeV1 { guard universeV1.valid else { throw NOSceneFailure.invalid } }
             let archives=archivedWorlds ?? []
             guard archives.count <= 24,archiveLimit.map({$0==24}) ?? true,Set(archives.map(\.id)).count==archives.count,archives.allSatisfy({$0.id != "legacy" && $0.state == "archived"}),Set(archives.map(\.id)).isDisjoint(with:Set(worlds.map(\.id))) else { throw NOSceneFailure.invalid }
             for w in worlds+archives {
@@ -331,6 +372,8 @@ nonisolated enum NOWorlds {
         case switchTo(String,request:UUID,revision:Int)
         case maintain(String,target:String,name:String?,request:UUID,revision:Int)
         case background(String,policy:String,request:UUID,revision:Int)
+        case universeInitialize(oceanId:String,request:UUID,revision:Int)
+        case universeRetry(request:UUID,revision:Int)
         var isMutation:Bool { if case .preview=self { return false };return true }
         func encoded() throws -> Data {
             struct Wire:Encodable {
@@ -340,6 +383,7 @@ nonisolated enum NOWorlds {
                 var requestId:String?=nil
                 var revision:Int?=nil
                 var worldId:String?=nil
+                var oceanId:String?=nil
                 var name:String?=nil
                 var policy:String?=nil
             }
@@ -357,6 +401,13 @@ nonisolated enum NOWorlds {
             case .background(let target,let policy,let id,let rev):
                 guard NOWorlds.validID(target),["continue","sleep"].contains(policy),(0..<2147483647).contains(rev) else { throw NOSceneFailure.invalid }
                 wire = .init(op:"world_background",requestId:id.uuidString.lowercased(),revision:rev,worldId:target,policy:policy)
+            case .universeInitialize(let ocean,let id,let rev):
+                guard ["pacific", "atlantic", "indian", "arctic", "southern"].contains(ocean),
+                      (0..<2147483647).contains(rev) else { throw NOSceneFailure.invalid }
+                wire = .init(op:"universe_initialize",requestId:id.uuidString.lowercased(),revision:rev,oceanId:ocean)
+            case .universeRetry(let id,let rev):
+                guard (0..<2147483647).contains(rev) else { throw NOSceneFailure.invalid }
+                wire = .init(op:"universe_retry",requestId:id.uuidString.lowercased(),revision:rev)
             case .maintain(let op,let target,let name,let id,let rev):
                 guard ["world_rename","world_archive","world_restore"].contains(op),NOWorlds.validID(target),(0..<2147483647).contains(rev),(op=="world_rename" ? name.map(NOWorlds.validName)==true : name==nil) else { throw NOSceneFailure.invalid }
                 wire = .init(op:op,requestId:id.uuidString.lowercased(),revision:rev,worldId:target,name:name)

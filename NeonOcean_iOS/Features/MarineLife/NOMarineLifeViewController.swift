@@ -3,6 +3,7 @@ import PToolsTheme
 
 @MainActor
 final class NOMarineLifeViewController: NODeviceAwareViewController {
+    private static let pageSize = 20
     private var list = NOCreatureList()
     private var generation: UUID?
     private var requestID: UUID?
@@ -90,19 +91,32 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
         draw(session.snapshot)
         Task { [weak self] in
             do {
-                let raw = try await session.queryLife(.creatures(offset: offset, limit: 10), generation: generation)
-                let page = try NODeviceDecoder.decode(NOCreaturePage.self, from: raw)
                 guard let self, self.current(id, generation) else { return }
-                do { try self.list.append(page, requestedOffset: offset, limit: 10) }
-                catch NOLifeFailure.snapshotChanged {
-                    self.list = .init()
-                    self.changed = true
-                    self.draw(session.snapshot)
-                    // One bounded restart; never mix pages or silently loop.
-                    let raw = try await session.queryLife(.creatures(offset: 0, limit: 10), generation: generation)
-                    let first = try NODeviceDecoder.decode(NOCreaturePage.self, from: raw)
+                var nextOffset = offset
+                var restarted = false
+                while true {
+                    let raw = try await session.queryLife(.creatures(offset: nextOffset, limit: Self.pageSize), generation: generation)
+                    let page = try NODeviceDecoder.decode(NOCreaturePage.self, from: raw)
                     guard self.current(id, generation) else { return }
-                    try self.list.append(first, requestedOffset: 0, limit: 10)
+                    do {
+                        try self.list.append(page, requestedOffset: nextOffset, limit: Self.pageSize)
+                    } catch NOLifeFailure.snapshotChanged {
+                        // Restart the complete bounded read once. This keeps
+                        // all rows from one committed Pi snapshot together.
+                        guard !restarted else { throw NOLifeFailure.snapshotChanged }
+                        restarted = true
+                        self.list = .init()
+                        self.changed = true
+                        nextOffset = 0
+                        self.draw(session.snapshot)
+                        continue
+                    }
+                    self.draw(session.snapshot)
+                    guard self.list.hasMore else { break }
+                    nextOffset = self.list.rows.count
+                    // The query suspends on the transaction lane, but yielding
+                    // here also gives UIKit a frame between decoded pages.
+                    await Task.yield()
                 }
             } catch {
                 guard let self, self.current(id, generation) else { return }
@@ -146,7 +160,9 @@ final class NOMarineLifeViewController: NODeviceAwareViewController {
         companionAlbum.isHidden = snapshot.dashboard.info?.capabilities.contains("companions") != true
         companionAlbum.isEnabled = snapshot.canQueryLife && !loading
         reload.isEnabled = snapshot.canQueryLife && !loading
-        more.isHidden = !list.hasMore
+        // Normal bounded rosters are fetched automatically. The button only
+        // remains as a recovery path if a later page failed.
+        more.isHidden = loading || !list.hasMore
         more.isEnabled = snapshot.canQueryLife && !loading
         if loading { spinner.startAnimating() } else { spinner.stopAnimating() }
         spinner.isHidden = !loading
@@ -202,11 +218,14 @@ extension NOMarineLifeViewController: UISearchBarDelegate {
 
 @MainActor
 private final class NOCompanionAlbumViewController:NODeviceAwareViewController {
+    private static let pageSize = 20
     private let generation:UUID
     private let rows=UIStackView()
-    private var offset=0
     private var busy=false
     private var stamp:NOLifeStamp?
+    private var total:Int?
+    private var entries:[NOCompanionPage.Entry]=[]
+    private var errorKey:String?
     init(deviceSession:NODeviceSession,generation:UUID) {
         self.generation=generation
         super.init(deviceSession:deviceSession)
@@ -223,54 +242,73 @@ private final class NOCompanionAlbumViewController:NODeviceAwareViewController {
     override func renderDevice(_ snapshot:NODeviceSnapshot) {
         super.renderDevice(snapshot)
         if generation != snapshot.connectionGeneration && isViewLoaded {
-            NOLifePresentation.clear(rows)
-            rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.connectionChanged"),secondary:true))
+            entries=[];total=nil;stamp=nil;errorKey=nil;draw()
         }
     }
     private func load(reset:Bool) {
         guard !busy,generation==deviceSession.snapshot.connectionGeneration,deviceSession.snapshot.canQueryLife else { return }
-        if reset { offset=0;stamp=nil }
+        if reset { entries=[];total=nil;stamp=nil;errorKey=nil }
         busy=true
-        let requestOffset=offset,session=deviceSession,generation=generation
+        let session=deviceSession,generation=generation
+        draw()
         Task { [weak self] in
             guard let self else { return }
-            defer { self.busy=false }
+            defer { self.busy=false;self.draw() }
             do {
-                let data=try await session.queryLife(.companions(offset:requestOffset,limit:10),generation:generation)
-                let page=try NODeviceDecoder.decode(NOCompanionPage.self,from:data)
-                let incoming=try page.validate(offset:requestOffset)
-                guard session.snapshot.connectionGeneration==generation else { return }
-                NOLifePresentation.clear(self.rows)
-                guard let incoming else { self.rows.addArrangedSubview(NOComponents.label(NOL10n.text("device.noSnapshot")));return }
-                if let stamp=self.stamp,stamp != incoming {
-                    self.offset=0;self.stamp=nil
-                    self.rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.snapshotChanged"),secondary:true));return
+                var offset=self.entries.count
+                var restarted=false
+                while true {
+                    let data=try await session.queryLife(.companions(offset:offset,limit:Self.pageSize),generation:generation)
+                    let page=try NODeviceDecoder.decode(NOCompanionPage.self,from:data)
+                    let incoming=try page.validate(offset:offset,limit:Self.pageSize)
+                    guard session.snapshot.connectionGeneration==generation else { return }
+                    guard let incoming else {
+                        self.entries=[];self.total=nil;self.stamp=nil
+                        break
+                    }
+                    if let stamp=self.stamp,stamp != incoming {
+                        guard !restarted else { throw NOLifeFailure.snapshotChanged }
+                        restarted=true;self.entries=[];self.total=nil;self.stamp=nil;offset=0
+                        self.draw();continue
+                    }
+                    let newItems=page.items ?? []
+                    let known=Set(self.entries.map(\.uuid))
+                    guard newItems.allSatisfy({ !known.contains($0.uuid) }) else { throw NOLifeFailure.invalid }
+                    self.stamp=incoming;self.total=page.total
+                    self.entries.append(contentsOf:newItems)
+                    self.draw()
+                    guard let total=self.total,self.entries.count < total else { break }
+                    offset=self.entries.count
+                    await Task.yield()
                 }
-                self.stamp=incoming
-                self.rows.addArrangedSubview(NOComponents.label(NOLifePresentation.stamp(incoming),secondary:true))
-                for item in page.items ?? [] {
-                    let name=item.name.isEmpty ? NOLifePresentation.species(item.species) : item.name
-                    self.rows.addArrangedSubview(NOComponents.row(title:name,detail:NOL10n.text("companion.state."+item.state),symbol:"heart") { [weak self] in
-                        guard let self,self.deviceSession.snapshot.connectionGeneration==generation else { return }
-                        if item.state=="living" {
-                            self.navigationController?.pushViewController(NOIndividualViewController(deviceSession:session,generation:generation,uuid:item.uuid),animated:true)
-                        } else {
-                            self.navigationController?.pushViewController(NOLineageViewController(deviceSession:session,generation:generation,uuid:item.uuid,path:[]),animated:true)
-                        }
-                    })
-                }
-                if page.total==0 { self.rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.empty"),secondary:true)) }
-                if requestOffset>0 { self.rows.addArrangedSubview(NOComponents.button(NOL10n.text("life.previous")) { [weak self] in
-                    guard let self else { return };self.offset=max(0,requestOffset-10);self.load(reset:false)
-                }) }
-                if requestOffset+10 < (page.total ?? 0) { self.rows.addArrangedSubview(NOComponents.button(NOL10n.text("life.more")) { [weak self] in
-                    guard let self else { return };self.offset=requestOffset+10;self.load(reset:false)
-                }) }
             } catch {
                 guard session.snapshot.connectionGeneration==generation else { return }
-                NOLifePresentation.clear(self.rows)
-                self.rows.addArrangedSubview(NOComponents.label(NOL10n.text(NOLifePresentation.error(error)),secondary:true))
+                self.errorKey=NOLifePresentation.error(error)
             }
+        }
+    }
+    private func draw() {
+        NOLifePresentation.clear(rows)
+        if busy { rows.addArrangedSubview(NOComponents.label(NOL10n.text("state.loading"),secondary:true)) }
+        if let errorKey { rows.addArrangedSubview(NOComponents.label(NOL10n.text(errorKey),secondary:true)) }
+        guard let stamp else {
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text(generation == deviceSession.snapshot.connectionGeneration ? "device.noSnapshot" : "life.connectionChanged"),secondary:true))
+            return
+        }
+        rows.addArrangedSubview(NOComponents.label(NOLifePresentation.stamp(stamp),secondary:true))
+        if let total { rows.addArrangedSubview(NOLifePresentation.field("life.loaded", "\(entries.count)/\(total)")) }
+        if entries.isEmpty { rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.empty"),secondary:true)) }
+        let session=deviceSession,generation=generation
+        for item in entries {
+            let name=item.name.isEmpty ? NOLifePresentation.species(item.species) : item.name
+            rows.addArrangedSubview(NOComponents.row(title:name,detail:NOL10n.text("companion.state."+item.state),symbol:"heart") { [weak self] in
+                guard let self,self.deviceSession.snapshot.connectionGeneration==generation else { return }
+                if item.state=="living" {
+                    self.navigationController?.pushViewController(NOIndividualViewController(deviceSession:session,generation:generation,uuid:item.uuid),animated:true)
+                } else {
+                    self.navigationController?.pushViewController(NOLineageViewController(deviceSession:session,generation:generation,uuid:item.uuid,path:[]),animated:true)
+                }
+            })
         }
     }
 }
@@ -285,6 +323,7 @@ private final class NOObserveRosterViewController:NODeviceAwareViewController {
     private let species:String?
     private var stamp:NOScaleRosterPage.Stamp?
     private var offset=0
+    private var nextOffset:Int?
     private var busy=false
     private var invalidated=false
     private var built=false
@@ -307,7 +346,7 @@ private final class NOObserveRosterViewController:NODeviceAwareViewController {
     override func renderDevice(_ snapshot:NODeviceSnapshot) {
         super.renderDevice(snapshot)
         if !valid {
-            invalidated=true;stamp=nil
+            invalidated=true;stamp=nil;nextOffset=nil
             if built { showMessage("life.connectionChanged",retry:false) }
         }
     }
@@ -318,7 +357,7 @@ private final class NOObserveRosterViewController:NODeviceAwareViewController {
     }
     private func load(_ requested:Int,reset:Bool) {
         guard valid,!busy,deviceSession.snapshot.canQueryLife else { return }
-        if reset { stamp=nil;offset=0 }
+        if reset { stamp=nil;offset=0;nextOffset=nil }
         let session=deviceSession,expected=stamp,kind=species==nil ? "species":"individuals",species=species
         busy=true;showMessage("state.loading",retry:false)
         Task { [weak self] in
@@ -357,7 +396,7 @@ private final class NOObserveRosterViewController:NODeviceAwareViewController {
                         })
                     }
                 }
-                self.offset=requested
+                self.offset=requested;self.nextOffset=next
                 self.rows.addArrangedSubview(NOComponents.button(NOL10n.text("life.refresh")) { [weak self] in self?.load(0,reset:true) })
                 if requested>0 { self.rows.addArrangedSubview(NOComponents.button(NOL10n.text("life.previous")) { [weak self] in self?.load(max(0,requested-20),reset:false) }) }
                 if let next { self.rows.addArrangedSubview(NOComponents.button(NOL10n.text("life.more")) { [weak self] in self?.load(next,reset:false) }) }
@@ -366,6 +405,10 @@ private final class NOObserveRosterViewController:NODeviceAwareViewController {
                 self.stamp=nil;self.showMessage(NOLifePresentation.error(error),retry:true)
             }
         }
+    }
+    override func contentScrollViewDidApproachBottom() {
+        guard valid,!busy,let nextOffset else { return }
+        load(nextOffset,reset:false)
     }
 }
 

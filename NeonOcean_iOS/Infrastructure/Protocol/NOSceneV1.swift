@@ -438,6 +438,8 @@ nonisolated enum NOSceneCommand: Sendable {
     case observeCamera(mode:String,uuid:String?,world:NOPopulationWorld)
     case observeCameraStatus(request:String,world:NOPopulationWorld)
     case world(NOWorlds.Command)
+    case meshConfigure(mode:String,publicShare:Bool,cacheLimitBytes:Int,request:UUID,revision:Int)
+    case notifySubscriptionRegister(deviceId:UUID,world:NOPopulationWorld,request:UUID,environment:String,locale:String,eventKinds:[String],endpoint:String,expectedRevision:Int?)
     case bootstrapPreview(NOOceanBootstrap.Config)
     case bootstrapConfirm(NOOceanBootstrap.Config, token: String, request: UUID)
     case clone(source: String, newID: String, name: String, revision: UInt32)
@@ -464,6 +466,8 @@ nonisolated enum NOSceneCommand: Sendable {
         if case .sharedControl(let paused,_,_) = self { return paused != nil }
         if case .sharedLayout(let update,_) = self { return update != nil }
         if case .observeCamera = self { return true }
+        if case .meshConfigure = self { return true }
+        if case .notifySubscriptionRegister = self { return true }
         if case .bootstrapConfirm = self { return true }
         if case .world(let command) = self { return command.isMutation }
         return expectedRevision != nil
@@ -471,7 +475,7 @@ nonisolated enum NOSceneCommand: Sendable {
 
     var expectedRevision: UInt32? {
         switch self {
-        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.sharedControl,.sharedEnrollmentInfo,.sharedEnrollmentApply,.sharedEnrollmentSeal,.sharedEnrollmentInstall,.sharedLifecycle,.sharedHistory,.sharedActivity,.sharedEncounterHistory,.sharedLayout,.sharedEventReplay: nil
+        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.meshConfigure,.notifySubscriptionRegister,.sharedControl,.sharedEnrollmentInfo,.sharedEnrollmentApply,.sharedEnrollmentSeal,.sharedEnrollmentInstall,.sharedLifecycle,.sharedHistory,.sharedActivity,.sharedEncounterHistory,.sharedLayout,.sharedEventReplay: nil
         case .clone(_,_,_,let r),.patch(_,let r),.save(_,let r),.importScene(_,let r),.preview(_,let r),
              .cancelPreview(let r),.activate(_,let r),.delete(_,let r),.schedule(_,let r): r
         }
@@ -593,6 +597,43 @@ nonisolated enum NOSceneCommand: Sendable {
             var payload:[String:Any]=["op":"observe_camera_v1","worldId":world.id,"worldEpoch":world.epoch,"mode":mode]
             if let uuid { payload["uuid"]=uuid }
             return try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
+        case .meshConfigure(let mode,let publicShare,let cacheLimitBytes,let request,let revision):
+            guard ["offline","lan","mesh"].contains(mode),(!publicShare || mode == "mesh"),
+                  (0...512*1024*1024).contains(cacheLimitBytes),(0..<2147483647).contains(revision) else { throw NOSceneFailure.invalid }
+            let payload:[String:Any]=[
+                "op":"mesh_configure",
+                "requestId":request.uuidString.lowercased(),
+                "revision":revision,
+                "mode":mode,
+                "publicShare":publicShare,
+                "cacheLimitBytes":cacheLimitBytes
+            ]
+            let data=try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
+            guard (1...NOTransactionV1.maxCommand).contains(data.count) else { throw NOSceneFailure.invalid }
+            return data
+        case .notifySubscriptionRegister(let device,let world,let request,let environment,let locale,let eventKinds,let endpoint,let expectedRevision):
+            guard world.valid,
+                  ["sandbox","production"].contains(environment),NOPushV1.supportedLocales.contains(locale),
+                  (1...NOPushV1.supportedKinds.count).contains(eventKinds.count),Set(eventKinds).count==eventKinds.count,
+                  eventKinds.allSatisfy(NOPushV1.supportedKinds.contains),
+                  (8...4096).contains(endpoint.utf8.count),endpoint.utf8.allSatisfy({ $0 >= 32 && $0 < 127 }),
+                  expectedRevision.map({ $0 >= 0 && $0 < 2147483647 }) ?? true else { throw NOSceneFailure.invalid }
+            let payload:[String:Any]=[
+                "op":"notify_subscription_register",
+                "requestId":request.uuidString.lowercased(),
+                "deviceId":device.uuidString.lowercased(),
+                "worldId":world.id,
+                "worldEpoch":world.epoch,
+                "platform":"ios",
+                "environment":environment,
+                "endpoint":endpoint,
+                "locale":locale,
+                "eventKinds":eventKinds.sorted(),
+                "expectedRevision":expectedRevision.map { $0 as Any } ?? NSNull()
+            ]
+            let data=try JSONSerialization.data(withJSONObject:payload,options:.sortedKeys)
+            guard (1...NOTransactionV1.maxCommand).contains(data.count) else { throw NOSceneFailure.invalid }
+            return data
         case .world(let command): return try command.encoded()
         case .bootstrapPreview(let config): return try NOOceanBootstrap.encode(config:config,token:nil,request:nil)
         case .bootstrapConfirm(let config,let token,let request): return try NOOceanBootstrap.encode(config:config,token:token,request:request)

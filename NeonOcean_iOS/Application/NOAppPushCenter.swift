@@ -22,6 +22,9 @@ final class NOAppPushCenter: NSObject, UNUserNotificationCenterDelegate {
         guard !configured else { return }
         configured = true
         center.delegate = self
+        center.setNotificationCategories([
+            UNNotificationCategory(identifier: "neonocean.event", actions: [], intentIdentifiers: [], options: [])
+        ])
         Task { [weak self] in await self?.refreshAuthorization() }
     }
 

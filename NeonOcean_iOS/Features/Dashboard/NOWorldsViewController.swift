@@ -17,6 +17,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
     private var eventPoll:Task<Void,Never>?
     private var eventPollIndex=0
     private var lastEventListRefresh:Date?
+    private let universeOceans=["pacific","atlantic","indian","arctic","southern"]
     private lazy var refresh=NOComponents.button(NOL10n.text("device.refresh"),symbol:"arrow.clockwise"){ [weak self] in self?.load() }
     private lazy var reconnect=NOComponents.button(NOL10n.text("ble.reconnect"),symbol:"antenna.radiowaves.left.and.right"){ [weak self] in self?.deviceSession.reconnect() }
     private lazy var create=NOComponents.button(NOL10n.text("worlds.create"),symbol:"plus"){ [weak self] in
@@ -91,6 +92,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
         create.isEnabled=canRun && listing?.busy==false && (listing.map{$0.worlds.count<$0.limit} ?? false)
         NOLifePresentation.clear(rows)
         guard let listing else { return }
+        drawUniverse(listing)
         for row in listing.worlds + (listing.archivedWorlds ?? []) {
             var views:[UIView]=[NOComponents.label(title(row),style:.headline),
                 NOComponents.label(NOL10n.text("worlds.state."+row.state)+" · "+NOL10n.text("setup.population")+": "+String(row.population),secondary:true)]
@@ -248,6 +250,81 @@ final class NOWorldsViewController:NODeviceAwareViewController {
                 }
             }
             rows.addArrangedSubview(NOComponents.card(views))
+        }
+    }
+    private func drawUniverse(_ listing: NOWorlds.Listing) {
+        guard let universe=listing.universeV1 else { return }
+        var views:[UIView]=[
+            NOComponents.label(NOL10n.text("universe.title"),style:.headline),
+            NOComponents.label(NOL10n.text("universe.state."+universe.state),secondary:true),
+            NOComponents.label(NOL10n.text("universe.progress")+": "+String(universe.progress)+"/"+String(universe.enabledOceanIds.count),secondary:true)
+        ]
+        if let error=universe.error {
+            views.append(NOComponents.label(NOL10n.text("universe.error")+": "+error,secondary:true))
+        }
+        if universe.state=="selection_required" && canRun && !listing.busy {
+            views.append(NOComponents.label(NOL10n.text("universe.selectHint"),secondary:true))
+            for ocean in universeOceans {
+                let button=NOComponents.button(oceanTitle(ocean),symbol:"water.waves") { [weak self] in self?.initializeUniverse(ocean) }
+                button.isEnabled=canRun && !listing.busy
+                views.append(button)
+            }
+        } else if universe.state=="blocked" && canRun && !listing.busy {
+            let retry=NOComponents.button(NOL10n.text("universe.retry"),symbol:"arrow.clockwise") { [weak self] in self?.retryUniverse() }
+            retry.isEnabled=canRun && !listing.busy
+            views.append(retry)
+        } else if !universe.completedOceanIds.isEmpty {
+            let completed=universe.completedOceanIds.map(oceanTitle).joined(separator:", ")
+            views.append(NOComponents.label(NOL10n.text("universe.completed")+": "+completed,secondary:true))
+        }
+        rows.addArrangedSubview(NOComponents.card(views))
+    }
+    private func oceanTitle(_ ocean:String) -> String {
+        let key="universe.ocean."+ocean
+        let value=NOL10n.text(key)
+        return value==key ? ocean.capitalized : value
+    }
+    private func initializeUniverse(_ ocean:String) {
+        guard canRun,let generation,let listing,!listing.busy,
+              listing.universeV1?.state=="selection_required" else { return }
+        let request=UUID(),id=UUID(),session=deviceSession,revision=listing.revision
+        inFlight=id;draw()
+        Task { [weak self] in
+            guard let self else { return }
+            defer { if self.inFlight==id { self.inFlight=nil;self.draw() } }
+            do {
+                let result=try await session.queryScene(.world(.universeInitialize(oceanId:ocean,request:request,revision:revision)),generation:generation)
+                let projection=try NODeviceDecoder.decode(NOWorlds.Universe.self,from:result.bytes)
+                guard projection.valid,self.inFlight==id,session.snapshot.connectionGeneration==generation else { throw NOSceneFailure.uncertain }
+                self.message.text=NOL10n.text("universe.started")
+                self.attempted=false
+                self.inFlight=nil
+                self.load()
+            } catch {
+                guard self.inFlight==id else { return }
+                self.message.text=NOL10n.text("universe.failed")
+            }
+        }
+    }
+    private func retryUniverse() {
+        guard canRun,let generation,let listing,!listing.busy,listing.universeV1?.state=="blocked" else { return }
+        let request=UUID(),id=UUID(),session=deviceSession,revision=listing.revision
+        inFlight=id;draw()
+        Task { [weak self] in
+            guard let self else { return }
+            defer { if self.inFlight==id { self.inFlight=nil;self.draw() } }
+            do {
+                let result=try await session.queryScene(.world(.universeRetry(request:request,revision:revision)),generation:generation)
+                let projection=try NODeviceDecoder.decode(NOWorlds.Universe.self,from:result.bytes)
+                guard projection.valid,self.inFlight==id,session.snapshot.connectionGeneration==generation else { throw NOSceneFailure.uncertain }
+                self.message.text=NOL10n.text("universe.retryStarted")
+                self.attempted=false
+                self.inFlight=nil
+                self.load()
+            } catch {
+                guard self.inFlight==id else { return }
+                self.message.text=NOL10n.text("universe.failed")
+            }
         }
     }
     private func deliveryKey(device:UUID,world:String) -> String {

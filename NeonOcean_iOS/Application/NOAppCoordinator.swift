@@ -37,13 +37,10 @@ final class NOAppCoordinator {
     private func handlePush(_ route: NOPushV1.Route) -> Bool {
         guard route.valid, let root, root.viewIfLoaded?.window != nil else { return false }
         let presenter = root.presentedViewController ?? root
-        let message = [
-            NOL10n.text("push.route.world") + ": " + route.worldId,
-            NOL10n.text("push.route.event") + ": " + NOL10n.text(NOPushV1.localizationKey(for: route.kind)),
-            NOL10n.text("push.route.sequence") + ": " + String(route.sequence),
-            NOL10n.text("push.route.snapshot") + ": " + String(route.snapshotId)
-        ].joined(separator: "\n")
-        NOComponents.alert(from: presenter, title: NOL10n.text("push.route.title"), message: message)
+        let routeView = NOPushRouteViewController(route: route)
+        let navigation = NONavigationController(rootViewController: routeView)
+        navigation.modalPresentationStyle = .pageSheet
+        presenter.present(navigation, animated: true)
         return true
     }
 }

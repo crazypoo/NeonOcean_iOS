@@ -779,7 +779,12 @@ final class NODeviceSession {
         guard snapshot.active, snapshot.softwarePending == nil, !snapshot.softwareIntentFault, snapshot.phase == .ready, linkID == generation,
               let lane = transactionLane else { throw NOLifeFailure.disconnected }
         switch command {
-        case .creatures,.companions, .individual, .lineage, .status, .events, .territories, .relations, .bootstrapStatus, .oceanCatalog, .oceanBiomes, .worldList, .foodWeb, .foodWebExtended, .foodWebCurrent, .worldDelta, .scaleRoster, .observeRoster, .sharedStatus, .backgroundSummary, .backgroundEvents, .observeHistory: break
+        case .creatures,.companions, .individual, .lineage, .status, .events, .territories, .relations, .bootstrapStatus, .oceanCatalog, .oceanBiomes, .worldList, .foodWeb, .foodWebExtended, .foodWebCurrent, .worldDelta, .scaleRoster, .observeRoster, .sharedStatus, .backgroundSummary, .backgroundEvents, .observeHistory,
+             .scienceStatus, .scienceSources, .scienceEvidence, .scienceCandidates, .scienceKnowledge, .sciencePackStatus,
+             .meshStatus, .meshAnnounce, .meshContentList, .meshPeers, .meshContentReconcile,
+             .intelligenceStatus, .intelligenceProfile, .intelligenceCompare, .intelligenceExplain,
+             .productStatus, .productBackupManifest, .productLifePassport, .productDiagnostics, .productExperimentPreview,
+             .notifyStatus: break
         default: throw NOLifeFailure.unsupported
         }
         if let info = snapshot.dashboard.info, !info.capabilities.contains(command.capability) {
@@ -797,7 +802,12 @@ final class NODeviceSession {
         guard snapshot.active, snapshot.phase == .ready, linkID == generation, lifeID == token,
               snapshot.details?.authorization?.role==roleBefore else { throw NOLifeFailure.disconnected }
         switch command {
-        case .status,.worldList,.bootstrapStatus,.oceanCatalog,.oceanBiomes,.foodWeb,.foodWebExtended: break
+        case .status,.worldList,.bootstrapStatus,.oceanCatalog,.oceanBiomes,.foodWeb,.foodWebExtended,
+             .scienceStatus,.scienceSources,.scienceEvidence,.scienceCandidates,.scienceKnowledge,.sciencePackStatus,
+             .meshStatus,.meshAnnounce,.meshContentList,.meshPeers,.meshContentReconcile,
+             .intelligenceStatus,.intelligenceProfile,.intelligenceCompare,.intelligenceExplain,
+             .productStatus,.productBackupManifest,.productLifePassport,.productDiagnostics,.productExperimentPreview,
+             .notifyStatus: break
         default:
             if let worldBefore,snapshot.dashboard.status?.world != worldBefore { throw NOLifeFailure.snapshotChanged }
         }
@@ -1357,6 +1367,43 @@ final class NODeviceSession {
             }
         }
         return result
+    }
+
+    /// Register the current APNs token once, with the active world fence. The
+    /// Pi stores only the endpoint digest; the provider credential remains off
+    /// the aquarium node. A missing token or permission is a local no-op error.
+    func registerPushSubscription(generation: UUID) async throws -> NOPlanV3.NotifySubscription {
+        guard snapshot.dashboard.info?.capabilities.contains("notify_v1") == true,
+              let device=snapshot.details?.stableID,
+              let world=snapshot.dashboard.status?.world,
+              NOAppPushCenter.shared.authorizationStatus == .authorized || NOAppPushCenter.shared.authorizationStatus == .provisional,
+              let token=NOAppPushCenter.shared.deviceToken else { throw NOLifeFailure.unsupported }
+        let preferred=Bundle.main.preferredLocalizations.first ?? "en"
+        let locale: String
+        if NOPushV1.supportedLocales.contains(preferred) { locale=preferred }
+        else if preferred.hasPrefix("zh-Hans") { locale="zh-Hans" }
+        else if preferred.hasPrefix("zh-Hant") { locale="zh-Hant" }
+        else { locale="en" }
+        #if DEBUG
+        let environment="sandbox"
+        #else
+        let environment="production"
+        #endif
+        let endpoint=token.map { String(format:"%02x",$0) }.joined()
+        let command=NOSceneCommand.notifySubscriptionRegister(
+            deviceId:device,
+            world:world,
+            request:UUID(),
+            environment:environment,
+            locale:locale,
+            eventKinds:NOPushV1.supportedKinds.sorted(),
+            endpoint:endpoint,
+            expectedRevision:nil
+        )
+        let receipt=try await queryScene(command,generation:generation)
+        let value=try NODeviceDecoder.decode(NOPlanV3.NotifySubscription.self,from:receipt.bytes)
+        guard value.validate(device:device,world:world) else { throw NOSceneFailure.uncertain }
+        return value
     }
 
     // MARK: - Graphics V1, owner-only shared business reservation

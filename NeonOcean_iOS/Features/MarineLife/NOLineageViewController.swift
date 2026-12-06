@@ -82,6 +82,11 @@ final class NOLineageViewController: NODeviceAwareViewController {
                 generation: self.generation, uuid: id, path: self.path + [self.uuid]), animated: true)
         }
     }
+    override func contentScrollViewDidApproachBottom() {
+        guard valid,!loading,let record,childOffset + 20 < record.children.count else { return }
+        childOffset += 20
+        draw(valid:true)
+    }
     private func draw(valid: Bool) {
         NOLifePresentation.clear(body)
         func message(_ key: String) { body.addArrangedSubview(NOComponents.label(NOL10n.text(key), secondary: true)) }
