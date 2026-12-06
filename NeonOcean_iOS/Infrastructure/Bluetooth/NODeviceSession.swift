@@ -4,6 +4,7 @@ import CoreBluetooth
 import PToolsBluetooth
 import PToolsLogging
 import PToolsStorage
+import UserNotifications
 
 /// Scene-owned, single real BLE central and generation-owned read-only transaction lane.
 /// Retain verified connections during suspension; foreground-only recovery and no command replay.
