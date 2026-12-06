@@ -222,8 +222,335 @@ nonisolated enum NOPlanV3 {
         }
     }
 
+    // MARK: - NEON-SCIENCE-AUTO-081~090
+
+    /// The automatic science sidecar is a Pi-owned projection.  These models
+    /// deliberately keep the acquisition/rights/activation boundary visible
+    /// to iOS; none of them are ecology write commands.
+    struct ScienceAutoStatus: Decodable, Sendable {
+        let version: Int
+        let available: Bool
+        let defaultOn: Bool
+        let paused: Bool
+        let configuredSources: Int
+        let registeredSources: Int
+        let healthySources: Int
+        let dueSources: Int
+        let lastFetchSuccess: Double?
+        let nextAttempt: Double?
+        let eligibleRecords: Int
+        let quarantinedRecords: Int
+        let knowledgeRevisions: Int
+        let candidateCount: Int
+        let approvedCandidates: Int
+        let activeCandidates: Int
+        let syncState: String
+        let deferReason: String?
+        let lastErrorCode: String?
+        let lastReason: String
+        let networkFetch: Bool
+        let ecologyWrites: Bool
+
+        func validate() -> Bool {
+            let counts = [configuredSources, registeredSources, healthySources, dueSources,
+                          eligibleRecords, quarantinedRecords, knowledgeRevisions,
+                          candidateCount, approvedCandidates, activeCandidates]
+            return validVersion(version) &&
+                (!available || defaultOn) &&
+                counts.allSatisfy { $0 >= 0 } &&
+                registeredSources <= configuredSources &&
+                healthySources <= configuredSources &&
+                dueSources <= configuredSources &&
+                approvedCandidates <= candidateCount &&
+                activeCandidates <= approvedCandidates &&
+                syncState.utf8.count <= 64 && !syncState.isEmpty &&
+                lastReason.utf8.count <= 256 &&
+                lastFetchSuccess.map { $0.isFinite && $0 > 0 } ?? true &&
+                nextAttempt.map { $0.isFinite && $0 > 0 } ?? true &&
+                ecologyWrites == false
+        }
+    }
+
+    struct ScienceAutoSource: Decodable, Sendable {
+        let sourceId: String
+        let name: String
+        let domains: [String]
+        let endpoint: String
+        let policyUrl: String
+        let policyVersion: String
+        let policyState: String
+        let accessMode: String
+        let defaultLicense: String?
+        let categories: [String]
+        let enabled: Bool
+        let interval: Double
+        let policyChecked: Double
+        let lastSuccess: Double?
+        let lastAttempt: Double?
+        let nextAttempt: Double
+        let sourceAccepted: Int
+        let sourceRejected: Int
+        let lastErrorCode: String?
+        let lastError: String?
+        let updatedAt: Double
+
+        private enum CodingKeys: String, CodingKey {
+            case sourceId, name, domains, endpoint, policyUrl, policyVersion, policyState
+            case accessMode, defaultLicense, categories, enabled, interval, policyChecked
+            case lastSuccess, lastAttempt, nextAttempt, sourceAccepted, sourceRejected
+            case lastErrorCode, lastError, updatedAt = "updated_at"
+        }
+
+        var valid: Bool {
+            !sourceId.isEmpty && !name.isEmpty &&
+                (1...8).contains(domains.count) && domains.allSatisfy { !$0.isEmpty && $0.utf8.count <= 253 } &&
+                endpoint.hasPrefix("https://") && policyUrl.hasPrefix("https://") &&
+                !policyVersion.isEmpty &&
+                ["enabled", "review_required", "blocked", "paused", "withdrawn"].contains(policyState) &&
+                ["query_only", "cache_redistribute"].contains(accessMode) &&
+                (defaultLicense.map { licenses.contains($0) } ?? true) &&
+                categories.count <= 16 && categories.allSatisfy { scienceKinds.contains($0) } &&
+                interval.isFinite && interval > 0 && policyChecked.isFinite && policyChecked > 0 &&
+                lastSuccess.map { $0.isFinite && $0 > 0 } ?? true &&
+                lastAttempt.map { $0.isFinite && $0 > 0 } ?? true &&
+                nextAttempt.isFinite && nextAttempt > 0 &&
+                sourceAccepted >= 0 && sourceRejected >= 0 &&
+                lastErrorCode.map { $0.utf8.count <= 128 } ?? true &&
+                lastError.map { $0.utf8.count <= 512 } ?? true &&
+                updatedAt.isFinite && updatedAt > 0
+        }
+    }
+
+    struct ScienceAutoSources: Decodable, Sendable {
+        let version: Int
+        let sources: [ScienceAutoSource]
+        let ecologyWrites: Bool
+
+        func validate() -> Bool {
+            validVersion(version) && sources.count <= 16 &&
+                Set(sources.map(\.sourceId)).count == sources.count &&
+                sources.allSatisfy(\.valid) && ecologyWrites == false
+        }
+    }
+
+    struct ScienceAutoKnowledgeEntry: Decodable, Sendable {
+        let recordId: String
+        let sourceId: String
+        let datasetId: String
+        let speciesId: String
+        let kind: String
+        let statement: String
+        let confidence: Double
+        let metadata: [String: JSONValue]
+        let citation: String
+        let license: String?
+        let rightsId: String?
+        let createdAt: Double
+
+        private enum CodingKeys: String, CodingKey {
+            case recordId = "record_id", sourceId = "source_id", datasetId = "dataset_id"
+            case speciesId = "species_id", kind, statement, confidence, metadata, citation, license
+            case rightsId = "rights_id", createdAt = "created_at"
+        }
+
+        var valid: Bool {
+            !recordId.isEmpty && !sourceId.isEmpty && !datasetId.isEmpty &&
+                NOSceneSchema.id(speciesId) && scienceKinds.contains(kind) &&
+                !statement.isEmpty && statement.utf8.count <= 8192 &&
+                confidence.isFinite && (0...1).contains(confidence) && metadata.count <= 64 &&
+                !citation.isEmpty && citation.utf8.count <= 2048 &&
+                (license.map { licenses.contains($0) } ?? true) &&
+                rightsId.map { !$0.isEmpty && $0.utf8.count <= 256 } ?? true &&
+                createdAt.isFinite && createdAt > 0
+        }
+    }
+
+    struct ScienceAutoKnowledge: Decodable, Sendable {
+        let version: Int
+        let entries: [ScienceAutoKnowledgeEntry]
+        let total: Int
+        let ecologyWrites: Bool
+
+        func validate() -> Bool {
+            validVersion(version) && entries.count <= 256 && entries.allSatisfy(\.valid) &&
+                total >= entries.count && ecologyWrites == false
+        }
+    }
+
+    struct ScienceAutoCandidate: Decodable, Sendable {
+        let candidateId: String
+        let speciesId: String
+        let ruleType: String
+        let parameters: [String: JSONValue]
+        let conditions: [String: JSONValue]
+        let evidenceIds: [String]
+        let baselineVersion: String
+        let evidenceDigest: String
+        let validation: [String: JSONValue]
+        let state: String
+        let activationState: String
+        let lastGoodVersion: String?
+        let scienceCandidateId: String?
+        let createdAt: Double
+        let updatedAt: Double
+
+        private enum CodingKeys: String, CodingKey {
+            case candidateId = "candidate_id", speciesId = "species_id", ruleType = "rule_type"
+            case parameters, conditions, evidenceIds = "evidenceids"
+            case baselineVersion = "baseline_version", evidenceDigest = "evidence_digest"
+            case validation, state, activationState = "activation_state"
+            case lastGoodVersion = "last_good_version", scienceCandidateId = "science_candidate_id"
+            case createdAt = "created_at", updatedAt = "updated_at"
+        }
+
+        var valid: Bool {
+            !candidateId.isEmpty && NOSceneSchema.id(speciesId) && !ruleType.isEmpty &&
+                parameters.count <= 64 && conditions.count <= 64 &&
+                (1...32).contains(evidenceIds.count) && Set(evidenceIds).count == evidenceIds.count &&
+                !baselineVersion.isEmpty && NOPlanV3.hex64(evidenceDigest) && validation.count <= 64 &&
+                ["pending", "approved", "active", "rejected", "withdrawn"].contains(state) &&
+                ["ready", "not_ready", "active", "withdrawn"].contains(activationState) &&
+                lastGoodVersion.map { !$0.isEmpty } ?? true &&
+                scienceCandidateId.map { !$0.isEmpty } ?? true &&
+                createdAt.isFinite && createdAt > 0 && updatedAt.isFinite && updatedAt >= createdAt
+        }
+    }
+
+    struct ScienceAutoCandidates: Decodable, Sendable {
+        let version: Int
+        let candidates: [ScienceAutoCandidate]
+        let total: Int
+        let ecologyWrites: Bool
+
+        func validate() -> Bool {
+            validVersion(version) && candidates.count <= 256 && candidates.allSatisfy(\.valid) &&
+                total >= candidates.count && ecologyWrites == false
+        }
+    }
+
+    struct ScienceAutoSyncItem: Decodable, Sendable {
+        let contentDigest: String
+        let sequence: Int
+        let packVersion: String
+        let rightsDigest: String
+        let state: String
+        let source: String
+        let lastSeen: Double
+        let errorCode: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case contentDigest = "content_digest", sequence, packVersion = "pack_version"
+            case rightsDigest = "rights_digest", state, source, lastSeen = "last_seen", errorCode = "error_code"
+        }
+
+        var valid: Bool {
+            hex64(contentDigest) && sequence >= 0 && !packVersion.isEmpty &&
+                hex64(rightsDigest) && !state.isEmpty && source.utf8.count <= 128 &&
+                lastSeen.isFinite && lastSeen > 0 && errorCode.map { $0.utf8.count <= 128 } ?? true
+        }
+    }
+
+    struct ScienceAutoSync: Decodable, Sendable {
+        let version: Int
+        let state: String?
+        let transport: String?
+        let content: [ScienceAutoSyncItem]
+        let publicShare: Bool
+        let hardwareDataUpload: Bool
+        let arbitraryProxy: Bool
+        let ecologyWrites: Bool
+
+        private enum CodingKeys: String, CodingKey {
+            case version, state, transport, content, publicShare, hardwareDataUpload, arbitraryProxy, ecologyWrites
+        }
+
+        func validate() -> Bool {
+            validVersion(version) && content.count <= 32 && content.allSatisfy(\.valid) &&
+                state.map { !$0.isEmpty && $0.utf8.count <= 64 } ?? true &&
+                transport.map { !$0.isEmpty && $0.utf8.count <= 64 } ?? true &&
+                !publicShare && !hardwareDataUpload && !arbitraryProxy && ecologyWrites == false
+        }
+    }
+
+    struct ScienceAutoProcessed: Decodable, Sendable {
+        let sourceId: String
+        let status: String
+        let reason: String?
+        let records: Int?
+        let accepted: Int?
+        let rejected: Int?
+
+        private enum CodingKeys: String, CodingKey {
+            case sourceId = "sourceId", status, reason, records, accepted, rejected
+        }
+
+        var valid: Bool {
+            !sourceId.isEmpty && !status.isEmpty &&
+                reason.map { $0.utf8.count <= 256 } ?? true &&
+                [records, accepted, rejected].compactMap { $0 }.allSatisfy { $0 >= 0 }
+        }
+    }
+
+    struct ScienceAutoRunResult: Decodable, Sendable {
+        let version: Int
+        let state: String
+        let processed: [ScienceAutoProcessed]
+        let processedCount: Int?
+        let projection: JSONValue?
+        let status: ScienceAutoStatus?
+        let reason: String?
+        let ecologyWrites: Bool
+
+        private enum CodingKeys: String, CodingKey {
+            case version, state, processed, projection, status, reason, ecologyWrites
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            version = try container.decode(Int.self, forKey: .version)
+            state = try container.decode(String.self, forKey: .state)
+            projection = try container.decodeIfPresent(JSONValue.self, forKey: .projection)
+            status = try container.decodeIfPresent(ScienceAutoStatus.self, forKey: .status)
+            reason = try container.decodeIfPresent(String.self, forKey: .reason)
+            ecologyWrites = try container.decode(Bool.self, forKey: .ecologyWrites)
+            if let values = try? container.decode([ScienceAutoProcessed].self, forKey: .processed) {
+                processed = values
+                processedCount = nil
+            } else {
+                processed = []
+                processedCount = try container.decodeIfPresent(Int.self, forKey: .processed)
+            }
+        }
+
+        func validate() -> Bool {
+            validVersion(version) &&
+                ["complete", "paused", "deferred", "disabled"].contains(state) &&
+                processed.count <= 8 && processed.allSatisfy(\.valid) &&
+                processedCount.map { $0 >= 0 } ?? true && ecologyWrites == false &&
+                (status.map { $0.validate() } ?? true)
+        }
+    }
+
+    struct ScienceAutoWithdrawal: Decodable, Sendable {
+        let version: Int
+        let recordId: String
+        let withdrawn: Bool
+        let reason: String
+        let ecologyWrites: Bool
+
+        func validate(recordID: String) -> Bool {
+            validVersion(version) && recordId == recordID && withdrawn &&
+                !reason.isEmpty && reason.utf8.count <= 512 && ecologyWrites == false
+        }
+    }
+
     struct MeshStatus: Decodable, Sendable {
         let version: Int
+        /// The current Pi mesh projection predates exposing the revision on
+        /// `mesh_status`; mutation responses already include it. Keeping this
+        /// optional lets iOS interoperate with both shapes while still
+        /// validating the fence whenever the authority provides it.
+        let revision: Int?
         let state: String
         let defaultOn: Bool
         let ecologyWrites: Bool
@@ -240,11 +567,13 @@ nonisolated enum NOPlanV3 {
         let hardwareDataUpload: Bool
         let arbitraryProxy: Bool
         func validate() -> Bool {
-            validVersion(version) && defaultOn && ecologyWrites == false && meshModes.contains(mode) &&
+            validVersion(version) && (revision.map { $0 >= 0 } ?? true) && defaultOn && ecologyWrites == false && meshModes.contains(mode) &&
+            (!publicShare || mode == "mesh") &&
             (nodeId.map { UUID(uuidString: $0)?.uuidString.lowercased() == $0 } ?? true) &&
             (identityDigest.map(hex64) ?? true) && ["offline", "lan_ready", "mesh_ready", "disabled"].contains(state) &&
             ["none", "lan_metadata_only", "mesh_transport_pending"].contains(transport) &&
-            [peerCount, observedPeerCount, contentCount, cachedContentCount, cacheLimitBytes].allSatisfy { $0 >= 0 } &&
+            [peerCount, observedPeerCount, contentCount, cachedContentCount].allSatisfy { $0 >= 0 } &&
+            (0...512 * 1024 * 1024).contains(cacheLimitBytes) &&
             peerCount <= observedPeerCount && cachedContentCount <= contentCount && !hardwareDataUpload && !arbitraryProxy
         }
     }

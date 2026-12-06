@@ -7,6 +7,8 @@ import UIKit
 @MainActor
 final class NOAppPushCenter: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NOAppPushCenter()
+    static let tokenDidChangeNotification = Notification.Name("NOAppPushCenter.tokenDidChange")
+    static let authorizationDidChangeNotification = Notification.Name("NOAppPushCenter.authorizationDidChange")
 
     private let center = UNUserNotificationCenter.current()
     private let pendingKey = "neonocean.push.pendingRoute.v1"
@@ -23,7 +25,14 @@ final class NOAppPushCenter: NSObject, UNUserNotificationCenterDelegate {
         configured = true
         center.delegate = self
         center.setNotificationCategories([
-            UNNotificationCategory(identifier: "neonocean.event", actions: [], intentIdentifiers: [], options: [])
+            // The Pi currently sends the generic event category. Register the
+            // finer categories now so a future localized payload can opt in
+            // without another app update; there are intentionally no actions
+            // that could mutate aquarium state from a notification.
+            UNNotificationCategory(identifier: "neonocean.event", actions: [], intentIdentifiers: [], options: []),
+            UNNotificationCategory(identifier: "neonocean.lifecycle", actions: [], intentIdentifiers: [], options: []),
+            UNNotificationCategory(identifier: "neonocean.ecology", actions: [], intentIdentifiers: [], options: []),
+            UNNotificationCategory(identifier: "neonocean.social", actions: [], intentIdentifiers: [], options: [])
         ])
         Task { [weak self] in await self?.refreshAuthorization() }
     }
@@ -40,10 +49,31 @@ final class NOAppPushCenter: NSObject, UNUserNotificationCenterDelegate {
         return granted
     }
 
+    /// APNs registration is asynchronous and the system may deliver the
+    /// token just after the permission sheet closes. Callers that reconcile a
+    /// Pi subscription can wait briefly without retaining the raw token.
+    func waitForDeviceToken(timeout: Duration = .seconds(4)) async -> Data? {
+        configure()
+        if let deviceToken { return deviceToken }
+        if authorizationStatus == .authorized || authorizationStatus == .provisional {
+            UIApplication.shared.registerForRemoteNotifications()
+        }
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if let deviceToken { return deviceToken }
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return nil }
+        }
+        return deviceToken
+    }
+
     func receiveDeviceToken(_ token: Data) {
         guard !token.isEmpty else { return }
+        let previous = tokenDigest
         deviceToken = token
         registrationError = nil
+        if previous != tokenDigest {
+            NotificationCenter.default.post(name: Self.tokenDidChangeNotification, object: self)
+        }
     }
 
     func receiveRegistrationError(_ error: Error) {
@@ -90,7 +120,11 @@ final class NOAppPushCenter: NSObject, UNUserNotificationCenterDelegate {
 
     private func refreshAuthorization() async {
         let settings = await center.notificationSettings()
+        let changed = authorizationStatus != settings.authorizationStatus
         authorizationStatus = settings.authorizationStatus
+        if changed {
+            NotificationCenter.default.post(name: Self.authorizationDidChangeNotification, object: self)
+        }
         if settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional {
             UIApplication.shared.registerForRemoteNotifications()
         }

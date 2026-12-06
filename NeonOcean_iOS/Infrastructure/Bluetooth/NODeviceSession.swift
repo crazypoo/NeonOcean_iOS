@@ -782,6 +782,7 @@ final class NODeviceSession {
         switch command {
         case .creatures,.companions, .individual, .lineage, .status, .events, .territories, .relations, .bootstrapStatus, .oceanCatalog, .oceanBiomes, .worldList, .foodWeb, .foodWebExtended, .foodWebCurrent, .worldDelta, .scaleRoster, .observeRoster, .sharedStatus, .backgroundSummary, .backgroundEvents, .observeHistory,
              .scienceStatus, .scienceSources, .scienceEvidence, .scienceCandidates, .scienceKnowledge, .sciencePackStatus,
+             .scienceAutoStatus, .scienceAutoSources, .scienceAutoKnowledge, .scienceAutoCandidates, .scienceAutoSync,
              .meshStatus, .meshAnnounce, .meshContentList, .meshPeers, .meshContentReconcile,
              .intelligenceStatus, .intelligenceProfile, .intelligenceCompare, .intelligenceExplain,
              .productStatus, .productBackupManifest, .productLifePassport, .productDiagnostics, .productExperimentPreview,
@@ -805,6 +806,7 @@ final class NODeviceSession {
         switch command {
         case .status,.worldList,.bootstrapStatus,.oceanCatalog,.oceanBiomes,.foodWeb,.foodWebExtended,
              .scienceStatus,.scienceSources,.scienceEvidence,.scienceCandidates,.scienceKnowledge,.sciencePackStatus,
+             .scienceAutoStatus,.scienceAutoSources,.scienceAutoKnowledge,.scienceAutoCandidates,.scienceAutoSync,
              .meshStatus,.meshAnnounce,.meshContentList,.meshPeers,.meshContentReconcile,
              .intelligenceStatus,.intelligenceProfile,.intelligenceCompare,.intelligenceExplain,
              .productStatus,.productBackupManifest,.productLifePassport,.productDiagnostics,.productExperimentPreview,
@@ -813,6 +815,84 @@ final class NODeviceSession {
             if let worldBefore,snapshot.dashboard.status?.world != worldBefore { throw NOLifeFailure.snapshotChanged }
         }
         return raw
+    }
+
+    // MARK: - Automatic science sidecar
+
+    func scienceAutoStatus(generation: UUID) async throws -> NOPlanV3.ScienceAutoStatus {
+        let raw = try await queryLife(.scienceAutoStatus, generation: generation)
+        let value = try NODeviceDecoder.decode(NOPlanV3.ScienceAutoStatus.self, from: raw)
+        guard value.validate() else { throw NOPlanV3.Failure.invalid }
+        return value
+    }
+
+    func scienceAutoSources(generation: UUID) async throws -> NOPlanV3.ScienceAutoSources {
+        let raw = try await queryLife(.scienceAutoSources, generation: generation)
+        let value = try NODeviceDecoder.decode(NOPlanV3.ScienceAutoSources.self, from: raw)
+        guard value.validate() else { throw NOPlanV3.Failure.invalid }
+        return value
+    }
+
+    func scienceAutoKnowledge(speciesID: String?, kind: String?, limit: Int = 256, generation: UUID) async throws -> NOPlanV3.ScienceAutoKnowledge {
+        let raw = try await queryLife(.scienceAutoKnowledge(speciesId: speciesID, kind: kind, limit: limit), generation: generation)
+        let value = try NODeviceDecoder.decode(NOPlanV3.ScienceAutoKnowledge.self, from: raw)
+        guard value.validate() else { throw NOPlanV3.Failure.invalid }
+        return value
+    }
+
+    func scienceAutoCandidates(speciesID: String?, state: String?, limit: Int = 256, generation: UUID) async throws -> NOPlanV3.ScienceAutoCandidates {
+        let raw = try await queryLife(.scienceAutoCandidates(speciesId: speciesID, state: state, limit: limit), generation: generation)
+        let value = try NODeviceDecoder.decode(NOPlanV3.ScienceAutoCandidates.self, from: raw)
+        guard value.validate() else { throw NOPlanV3.Failure.invalid }
+        return value
+    }
+
+    func scienceAutoSync(generation: UUID) async throws -> NOPlanV3.ScienceAutoSync {
+        let raw = try await queryLife(.scienceAutoSync, generation: generation)
+        let value = try NODeviceDecoder.decode(NOPlanV3.ScienceAutoSync.self, from: raw)
+        guard value.validate() else { throw NOPlanV3.Failure.invalid }
+        return value
+    }
+
+    func scienceAutoPause(generation: UUID) async throws -> NOPlanV3.ScienceAutoStatus {
+        let result = try await queryScene(.scienceAutoPause, generation: generation)
+        let value = try NODeviceDecoder.decode(NOPlanV3.ScienceAutoStatus.self, from: result.bytes)
+        guard value.validate() else { throw NOPlanV3.Failure.invalid }
+        return value
+    }
+
+    func scienceAutoResume(generation: UUID) async throws -> NOPlanV3.ScienceAutoStatus {
+        let result = try await queryScene(.scienceAutoResume, generation: generation)
+        let value = try NODeviceDecoder.decode(NOPlanV3.ScienceAutoStatus.self, from: result.bytes)
+        guard value.validate() else { throw NOPlanV3.Failure.invalid }
+        return value
+    }
+
+    func scienceAutoRun(speciesIDs: [String]? = nil, maxSources: Int = 1, generation: UUID) async throws -> NOPlanV3.ScienceAutoRunResult {
+        let result = try await queryScene(.scienceAutoRun(speciesIds: speciesIDs, maxSources: maxSources), generation: generation)
+        let value = try NODeviceDecoder.decode(NOPlanV3.ScienceAutoRunResult.self, from: result.bytes)
+        guard value.validate() else { throw NOPlanV3.Failure.invalid }
+        return value
+    }
+
+    func scienceAutoPauseSource(_ sourceID: String, generation: UUID) async throws -> NOPlanV3.ScienceAutoSources {
+        let result = try await queryScene(.scienceAutoSourcePause(sourceId: sourceID), generation: generation)
+        let value = try NODeviceDecoder.decode(NOPlanV3.ScienceAutoSources.self, from: result.bytes)
+        guard value.validate() else { throw NOPlanV3.Failure.invalid }
+        return value
+    }
+
+    func scienceAutoResumeSource(_ sourceID: String, generation: UUID) async throws -> NOPlanV3.ScienceAutoSources {
+        let result = try await queryScene(.scienceAutoSourceResume(sourceId: sourceID), generation: generation)
+        let value = try NODeviceDecoder.decode(NOPlanV3.ScienceAutoSources.self, from: result.bytes)
+        guard value.validate() else { throw NOPlanV3.Failure.invalid }
+        return value
+    }
+
+    func scienceAutoWithdrawRecord(_ recordID: String, reason: String, generation: UUID) async throws {
+        let result = try await queryScene(.scienceAutoRecordWithdraw(recordId: recordID, reason: reason), generation: generation)
+        let response = try NODeviceDecoder.decode(NOPlanV3.ScienceAutoWithdrawal.self, from: result.bytes)
+        guard response.validate(recordID: recordID) else { throw NOPlanV3.Failure.invalid }
     }
 
     func queryBackgroundEvents(worldId:String,revision:Int,cursor:NOWorlds.EventCursor?,limit:Int=10,generation:UUID) async throws -> NOWorlds.EventFeed {
@@ -1324,6 +1404,13 @@ final class NODeviceSession {
             guard snapshot.details?.authorization?.role == .owner,
                   snapshot.dashboard.info?.capabilities.contains("observe_camera_v1")==true,
                   snapshot.dashboard.status?.world==target else { throw NOSceneFailure.unsupported }
+        case .scienceAutoPause,.scienceAutoResume,.scienceAutoRun,.scienceAutoSourcePause,
+             .scienceAutoSourceResume,.scienceAutoRecordWithdraw:
+            guard snapshot.details?.authorization?.role == .owner,
+                  snapshot.dashboard.info?.capabilities.contains("science_auto_v1") == true else { throw NOSceneFailure.unsupported }
+        case .meshConfigure:
+            guard snapshot.details?.authorization?.role == .owner,
+                  snapshot.dashboard.info?.capabilities.contains("mesh_config_v1") == true else { throw NOSceneFailure.unsupported }
         case .world:
             guard snapshot.worldsSupported else { throw NOSceneFailure.unsupported }
         case .bootstrapPreview,.bootstrapConfirm:
@@ -1370,6 +1457,49 @@ final class NODeviceSession {
         return result
     }
 
+    /// Applies one owner-authorized mesh configuration and validates the
+    /// Pi's read-back projection. Mesh revisions are kept locally only when
+    /// an older Pi omits the revision from `mesh_status`; a conflict then
+    /// fails closed and asks the caller to refresh instead of guessing.
+    func configureMesh(mode: String, publicShare: Bool, cacheLimitBytes: Int, generation: UUID) async throws -> NOPlanV3.MeshStatus {
+        guard NOPlanV3.meshModes.contains(mode), (!publicShare || mode == "mesh"),
+              (0...512 * 1024 * 1024).contains(cacheLimitBytes),
+              snapshot.details?.authorization?.role == .owner,
+              snapshot.dashboard.info?.capabilities.contains("mesh_config_v1") == true else {
+            throw NOSceneFailure.unsupported
+        }
+        let currentRaw = try await queryLife(.meshStatus, generation: generation)
+        let current = try NODeviceDecoder.decode(NOPlanV3.MeshStatus.self, from: currentRaw)
+        guard current.validate() else { throw NOPlanV3.Failure.invalid }
+        let revision = current.revision ?? Self.meshRevisionStore(current)
+        guard (0..<Int.max).contains(revision) else { throw NOSceneFailure.conflict }
+        let request = UUID()
+        let receipt = try await queryScene(.meshConfigure(mode: mode, publicShare: publicShare,
+                                                          cacheLimitBytes: cacheLimitBytes,
+                                                          request: request, revision: revision),
+                                           generation: generation)
+        let value = try NODeviceDecoder.decode(NOPlanV3.MeshStatus.self, from: receipt.bytes)
+        guard value.validate(), value.revision.map({ $0 == revision + 1 }) ?? true else {
+            throw NOSceneFailure.uncertain
+        }
+        Self.rememberMeshRevision(value)
+        return value
+    }
+
+    private static func meshRevisionStore(_ status: NOPlanV3.MeshStatus) -> Int {
+        UserDefaults.standard.integer(forKey: meshRevisionKey(status))
+    }
+
+    private static func rememberMeshRevision(_ status: NOPlanV3.MeshStatus) {
+        guard let revision = status.revision else { return }
+        UserDefaults.standard.set(revision, forKey: meshRevisionKey(status))
+    }
+
+    private static func meshRevisionKey(_ status: NOPlanV3.MeshStatus) -> String {
+        let identity = status.nodeId ?? status.identityDigest ?? "unknown"
+        return "neonocean.mesh.revision.v1." + identity
+    }
+
     /// Register the current APNs token once, with the active world fence. The
     /// Pi stores only the endpoint digest; the provider credential remains off
     /// the aquarium node. A missing token or permission is a local no-op error.
@@ -1377,8 +1507,8 @@ final class NODeviceSession {
         guard snapshot.dashboard.info?.capabilities.contains("notify_v1") == true,
               let device=snapshot.details?.stableID,
               let world=snapshot.dashboard.status?.world,
-              NOAppPushCenter.shared.authorizationStatus == .authorized || NOAppPushCenter.shared.authorizationStatus == .provisional,
-              let token=NOAppPushCenter.shared.deviceToken else { throw NOLifeFailure.unsupported }
+              NOAppPushCenter.shared.authorizationStatus == .authorized || NOAppPushCenter.shared.authorizationStatus == .provisional else { throw NOLifeFailure.unsupported }
+        guard let token = await NOAppPushCenter.shared.waitForDeviceToken() else { throw NOLifeFailure.unsupported }
         let preferred=Bundle.main.preferredLocalizations.first ?? "en"
         let locale: String
         if NOPushV1.supportedLocales.contains(preferred) { locale=preferred }

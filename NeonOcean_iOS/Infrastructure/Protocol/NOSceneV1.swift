@@ -437,6 +437,12 @@ nonisolated enum NOSceneCommand: Sendable {
     case sharedEventReplay(after:NOSharedEventReplayV1.Cursor?,world:NOPopulationWorld)
     case observeCamera(mode:String,uuid:String?,world:NOPopulationWorld)
     case observeCameraStatus(request:String,world:NOPopulationWorld)
+    case scienceAutoPause
+    case scienceAutoResume
+    case scienceAutoRun(speciesIds:[String]?,maxSources:Int)
+    case scienceAutoSourcePause(sourceId:String)
+    case scienceAutoSourceResume(sourceId:String)
+    case scienceAutoRecordWithdraw(recordId:String,reason:String)
     case world(NOWorlds.Command)
     case meshConfigure(mode:String,publicShare:Bool,cacheLimitBytes:Int,request:UUID,revision:Int)
     case notifySubscriptionRegister(deviceId:UUID,world:NOPopulationWorld,request:UUID,environment:String,locale:String,eventKinds:[String],endpoint:String,expectedRevision:Int?)
@@ -460,7 +466,12 @@ nonisolated enum NOSceneCommand: Sendable {
     }
 
     var isMutation: Bool {
-        switch self { case .sharedEnrollmentApply,.sharedEnrollmentSeal,.sharedEnrollmentInstall: return true; default: break }
+        switch self {
+        case .sharedEnrollmentApply,.sharedEnrollmentSeal,.sharedEnrollmentInstall,
+             .scienceAutoPause,.scienceAutoResume,.scienceAutoRun,.scienceAutoSourcePause,
+             .scienceAutoSourceResume,.scienceAutoRecordWithdraw: return true
+        default: break
+        }
         if case .population(let command) = self { return command.isMutation }
         if case .worldSetting(_,let frame,_) = self { return frame != nil }
         if case .sharedControl(let paused,_,_) = self { return paused != nil }
@@ -475,7 +486,7 @@ nonisolated enum NOSceneCommand: Sendable {
 
     var expectedRevision: UInt32? {
         switch self {
-        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.meshConfigure,.notifySubscriptionRegister,.sharedControl,.sharedEnrollmentInfo,.sharedEnrollmentApply,.sharedEnrollmentSeal,.sharedEnrollmentInstall,.sharedLifecycle,.sharedHistory,.sharedActivity,.sharedEncounterHistory,.sharedLayout,.sharedEventReplay: nil
+        case .list,.get,.export,.population,.bootstrapPreview,.bootstrapConfirm,.world,.worldSetting,.observeCamera,.observeCameraStatus,.scienceAutoPause,.scienceAutoResume,.scienceAutoRun,.scienceAutoSourcePause,.scienceAutoSourceResume,.scienceAutoRecordWithdraw,.meshConfigure,.notifySubscriptionRegister,.sharedControl,.sharedEnrollmentInfo,.sharedEnrollmentApply,.sharedEnrollmentSeal,.sharedEnrollmentInstall,.sharedLifecycle,.sharedHistory,.sharedActivity,.sharedEncounterHistory,.sharedLayout,.sharedEventReplay: nil
         case .clone(_,_,_,let r),.patch(_,let r),.save(_,let r),.importScene(_,let r),.preview(_,let r),
              .cancelPreview(let r),.activate(_,let r),.delete(_,let r),.schedule(_,let r): r
         }
@@ -502,11 +513,36 @@ nonisolated enum NOSceneCommand: Sendable {
             var patch: Patch? = nil
             var scene: NOSceneConfig? = nil
             var entries: [NOSceneScheduleEntry]? = nil
+            var speciesIds: [String]? = nil
+            var maxSources: Int? = nil
+            var sourceId: String? = nil
+            var recordId: String? = nil
+            var reason: String? = nil
         }
         if expectedRevision == UInt32.max { throw NOSceneFailure.invalid }
         let request: Request
         switch self {
         case .population(let command): return try command.encoded()
+        case .scienceAutoPause:
+            request = .init(op: "science_auto_pause")
+        case .scienceAutoResume:
+            request = .init(op: "science_auto_resume")
+        case .scienceAutoRun(let speciesIds, let maxSources):
+            guard (1...2).contains(maxSources),
+                  speciesIds.map({ (1...8).contains($0.count) && Set($0).count == $0.count && $0.allSatisfy(NOSceneSchema.id) }) ?? true else { throw NOSceneFailure.invalid }
+            request = .init(op: "science_auto_run", speciesIds: speciesIds, maxSources: maxSources)
+        case .scienceAutoSourcePause(let sourceId):
+            guard NOSceneSchema.id(sourceId) else { throw NOSceneFailure.invalid }
+            request = .init(op: "science_auto_source_pause", sourceId: sourceId)
+        case .scienceAutoSourceResume(let sourceId):
+            guard NOSceneSchema.id(sourceId) else { throw NOSceneFailure.invalid }
+            request = .init(op: "science_auto_source_resume", sourceId: sourceId)
+        case .scienceAutoRecordWithdraw(let recordId, let reason):
+            guard (1...256).contains(recordId.utf8.count),
+                  recordId.utf8.allSatisfy({ $0 >= 32 && $0 < 127 }),
+                  (1...512).contains(reason.utf8.count),
+                  reason.utf8.allSatisfy({ $0 >= 32 || $0 == 10 || $0 == 13 || $0 == 9 }) else { throw NOSceneFailure.invalid }
+            request = .init(op: "science_auto_record_withdraw", recordId: recordId, reason: reason)
         case .worldSetting(let kind,let frame,let world):
             guard ["ecology","mode","combat","balance","lifetime"].contains(kind),(frame == nil && world == nil) || (frame != nil && world?.valid == true) else { throw NOSceneFailure.invalid }
             var payload:[String:Any]=["op":"world_setting","kind":kind]

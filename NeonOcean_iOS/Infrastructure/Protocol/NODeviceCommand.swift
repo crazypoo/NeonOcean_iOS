@@ -13,6 +13,10 @@ nonisolated enum NODeviceCommand: Sendable {
     case scienceCandidates(speciesId:String?, status:String?)
     case scienceKnowledge(speciesId:String?, kind:String?, limit:Int)
     case sciencePackStatus
+    case scienceAutoStatus, scienceAutoSources
+    case scienceAutoKnowledge(speciesId:String?, kind:String?, limit:Int)
+    case scienceAutoCandidates(speciesId:String?, state:String?, limit:Int)
+    case scienceAutoSync
     case meshStatus, meshAnnounce, meshContentList, meshPeers
     case meshContentReconcile(peerId:String, contentHashes:[String])
     case intelligenceStatus, intelligenceProfile(String), intelligenceCompare([String]), intelligenceExplain(String)
@@ -49,6 +53,11 @@ nonisolated enum NODeviceCommand: Sendable {
         case .scienceCandidates: "science_candidates"
         case .scienceKnowledge: "science_knowledge"
         case .sciencePackStatus: "science_pack_status"
+        case .scienceAutoStatus: "science_auto_status"
+        case .scienceAutoSources: "science_auto_sources"
+        case .scienceAutoKnowledge: "science_auto_knowledge"
+        case .scienceAutoCandidates: "science_auto_candidates"
+        case .scienceAutoSync: "science_auto_sync"
         case .meshStatus: "mesh_status"
         case .meshAnnounce: "mesh_announce"
         case .meshContentList: "mesh_content_list"
@@ -90,6 +99,11 @@ nonisolated enum NODeviceCommand: Sendable {
         case .scienceCandidates: "science_candidate_v1"
         case .scienceKnowledge: "science_knowledge_v1"
         case .sciencePackStatus: "science_pack_v1"
+        case .scienceAutoStatus: "science_auto_v1"
+        case .scienceAutoSources: "science_auto_sources_v1"
+        case .scienceAutoKnowledge: "science_auto_knowledge_v1"
+        case .scienceAutoCandidates: "science_auto_candidates_v1"
+        case .scienceAutoSync: "science_auto_sync_v1"
         case .meshStatus,.meshAnnounce: "mesh_v1"
         case .meshContentList: "mesh_content_v1"
         case .meshPeers: "mesh_peer_v1"
@@ -196,6 +210,16 @@ nonisolated enum NODeviceCommand: Sendable {
                   kind.map(NOPlanV3.scienceKinds.contains) ?? true,
                   (1...512).contains(limit) else { throw NOLifeFailure.invalid }
             request.speciesId = speciesId; request.kind = kind; request.limit = limit
+        case .scienceAutoKnowledge(let speciesId,let kind,let limit):
+            guard speciesId.map(NOSceneSchema.id) ?? true,
+                  kind.map(NOPlanV3.scienceKinds.contains) ?? true,
+                  (1...256).contains(limit) else { throw NOLifeFailure.invalid }
+            request.speciesId = speciesId; request.kind = kind; request.limit = limit
+        case .scienceAutoCandidates(let speciesId,let state,let limit):
+            guard speciesId.map(NOSceneSchema.id) ?? true,
+                  state.map({ ["pending","approved","active","rejected","withdrawn"].contains($0) }) ?? true,
+                  (1...256).contains(limit) else { throw NOLifeFailure.invalid }
+            request.speciesId = speciesId; request.status = state; request.limit = limit
         case .meshContentReconcile(let peerId,let contentHashes):
             guard NOLifeValidation.validID(peerId),contentHashes.count<=128,
                   Set(contentHashes).count==contentHashes.count,

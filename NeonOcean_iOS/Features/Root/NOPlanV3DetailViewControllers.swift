@@ -54,6 +54,10 @@ enum NOPlanV3UI {
         localized("science.kind.\(raw)", fallback: humanized(raw))
     }
 
+    static func scienceAutoValue(_ domain: String, _ raw: String) -> String {
+        localized("science.auto.value.\(domain).\(raw)", fallback: humanized(raw))
+    }
+
     static func key(_ prefix: String, _ raw: String) -> String {
         localized(prefix + raw, fallback: humanized(raw))
     }
@@ -123,6 +127,37 @@ nonisolated enum NOPlanV3KnowledgeCache {
     }
 }
 
+nonisolated enum NOPlanV3ScienceAutoCache {
+    private static let directory = "science-auto-v1"
+    private static let maxBytes = 4 * 1024 * 1024
+
+    private static func url(_ endpoint: String) -> URL? {
+        guard ["status", "sources", "knowledge", "candidates", "sync"].contains(endpoint),
+              let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        return base.appendingPathComponent("NeonOcean", isDirectory: true)
+            .appendingPathComponent(directory, isDirectory: true)
+            .appendingPathComponent(endpoint + ".json")
+    }
+
+    static func load(_ endpoint: String) -> Data? {
+        guard let url = url(endpoint),
+              let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = attributes[.size] as? NSNumber, size.intValue <= maxBytes else { return nil }
+        return try? Data(contentsOf: url, options: [.mappedIfSafe])
+    }
+
+    static func save(_ endpoint: String, data: Data) {
+        guard data.count <= maxBytes, let url = url(endpoint) else { return }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: [.atomic, .completeFileProtection])
+        } catch {
+            // A cache failure must never turn a successful Pi query into an
+            // app error; it only removes the optional offline fallback.
+        }
+    }
+}
+
 @MainActor
 final class NOScienceKnowledgeViewController: NODeviceAwareViewController {
     private let speciesID: String?
@@ -130,7 +165,7 @@ final class NOScienceKnowledgeViewController: NODeviceAwareViewController {
     private let rows = UIStackView()
     private let message = NOComponents.label("", secondary: true)
     private lazy var kindButton = NOComponents.button(NOL10n.text("science.kind.all"), symbol: "line.3.horizontal.decrease.circle") { [weak self] in self?.chooseKind() }
-    private lazy var refresh = NOComponents.button(NOL10n.text("device.refresh"), symbol: "arrow.clockwise") { [weak self] in self?.load() }
+    private lazy var refresh = NOComponents.button(NOL10n.text("device.refresh"), symbol: "arrow.clockwise") { [weak self] in self?.reload() }
     private var knowledge: NOPlanV3.ScienceKnowledge?
     private var candidates: NOPlanV3.ScienceCandidatesResponse?
     private var evidence: NOPlanV3.ScienceEvidenceResponse?
@@ -140,6 +175,25 @@ final class NOScienceKnowledgeViewController: NODeviceAwareViewController {
     private var loading = false
     private var selectedKind: String?
     private var offline = false
+    private var autoStatus: NOPlanV3.ScienceAutoStatus?
+    private var autoSources: NOPlanV3.ScienceAutoSources?
+    private var autoKnowledge: NOPlanV3.ScienceAutoKnowledge?
+    private var autoCandidates: NOPlanV3.ScienceAutoCandidates?
+    private var autoSync: NOPlanV3.ScienceAutoSync?
+    private var autoOffline = false
+
+    private var supportsLegacy: Bool {
+        deviceSession.snapshot.dashboard.info?.capabilities.contains("science_knowledge_v1") == true
+    }
+
+    private var supportsAuto: Bool {
+        deviceSession.snapshot.dashboard.info?.capabilities.contains("science_auto_v1") == true
+    }
+
+    private var canMutateAuto: Bool {
+        let snapshot = deviceSession.snapshot
+        return supportsAuto && snapshot.sceneAuthorized && snapshot.details?.authorization?.role == .owner
+    }
 
     init(deviceSession: NODeviceSession, speciesID: String? = nil) {
         self.speciesID = speciesID
@@ -187,6 +241,12 @@ final class NOScienceKnowledgeViewController: NODeviceAwareViewController {
             candidates = nil
             evidence = nil
             offline = false
+            autoStatus = nil
+            autoSources = nil
+            autoKnowledge = nil
+            autoCandidates = nil
+            autoSync = nil
+            autoOffline = false
         }
         refresh.isEnabled = snapshot.canQueryLife && !loading
         kindButton.isEnabled = !loading
@@ -206,28 +266,118 @@ final class NOScienceKnowledgeViewController: NODeviceAwareViewController {
         Task { [weak self] in
             guard let self else { return }
             do {
-                let raw = try await session.queryLife(.scienceKnowledge(speciesId: self.speciesID, kind: nil, limit: 512), generation: generation)
-                let value = try NODeviceDecoder.decode(NOPlanV3.ScienceKnowledge.self, from: raw)
-                guard value.validate(), session.snapshot.connectionGeneration == generation else { throw NOPlanV3.Failure.invalid }
-                NOPlanV3KnowledgeCache.save(raw)
-                self.knowledge = value
-                if self.speciesID == nil {
-                    self.candidates = try? await NOPlanV3UI.query(NOPlanV3.ScienceCandidatesResponse.self, session: session, command: .scienceCandidates(speciesId: nil, status: nil), generation: generation)
-                    self.evidence = try? await NOPlanV3UI.query(NOPlanV3.ScienceEvidenceResponse.self, session: session, command: .scienceEvidence(speciesId: nil), generation: generation)
+                if self.supportsAuto {
+                    await self.loadAuto(session: session, generation: generation)
+                }
+                if self.supportsLegacy {
+                    let raw = try await session.queryLife(.scienceKnowledge(speciesId: self.speciesID, kind: nil, limit: 512), generation: generation)
+                    let value = try NODeviceDecoder.decode(NOPlanV3.ScienceKnowledge.self, from: raw)
+                    guard value.validate(), session.snapshot.connectionGeneration == generation else { throw NOPlanV3.Failure.invalid }
+                    NOPlanV3KnowledgeCache.save(raw)
+                    self.knowledge = value
+                    if self.speciesID == nil {
+                        self.candidates = try? await NOPlanV3UI.query(NOPlanV3.ScienceCandidatesResponse.self, session: session, command: .scienceCandidates(speciesId: nil, status: nil), generation: generation)
+                        self.evidence = try? await NOPlanV3UI.query(NOPlanV3.ScienceEvidenceResponse.self, session: session, command: .scienceEvidence(speciesId: nil), generation: generation)
+                    }
                 }
             } catch {
-                if let data = NOPlanV3KnowledgeCache.load(),
-                   let value = try? JSONDecoder().decode(NOPlanV3.ScienceKnowledge.self, from: data), value.validate() {
-                    self.knowledge = value
-                    self.offline = true
-                } else {
-                    self.knowledge = nil
+                if self.supportsLegacy {
+                    if let data = NOPlanV3KnowledgeCache.load(),
+                       let value = try? JSONDecoder().decode(NOPlanV3.ScienceKnowledge.self, from: data), value.validate() {
+                        self.knowledge = value
+                        self.offline = true
+                    } else {
+                        self.knowledge = nil
+                    }
                 }
             }
             guard self.visible, self.generation == generation, session.snapshot.connectionGeneration == generation else { return }
             self.loading = false
-            self.message.text = self.knowledge == nil ? NOL10n.text("science.unavailable") : self.offline ? NOL10n.text("science.offline") : NOL10n.text("science.synced")
+            let hasProjection = self.knowledge != nil || self.autoStatus != nil || self.autoKnowledge != nil
+            self.message.text = !hasProjection ? NOL10n.text("science.unavailable") : (self.offline || self.autoOffline) ? NOL10n.text("science.offline") : NOL10n.text("science.synced")
             self.draw()
+        }
+    }
+
+    private func reload() {
+        attempted = false
+        load()
+    }
+
+    private func loadAuto(session: NODeviceSession, generation: UUID) async {
+        autoOffline = false
+        do {
+            let raw = try await session.queryLife(.scienceAutoStatus, generation: generation)
+            let value = try NODeviceDecoder.decode(NOPlanV3.ScienceAutoStatus.self, from: raw)
+            guard value.validate() else { throw NOPlanV3.Failure.invalid }
+            autoStatus = value
+            NOPlanV3ScienceAutoCache.save("status", data: raw)
+        } catch {
+            if let data = NOPlanV3ScienceAutoCache.load("status"),
+               let value = try? JSONDecoder().decode(NOPlanV3.ScienceAutoStatus.self, from: data), value.validate() {
+                autoStatus = value
+                autoOffline = true
+            }
+        }
+        if deviceSession.snapshot.dashboard.info?.capabilities.contains("science_auto_sources_v1") == true {
+            do {
+                let raw = try await session.queryLife(.scienceAutoSources, generation: generation)
+                let value = try NODeviceDecoder.decode(NOPlanV3.ScienceAutoSources.self, from: raw)
+                guard value.validate() else { throw NOPlanV3.Failure.invalid }
+                autoSources = value
+                NOPlanV3ScienceAutoCache.save("sources", data: raw)
+            } catch {
+                if let data = NOPlanV3ScienceAutoCache.load("sources"),
+                   let value = try? JSONDecoder().decode(NOPlanV3.ScienceAutoSources.self, from: data), value.validate() {
+                    autoSources = value
+                    autoOffline = true
+                }
+            }
+        }
+        if deviceSession.snapshot.dashboard.info?.capabilities.contains("science_auto_knowledge_v1") == true {
+            do {
+                let raw = try await session.queryLife(.scienceAutoKnowledge(speciesId: speciesID, kind: nil, limit: 256), generation: generation)
+                let value = try NODeviceDecoder.decode(NOPlanV3.ScienceAutoKnowledge.self, from: raw)
+                guard value.validate() else { throw NOPlanV3.Failure.invalid }
+                autoKnowledge = value
+                NOPlanV3ScienceAutoCache.save("knowledge", data: raw)
+            } catch {
+                if let data = NOPlanV3ScienceAutoCache.load("knowledge"),
+                   let value = try? JSONDecoder().decode(NOPlanV3.ScienceAutoKnowledge.self, from: data), value.validate() {
+                    autoKnowledge = value
+                    autoOffline = true
+                }
+            }
+        }
+        if deviceSession.snapshot.dashboard.info?.capabilities.contains("science_auto_candidates_v1") == true {
+            do {
+                let raw = try await session.queryLife(.scienceAutoCandidates(speciesId: speciesID, state: nil, limit: 256), generation: generation)
+                let value = try NODeviceDecoder.decode(NOPlanV3.ScienceAutoCandidates.self, from: raw)
+                guard value.validate() else { throw NOPlanV3.Failure.invalid }
+                autoCandidates = value
+                NOPlanV3ScienceAutoCache.save("candidates", data: raw)
+            } catch {
+                if let data = NOPlanV3ScienceAutoCache.load("candidates"),
+                   let value = try? JSONDecoder().decode(NOPlanV3.ScienceAutoCandidates.self, from: data), value.validate() {
+                    autoCandidates = value
+                    autoOffline = true
+                }
+            }
+        }
+        if deviceSession.snapshot.dashboard.info?.capabilities.contains("science_auto_sync_v1") == true {
+            do {
+                let raw = try await session.queryLife(.scienceAutoSync, generation: generation)
+                let value = try NODeviceDecoder.decode(NOPlanV3.ScienceAutoSync.self, from: raw)
+                guard value.validate() else { throw NOPlanV3.Failure.invalid }
+                autoSync = value
+                NOPlanV3ScienceAutoCache.save("sync", data: raw)
+            } catch {
+                if let data = NOPlanV3ScienceAutoCache.load("sync"),
+                   let value = try? JSONDecoder().decode(NOPlanV3.ScienceAutoSync.self, from: data), value.validate() {
+                    autoSync = value
+                    autoOffline = true
+                }
+            }
         }
     }
 
@@ -246,8 +396,10 @@ final class NOScienceKnowledgeViewController: NODeviceAwareViewController {
     private func draw() {
         NOLifePresentation.clear(rows)
         kindButton.setTitle(selectedKind.map(NOPlanV3UI.scienceKind) ?? NOL10n.text("science.kind.all"), for: .normal)
+        drawAutoOverview()
+        drawAutoKnowledge()
         guard let knowledge else {
-            if !loading { rows.addArrangedSubview(NOComponents.label(NOL10n.text("science.empty"), secondary: true)) }
+            if !loading && autoStatus == nil && autoKnowledge == nil { rows.addArrangedSubview(NOComponents.label(NOL10n.text("science.empty"), secondary: true)) }
             return
         }
         var header = [NOL10n.text("science.package") + ": " + (knowledge.packageVersion ?? NOL10n.text("science.uninstalled")),
@@ -269,6 +421,110 @@ final class NOScienceKnowledgeViewController: NODeviceAwareViewController {
             })
         }
         if values.isEmpty { rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.noMatch"), secondary: true)) }
+    }
+
+    private func drawAutoOverview() {
+        guard let status = autoStatus else { return }
+        var lines = [
+            NOL10n.text("science.auto.state") + ": " + (status.paused ? NOL10n.text("science.auto.paused") : NOL10n.text("science.auto.active")),
+            NOL10n.text("science.auto.sources") + ": " + String(status.registeredSources) + "/" + String(status.configuredSources) + " · " + NOL10n.text("science.auto.healthy") + " " + String(status.healthySources),
+            NOL10n.text("science.auto.due") + ": " + String(status.dueSources),
+            NOL10n.text("science.auto.records") + ": " + String(status.eligibleRecords) + " · " + NOL10n.text("science.auto.quarantined") + " " + String(status.quarantinedRecords),
+            NOL10n.text("science.auto.revisions") + ": " + String(status.knowledgeRevisions),
+            NOL10n.text("science.auto.candidates") + ": " + String(status.candidateCount) + " · " + NOL10n.text("science.auto.activeCandidates") + " " + String(status.activeCandidates),
+            NOL10n.text("science.auto.lastFetch") + ": " + (status.lastFetchSuccess.map(NOPlanV3UI.date) ?? "—"),
+            NOL10n.text("science.auto.nextAttempt") + ": " + (status.nextAttempt.map(NOPlanV3UI.date) ?? "—"),
+            NOL10n.text("science.auto.networkFetch") + ": " + NOPlanV3UI.bool(status.networkFetch),
+            NOL10n.text("science.auto.reason") + ": " + NOPlanV3UI.scienceAutoValue("reason", status.lastReason)
+        ]
+        if let deferReason = status.deferReason { lines.append(NOL10n.text("science.auto.defer") + ": " + NOPlanV3UI.scienceAutoValue("deferReason", deferReason)) }
+        if let lastError = status.lastErrorCode { lines.append(NOL10n.text("science.auto.error") + ": " + NOPlanV3UI.scienceAutoValue("error", lastError)) }
+        lines.append(NOL10n.text("science.auto.syncState") + ": " + NOPlanV3UI.scienceAutoValue("syncState", status.syncState))
+        var values: [UIView] = [NOComponents.label(NOL10n.text("science.auto.title"), style: .headline), NOComponents.label(lines.joined(separator: "\n"), secondary: true)]
+        if autoOffline { values.append(NOComponents.label(NOL10n.text("science.auto.cached"), secondary: true)) }
+        let links = UIStackView(); links.axis = .vertical; links.spacing = 8
+        if autoSources != nil {
+            links.addArrangedSubview(NOComponents.button(NOL10n.text("science.auto.openSources"), symbol: "list.bullet.rectangle") { [weak self] in
+                guard let self else { return }
+                self.navigationController?.pushViewController(NOScienceAutoSourcesViewController(deviceSession: self.deviceSession, initial: self.autoSources), animated: true)
+            })
+        }
+        if autoCandidates != nil {
+            links.addArrangedSubview(NOComponents.button(NOL10n.text("science.auto.openCandidates"), symbol: "checkmark.seal") { [weak self] in
+                guard let self else { return }
+                self.navigationController?.pushViewController(NOScienceAutoCandidatesViewController(deviceSession: self.deviceSession, speciesID: self.speciesID, initial: self.autoCandidates), animated: true)
+            })
+        }
+        if autoSync != nil {
+            links.addArrangedSubview(NOComponents.button(NOL10n.text("science.auto.openSync"), symbol: "arrow.triangle.2.circlepath") { [weak self] in
+                guard let self else { return }
+                self.navigationController?.pushViewController(NOScienceAutoSyncViewController(deviceSession: self.deviceSession, initial: self.autoSync), animated: true)
+            })
+        }
+        if canMutateAuto {
+            links.addArrangedSubview(NOComponents.button(status.paused ? NOL10n.text("science.auto.resume") : NOL10n.text("science.auto.pause"), symbol: status.paused ? "play.fill" : "pause.fill") { [weak self] in self?.toggleAuto() })
+            links.addArrangedSubview(NOComponents.button(NOL10n.text("science.auto.runNow"), symbol: "bolt.fill") { [weak self] in self?.runAutoNow() })
+        } else {
+            values.append(NOComponents.label(NOL10n.text("science.auto.readOnly"), secondary: true))
+        }
+        if !links.arrangedSubviews.isEmpty { values.append(links) }
+        rows.addArrangedSubview(NOComponents.card(values))
+    }
+
+    private func drawAutoKnowledge() {
+        guard let autoKnowledge else { return }
+        let term = (search.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let values = autoKnowledge.entries.filter {
+            (selectedKind == nil || $0.kind == selectedKind) &&
+            (term.isEmpty || $0.speciesId.localizedCaseInsensitiveContains(term) || $0.statement.localizedCaseInsensitiveContains(term) || $0.kind.localizedCaseInsensitiveContains(term))
+        }.sorted { ($0.speciesId, $0.kind, $0.recordId) < ($1.speciesId, $1.kind, $1.recordId) }
+        rows.addArrangedSubview(NOComponents.label(NOL10n.text("science.auto.knowledge"), style: .headline))
+        for entry in values {
+            let title = NOLifePresentation.species(entry.speciesId) + " · " + NOPlanV3UI.scienceKind(entry.kind)
+            let detail = entry.statement + "\n" + NOL10n.text("science.auto.confidence") + ": " + entry.confidence.formatted(.percent.precision(.fractionLength(0))) + " · " + entry.sourceId
+            rows.addArrangedSubview(NOComponents.row(title: title, detail: detail, symbol: "sparkles") { [weak self] in
+                guard let self else { return }
+                self.navigationController?.pushViewController(NOScienceAutoKnowledgeDetailViewController(deviceSession: self.deviceSession, entry: entry), animated: true)
+            })
+        }
+        if values.isEmpty { rows.addArrangedSubview(NOComponents.label(NOL10n.text("life.noMatch"), secondary: true)) }
+    }
+
+    private func toggleAuto() {
+        guard let generation, let status = autoStatus, canMutateAuto, !loading else { return }
+        loading = true; message.text = NOL10n.text("science.auto.working"); draw()
+        let session = deviceSession
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                if status.paused { _ = try await session.scienceAutoResume(generation: generation) }
+                else { _ = try await session.scienceAutoPause(generation: generation) }
+                guard self.generation == generation else { return }
+                self.loading = false; self.attempted = false; self.load()
+            } catch {
+                self.loading = false
+                self.message.text = NOL10n.text("science.auto.operationFailed")
+                self.draw()
+            }
+        }
+    }
+
+    private func runAutoNow() {
+        guard let generation, canMutateAuto, !loading else { return }
+        loading = true; message.text = NOL10n.text("science.auto.working"); draw()
+        let session = deviceSession
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                _ = try await session.scienceAutoRun(maxSources: 2, generation: generation)
+                guard self.generation == generation else { return }
+                self.loading = false; self.attempted = false; self.load()
+            } catch {
+                self.loading = false
+                self.message.text = NOL10n.text("science.auto.operationFailed")
+                self.draw()
+            }
+        }
     }
 }
 
@@ -309,6 +565,378 @@ final class NOScienceKnowledgeDetailViewController: NOBaseViewController {
             guard let self else { return }
             self.navigationController?.pushViewController(NOEducationLibrary.page(species: entry.speciesId, displayName: nil), animated: true)
         })
+    }
+}
+
+@MainActor
+final class NOScienceAutoSourcesViewController: NODeviceAwareViewController {
+    private let rows = UIStackView()
+    private let message = NOComponents.label("", secondary: true)
+    private lazy var refresh = NOComponents.button(NOL10n.text("device.refresh"), symbol: "arrow.clockwise") { [weak self] in self?.reload() }
+    private var generation: UUID?
+    private var loaded = false
+    private var loading = false
+    private var sources: NOPlanV3.ScienceAutoSources?
+
+    init(deviceSession: NODeviceSession, initial: NOPlanV3.ScienceAutoSources? = nil) {
+        sources = initial
+        loaded = initial != nil
+        super.init(deviceSession: deviceSession)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        titleSet(NOL10n.text("science.auto.sources"))
+        heading(NOL10n.text("science.auto.sources"), detail: NOL10n.text("science.auto.sourcesHint"))
+        addDeviceStatus()
+        rows.axis = .vertical; rows.spacing = 10
+        add(message); add(refresh); add(rows)
+        renderDevice(deviceSession.snapshot)
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if sources == nil { loaded = false }
+        load()
+    }
+
+    override func renderDevice(_ snapshot: NODeviceSnapshot) {
+        super.renderDevice(snapshot)
+        if generation != snapshot.connectionGeneration {
+            generation = snapshot.connectionGeneration
+            loaded = false
+            sources = nil
+        }
+        refresh.isEnabled = snapshot.canQueryLife && !loading
+        if viewIfLoaded?.window != nil && !loaded { load() }
+        draw()
+    }
+
+    private func load() {
+        guard !loading, !loaded, let generation,
+              deviceSession.snapshot.canQueryLife,
+              generation == deviceSession.snapshot.connectionGeneration else { return }
+        loaded = true; loading = true; message.text = NOL10n.text("science.loading")
+        let session = deviceSession
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let value = try await session.scienceAutoSources(generation: generation)
+                guard self.generation == generation else { return }
+                self.sources = value
+                self.message.text = NOL10n.text("science.synced")
+            } catch {
+                self.message.text = NOL10n.text("science.auto.unavailable")
+            }
+            self.loading = false
+            self.draw()
+        }
+    }
+
+    private func reload() {
+        loaded = false
+        load()
+    }
+
+    private func draw() {
+        NOLifePresentation.clear(rows)
+        guard let sources else {
+            if !loading { rows.addArrangedSubview(NOComponents.label(NOL10n.text("science.auto.noSources"), secondary: true)) }
+            return
+        }
+        for source in sources.sources {
+            var details = [
+                NOL10n.text("science.auto.policyState") + ": " + NOPlanV3UI.scienceAutoValue("policyState", source.policyState),
+                NOL10n.text("science.auto.enabled") + ": " + NOPlanV3UI.bool(source.enabled),
+                NOL10n.text("science.auto.policyVersion") + ": " + source.policyVersion,
+                NOL10n.text("science.auto.defaultLicense") + ": " + (source.defaultLicense ?? "—"),
+                NOL10n.text("science.auto.accessMode") + ": " + NOPlanV3UI.scienceAutoValue("accessMode", source.accessMode),
+                NOL10n.text("science.auto.categories") + ": " + source.categories.map(NOPlanV3UI.scienceKind).joined(separator: ", "),
+                NOL10n.text("science.auto.accepted") + ": " + String(source.sourceAccepted) + " · " + NOL10n.text("science.auto.rejected") + " " + String(source.sourceRejected),
+                NOL10n.text("science.auto.lastAttempt") + ": " + NOPlanV3UI.date(source.lastAttempt ?? 0),
+                NOL10n.text("science.auto.policyChecked") + ": " + NOPlanV3UI.date(source.policyChecked),
+                NOL10n.text("science.auto.nextAttempt") + ": " + NOPlanV3UI.date(source.nextAttempt)
+            ]
+            if let lastError = source.lastErrorCode { details.append(NOL10n.text("science.auto.error") + ": " + NOPlanV3UI.scienceAutoValue("error", lastError)) }
+            var values: [UIView] = [NOComponents.label(source.name, style: .headline), NOComponents.label(details.joined(separator: "\n"), secondary: true)]
+            values.append(NOComponents.label(NOL10n.text("science.auto.domains") + ": " + source.domains.joined(separator: ", "), secondary: true))
+            values.append(NOComponents.button(NOL10n.text("science.auto.openPolicy"), symbol: "doc.text") { [weak self] in
+                guard let self else { return }
+                NOPlanV3UI.open(source.policyUrl, from: self)
+            })
+            values.append(NOComponents.button(NOL10n.text("science.auto.openEndpoint"), symbol: "arrow.up.right.square") { [weak self] in
+                guard let self else { return }
+                NOPlanV3UI.open(source.endpoint, from: self)
+            })
+            if deviceSession.snapshot.sceneAuthorized && deviceSession.snapshot.details?.authorization?.role == .owner &&
+                deviceSession.snapshot.dashboard.info?.capabilities.contains("science_auto_v1") == true &&
+                !["blocked", "withdrawn"].contains(source.policyState) {
+                let paused = !source.enabled || source.policyState == "paused"
+                values.append(NOComponents.button(paused ? NOL10n.text("science.auto.resumeSource") : NOL10n.text("science.auto.pauseSource"), symbol: paused ? "play.fill" : "pause.fill") { [weak self] in
+                    self?.toggle(sourceID: source.sourceId, paused: paused)
+                })
+            }
+            rows.addArrangedSubview(NOComponents.card(values))
+        }
+    }
+
+    private func toggle(sourceID: String, paused: Bool) {
+        guard let generation, !loading else { return }
+        loading = true; message.text = NOL10n.text("science.auto.working"); draw()
+        let session = deviceSession
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                self.sources = paused ? try await session.scienceAutoResumeSource(sourceID, generation: generation) : try await session.scienceAutoPauseSource(sourceID, generation: generation)
+                self.message.text = NOL10n.text("science.synced")
+            } catch {
+                self.message.text = NOL10n.text("science.auto.operationFailed")
+            }
+            self.loading = false
+            self.draw()
+        }
+    }
+}
+
+@MainActor
+final class NOScienceAutoCandidatesViewController: NODeviceAwareViewController {
+    private let speciesID: String?
+    private let rows = UIStackView()
+    private let message = NOComponents.label("", secondary: true)
+    private lazy var refresh = NOComponents.button(NOL10n.text("device.refresh"), symbol: "arrow.clockwise") { [weak self] in self?.reload() }
+    private var generation: UUID?
+    private var loading = false
+    private var loaded = false
+    private var candidates: NOPlanV3.ScienceAutoCandidates?
+
+    init(deviceSession: NODeviceSession, speciesID: String?, initial: NOPlanV3.ScienceAutoCandidates? = nil) {
+        self.speciesID = speciesID
+        candidates = initial
+        loaded = initial != nil
+        super.init(deviceSession: deviceSession)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        titleSet(NOL10n.text("science.auto.candidates"))
+        heading(NOL10n.text("science.auto.candidates"), detail: NOL10n.text("science.auto.candidatesHint"))
+        addDeviceStatus()
+        rows.axis = .vertical; rows.spacing = 10
+        add(message); add(refresh); add(rows)
+        renderDevice(deviceSession.snapshot)
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if candidates == nil { loaded = false }
+        load()
+    }
+
+    override func renderDevice(_ snapshot: NODeviceSnapshot) {
+        super.renderDevice(snapshot)
+        if generation != snapshot.connectionGeneration {
+            generation = snapshot.connectionGeneration
+            loaded = false; candidates = nil
+        }
+        refresh.isEnabled = snapshot.canQueryLife && !loading
+        if viewIfLoaded?.window != nil && !loaded { load() }
+        draw()
+    }
+
+    private func load() {
+        guard !loading, !loaded, let generation, deviceSession.snapshot.canQueryLife,
+              generation == deviceSession.snapshot.connectionGeneration else { return }
+        loaded = true; loading = true; message.text = NOL10n.text("science.loading")
+        let session = deviceSession
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                self.candidates = try await session.scienceAutoCandidates(speciesID: self.speciesID, state: nil, limit: 256, generation: generation)
+                self.message.text = NOL10n.text("science.synced")
+            } catch { self.message.text = NOL10n.text("science.auto.unavailable") }
+            self.loading = false; self.draw()
+        }
+    }
+
+    private func reload() {
+        loaded = false
+        load()
+    }
+
+    private func draw() {
+        NOLifePresentation.clear(rows)
+        rows.addArrangedSubview(NOComponents.label(NOL10n.text("science.auto.candidateDisclaimer"), secondary: true))
+        guard let candidates else {
+            if !loading { rows.addArrangedSubview(NOComponents.label(NOL10n.text("science.auto.noCandidates"), secondary: true)) }
+            return
+        }
+        for candidate in candidates.candidates {
+            let title = NOLifePresentation.species(candidate.speciesId) + " · " + candidate.ruleType
+            let detail = NOL10n.text("science.auto.state") + ": " + NOPlanV3UI.scienceAutoValue("candidateState", candidate.state) +
+                " · " + NOL10n.text("science.auto.activation") + ": " + NOPlanV3UI.scienceAutoValue("activationState", candidate.activationState) +
+                "\n" + NOL10n.text("science.auto.evidenceCount") + ": " + String(candidate.evidenceIds.count) +
+                " · " + NOL10n.text("science.auto.baseline") + ": " + candidate.baselineVersion
+            rows.addArrangedSubview(NOComponents.row(title: title, detail: detail, symbol: candidate.activationState == "active" ? "checkmark.seal.fill" : "checkmark.seal") { [weak self] in
+                guard let self else { return }
+                let validation = NOPlanV3UI.json(.object(candidate.validation))
+                NOComponents.alert(from: self, title: candidate.ruleType, message: detail + "\n\n" + NOL10n.text("science.auto.validation") + ":\n" + validation)
+            })
+        }
+        if candidates.candidates.isEmpty { rows.addArrangedSubview(NOComponents.label(NOL10n.text("science.auto.noCandidates"), secondary: true)) }
+    }
+}
+
+@MainActor
+final class NOScienceAutoSyncViewController: NODeviceAwareViewController {
+    private let rows = UIStackView()
+    private let message = NOComponents.label("", secondary: true)
+    private lazy var refresh = NOComponents.button(NOL10n.text("device.refresh"), symbol: "arrow.clockwise") { [weak self] in self?.reload() }
+    private var generation: UUID?
+    private var loading = false
+    private var loaded = false
+    private var sync: NOPlanV3.ScienceAutoSync?
+
+    init(deviceSession: NODeviceSession, initial: NOPlanV3.ScienceAutoSync? = nil) {
+        sync = initial
+        loaded = initial != nil
+        super.init(deviceSession: deviceSession)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        titleSet(NOL10n.text("science.auto.sync"))
+        heading(NOL10n.text("science.auto.sync"), detail: NOL10n.text("science.auto.syncHint"))
+        addDeviceStatus()
+        rows.axis = .vertical; rows.spacing = 10
+        add(message); add(refresh); add(rows)
+        renderDevice(deviceSession.snapshot)
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if sync == nil { loaded = false }
+        load()
+    }
+
+    override func renderDevice(_ snapshot: NODeviceSnapshot) {
+        super.renderDevice(snapshot)
+        if generation != snapshot.connectionGeneration {
+            generation = snapshot.connectionGeneration
+            loaded = false; sync = nil
+        }
+        refresh.isEnabled = snapshot.canQueryLife && !loading
+        if viewIfLoaded?.window != nil && !loaded { load() }
+        draw()
+    }
+
+    private func load() {
+        guard !loading, !loaded, let generation, deviceSession.snapshot.canQueryLife,
+              generation == deviceSession.snapshot.connectionGeneration else { return }
+        loaded = true; loading = true; message.text = NOL10n.text("science.loading")
+        let session = deviceSession
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                self.sync = try await session.scienceAutoSync(generation: generation)
+                self.message.text = NOL10n.text("science.synced")
+            } catch { self.message.text = NOL10n.text("science.auto.unavailable") }
+            self.loading = false; self.draw()
+        }
+    }
+
+    private func reload() {
+        loaded = false
+        load()
+    }
+
+    private func draw() {
+        NOLifePresentation.clear(rows)
+        guard let sync else {
+            if !loading { rows.addArrangedSubview(NOComponents.label(NOL10n.text("science.auto.noSync"), secondary: true)) }
+            return
+        }
+        let summary = [
+            NOL10n.text("science.auto.state") + ": " + (sync.state.map { NOPlanV3UI.scienceAutoValue("syncState", $0) } ?? "—"),
+            NOL10n.text("science.auto.transport") + ": " + (sync.transport.map { NOPlanV3UI.scienceAutoValue("transport", $0) } ?? "—"),
+            NOL10n.text("science.auto.content") + ": " + String(sync.content.count),
+            NOL10n.text("science.auto.publicShare") + ": " + NOPlanV3UI.bool(sync.publicShare)
+        ]
+        rows.addArrangedSubview(NOComponents.card([NOComponents.label(NOL10n.text("science.auto.sync"), style: .headline), NOComponents.label(summary.joined(separator: "\n"), secondary: true)]))
+        for item in sync.content {
+            let detail = NOL10n.text("science.auto.sequence") + ": " + String(item.sequence) + " · " + NOL10n.text("science.auto.packVersion") + ": " + item.packVersion +
+                "\n" + NOL10n.text("science.auto.source") + ": " + item.source + " · " + NOL10n.text("science.auto.lastSeen") + ": " + NOPlanV3UI.date(item.lastSeen)
+            rows.addArrangedSubview(NOComponents.row(title: NOPlanV3UI.scienceAutoValue("contentState", item.state), detail: detail, symbol: "arrow.triangle.2.circlepath", action: {}))
+        }
+        if sync.content.isEmpty { rows.addArrangedSubview(NOComponents.label(NOL10n.text("science.auto.noContent"), secondary: true)) }
+    }
+}
+
+@MainActor
+final class NOScienceAutoKnowledgeDetailViewController: NOBaseViewController {
+    private let deviceSession: NODeviceSession
+    private let entry: NOPlanV3.ScienceAutoKnowledgeEntry
+
+    init(deviceSession: NODeviceSession, entry: NOPlanV3.ScienceAutoKnowledgeEntry) {
+        self.deviceSession = deviceSession
+        self.entry = entry
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        titleSet(NOL10n.text("science.auto.record"))
+        heading(NOLifePresentation.species(entry.speciesId), detail: NOPlanV3UI.scienceKind(entry.kind))
+        add(NOComponents.card([
+            NOComponents.label(entry.statement),
+            NOComponents.label(NOL10n.text("science.auto.source") + ": " + entry.sourceId + " · " + entry.datasetId, secondary: true),
+            NOComponents.label(NOL10n.text("science.auto.confidence") + ": " + entry.confidence.formatted(.percent.precision(.fractionLength(0))), secondary: true),
+            NOComponents.label(NOL10n.text("science.auto.license") + ": " + (entry.license ?? "—"), secondary: true),
+            NOComponents.label(NOL10n.text("science.auto.rights") + ": " + (entry.rightsId ?? "—"), secondary: true)
+        ]))
+        add(NOComponents.card([
+            NOComponents.label(NOL10n.text("science.auto.citation"), style: .headline),
+            NOComponents.label(entry.citation, secondary: true)
+        ]))
+        if entry.citation.hasPrefix("https://") {
+            add(NOComponents.button(NOL10n.text("science.auto.openCitation"), symbol: "arrow.up.right.square") { [weak self] in
+                guard let self else { return }
+                NOPlanV3UI.open(self.entry.citation, from: self)
+            })
+        }
+        if deviceSession.snapshot.sceneAuthorized && deviceSession.snapshot.details?.authorization?.role == .owner &&
+            deviceSession.snapshot.dashboard.info?.capabilities.contains("science_auto_v1") == true {
+            add(NOComponents.button(NOL10n.text("science.auto.withdraw"), symbol: "exclamationmark.triangle") { [weak self] in self?.withdraw() })
+        }
+    }
+
+    private func withdraw() {
+        let alert = UIAlertController(title: NOL10n.text("science.auto.withdraw"), message: NOL10n.text("science.auto.withdrawHint"), preferredStyle: .alert)
+        alert.addTextField { field in
+            field.text = NOL10n.text("science.auto.withdrawDefaultReason")
+        }
+        alert.addAction(UIAlertAction(title: NOL10n.text("common.cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: NOL10n.text("common.ok"), style: .destructive) { [weak self, weak alert] _ in
+            guard let self, let reason = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines), !reason.isEmpty,
+                  let generation = self.deviceSession.snapshot.connectionGeneration else { return }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    try await self.deviceSession.scienceAutoWithdrawRecord(self.entry.recordId, reason: reason, generation: generation)
+                    NOComponents.alert(from: self, title: NOL10n.text("science.auto.withdraw"), message: NOL10n.text("science.auto.withdrawSuccess"))
+                } catch {
+                    NOComponents.alert(from: self, title: NOL10n.text("science.auto.withdraw"), message: NOL10n.text("science.auto.operationFailed"))
+                }
+            }
+        })
+        present(alert, animated: true)
     }
 }
 
@@ -708,6 +1336,10 @@ final class NOMeshViewController: NODeviceAwareViewController {
     private var status: NOPlanV3.MeshStatus?
     private var peers: NOPlanV3.MeshPeers?
     private var content: NOPlanV3.MeshContentList?
+    private var loadTask: Task<Void, Never>?
+    private var configureTask: Task<Void, Never>?
+    private var configureBusy = false
+    private let cacheOptions = [0, 16 * 1024 * 1024, 64 * 1024 * 1024, 256 * 1024 * 1024, 512 * 1024 * 1024]
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -719,12 +1351,29 @@ final class NOMeshViewController: NODeviceAwareViewController {
         load()
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        loadTask?.cancel(); loadTask = nil
+        // A mesh SET may already have crossed the transaction lane. Let the
+        // bounded read-back finish; leaving this screen is not evidence that
+        // the Pi rolled the mutation back.
+        super.viewWillDisappear(animated)
+    }
+
+    override func renderDevice(_ snapshot: NODeviceSnapshot) {
+        super.renderDevice(snapshot)
+        guard generation != snapshot.connectionGeneration else { return }
+        generation = snapshot.connectionGeneration
+        status = nil; peers = nil; content = nil
+        if isViewLoaded, view.window != nil { load() }
+    }
+
     private func load() {
-        guard let generation, deviceSession.snapshot.canQueryLife else { return }
+        guard loadTask == nil, let generation, deviceSession.snapshot.canQueryLife else { return }
         let session = deviceSession
         message.text = NOL10n.text("mesh.loading")
-        Task { [weak self] in
+        loadTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            defer { self.loadTask = nil }
             do {
                 let status: NOPlanV3.MeshStatus = try await NOPlanV3UI.query(NOPlanV3.MeshStatus.self, session: session, command: .meshStatus, generation: generation)
                 guard status.validate() else { throw NOPlanV3.Failure.invalid }
@@ -744,16 +1393,22 @@ final class NOMeshViewController: NODeviceAwareViewController {
     private func draw() {
         NOPlanV3UI.clear(rows)
         guard let status else { rows.addArrangedSubview(NOComponents.label(NOL10n.text("mesh.empty"), secondary: true)); return }
-        rows.addArrangedSubview(NOComponents.card([
+        var overview = [
             NOComponents.label(NOL10n.text("mesh.state") + ": " + NOPlanV3UI.value("meshState", status.state), style: .headline),
             NOComponents.label(NOL10n.text("mesh.mode") + ": " + NOPlanV3UI.value("meshMode", status.mode) + " · " + NOL10n.text("mesh.transport") + ": " + NOPlanV3UI.value("meshTransport", status.transport), secondary: true),
             NOComponents.label(NOL10n.text("mesh.publicShare") + ": " + NOPlanV3UI.bool(status.publicShare), secondary: true),
             NOComponents.label(NOL10n.text("mesh.identity") + ": " + (status.identityDigest.map { String($0.prefix(12)) + "…" } ?? "—"), secondary: true),
+            NOComponents.label(NOL10n.text("mesh.cache") + ": " + cacheTitle(status.cacheLimitBytes), secondary: true),
             NOComponents.label(NOL10n.text("mesh.privacyBoundary"), secondary: true)
-        ]))
+        ]
+        if let revision = status.revision {
+            overview.append(NOComponents.label(NOL10n.text("mesh.revision") + ": " + String(revision), secondary: true))
+        }
+        rows.addArrangedSubview(NOComponents.card(overview))
         if status.publicShare {
             rows.addArrangedSubview(NOComponents.label(NOL10n.text("mesh.publicShareWarning"), secondary: true))
         }
+        drawConfiguration(for: status)
         if let peers {
             rows.addArrangedSubview(NOComponents.label(NOL10n.text("mesh.peers") + ": " + String(peers.peers.count), style: .headline))
             for peer in peers.peers {
@@ -768,6 +1423,98 @@ final class NOMeshViewController: NODeviceAwareViewController {
             }
         }
         rows.addArrangedSubview(NOComponents.label(NOL10n.text("mesh.transportPending"), secondary: true))
+    }
+
+    private var canConfigure: Bool {
+        let snapshot = deviceSession.snapshot
+        return snapshot.sceneAuthorized && snapshot.details?.authorization?.role == .owner &&
+            snapshot.dashboard.info?.capabilities.contains("mesh_config_v1") == true
+    }
+
+    private func cacheTitle(_ bytes: Int) -> String {
+        guard let index = cacheOptions.firstIndex(of: bytes) else { return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
+        return NOL10n.text(["mesh.cache.none", "mesh.cache.16", "mesh.cache.64", "mesh.cache.256", "mesh.cache.512"][index])
+    }
+
+    private func switchRow(_ title: String, control: UISwitch) -> UIView {
+        let label = NOComponents.label(title)
+        label.isAccessibilityElement = false
+        control.accessibilityLabel = title
+        let stack = UIStackView(arrangedSubviews: [label, control])
+        stack.axis = .horizontal; stack.alignment = .center; stack.spacing = 12
+        control.setContentHuggingPriority(.required, for: .horizontal)
+        control.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return stack
+    }
+
+    private func drawConfiguration(for status: NOPlanV3.MeshStatus) {
+        guard canConfigure else {
+            rows.addArrangedSubview(NOComponents.label(NOL10n.text("mesh.readOnly"), secondary: true))
+            return
+        }
+        let modes = ["offline", "lan", "mesh"]
+        let mode = UISegmentedControl(items: modes.map { NOPlanV3UI.value("meshMode", $0) })
+        mode.selectedSegmentIndex = modes.firstIndex(of: status.mode) ?? 0
+        mode.accessibilityLabel = NOL10n.text("mesh.mode")
+        let sharing = UISwitch()
+        sharing.isOn = status.publicShare
+        sharing.accessibilityHint = NOL10n.text("mesh.publicShareHint")
+        let cache = UISegmentedControl(items: ["mesh.cache.none", "mesh.cache.16", "mesh.cache.64", "mesh.cache.256", "mesh.cache.512"].map(NOL10n.text))
+        cache.selectedSegmentIndex = cacheOptions.firstIndex(of: status.cacheLimitBytes) ?? 2
+        cache.accessibilityLabel = NOL10n.text("mesh.cache")
+        let apply = NOComponents.button(NOL10n.text("mesh.apply"), symbol: "checkmark") { [weak self, weak mode, weak sharing, weak cache] in
+            guard let self, let mode, let sharing, let cache,
+                  modes.indices.contains(mode.selectedSegmentIndex),
+                  cacheOptions.indices.contains(cache.selectedSegmentIndex) else { return }
+            self.configureMesh(mode: modes[mode.selectedSegmentIndex], publicShare: sharing.isOn,
+                               cacheLimitBytes: cacheOptions[cache.selectedSegmentIndex])
+        }
+        let updateSharing = { [weak mode, weak sharing, weak apply] in
+            let mesh = mode?.selectedSegmentIndex == 2
+            sharing?.isEnabled = mesh && !self.configureBusy
+            if !mesh { sharing?.setOn(false, animated: true) }
+            apply?.isEnabled = !self.configureBusy
+        }
+        mode.addAction(UIAction { _ in updateSharing() }, for: .valueChanged)
+        sharing.addAction(UIAction { _ in updateSharing() }, for: .valueChanged)
+        updateSharing()
+        rows.addArrangedSubview(NOComponents.card([
+            NOComponents.label(NOL10n.text("mesh.configure"), style: .headline),
+            NOComponents.label(NOL10n.text("mesh.configureHint"), secondary: true),
+            mode,
+            switchRow(NOL10n.text("mesh.publicShare"), control: sharing),
+            cache,
+            apply
+        ]))
+    }
+
+    private func configureMesh(mode: String, publicShare: Bool, cacheLimitBytes: Int) {
+        guard !configureBusy, let generation, deviceSession.snapshot.canQueryLife else { return }
+        configureBusy = true
+        message.text = NOL10n.text("mesh.configuring")
+        let session = deviceSession
+        configureTask = Task { @MainActor [weak self] in
+            defer {
+                self?.configureTask = nil
+                self?.configureBusy = false
+            }
+            do {
+                let value = try await session.configureMesh(mode: mode, publicShare: publicShare, cacheLimitBytes: cacheLimitBytes, generation: generation)
+                guard let self, self.generation == generation, session.snapshot.connectionGeneration == generation else { return }
+                self.status = value
+                self.message.text = NOL10n.text("mesh.configured")
+                if self.viewIfLoaded?.window != nil {
+                    self.draw()
+                    self.load()
+                }
+            } catch {
+                guard let self else { return }
+                if self.viewIfLoaded?.window != nil {
+                    self.message.text = NOL10n.text("mesh.configureFailed")
+                    self.draw()
+                }
+            }
+        }
     }
 
     private func reconcile(_ peer: NOPlanV3.MeshPeer) {

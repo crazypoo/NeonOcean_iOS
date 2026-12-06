@@ -75,4 +75,12 @@ nonisolated final class NOPlanV3Tests: XCTestCase {
         XCTAssertEqual(object["publicShare"] as? Bool, false)
         XCTAssertThrowsError(try NOSceneCommand.meshConfigure(mode: "lan", publicShare: true, cacheLimitBytes: 1, request: request, revision: 7).encoded())
     }
+
+    func testMeshMutationProjectionCarriesOptionalRevision() throws {
+        let node = "00000000-0000-4000-8000-000000000002"
+        let raw = Data((#"{"version":1,"revision":8,"state":"mesh_ready","defaultOn":true,"ecologyWrites":false,"nodeId":""# + node + #"","identityDigest":""# + String(repeating: "a", count: 64) + #"","mode":"mesh","publicShare":true,"peerCount":1,"observedPeerCount":1,"contentCount":2,"cachedContentCount":1,"cacheLimitBytes":67108864,"transport":"mesh_transport_pending","hardwareDataUpload":false,"arbitraryProxy":false,"requestId":"00000000-0000-4000-8000-000000000003"}"#).utf8)
+        let value = try JSONDecoder().decode(NOPlanV3.MeshStatus.self, from: raw)
+        XCTAssertEqual(value.revision, 8)
+        XCTAssertTrue(value.validate())
+    }
 }
