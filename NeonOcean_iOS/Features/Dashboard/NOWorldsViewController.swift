@@ -81,9 +81,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
     private func title(_ row:NOWorlds.Entry)->String {
         if let name=row.name { return name }
         guard let config=row.config else { return NOL10n.text("worlds.legacy") }
-        let key="worlds.biome."+config.biomeId
-        let value=NOL10n.text(key)
-        return value==key ? config.biomeId:value
+        return NOPlanV3UI.world(config.biomeId)
     }
     private func draw() {
         refresh.isEnabled=canRun
@@ -95,7 +93,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
         drawUniverse(listing)
         for row in listing.worlds + (listing.archivedWorlds ?? []) {
             var views:[UIView]=[NOComponents.label(title(row),style:.headline),
-                NOComponents.label(NOL10n.text("worlds.state."+row.state)+" · "+NOL10n.text("setup.population")+": "+String(row.population),secondary:true)]
+                NOComponents.label(NOPlanV3UI.worldState(row.state)+" · "+NOL10n.text("setup.population")+": "+String(row.population),secondary:true)]
             if row.id==listing.activeWorldId,let observation=listing.observationV1 {
                 views.append(NOComponents.label(NOL10n.text(observation.headless ? "worlds.observation.headless" : observation.frameReady ? "worlds.observation.ready" : "worlds.observation.waiting"),secondary:true))
                 if observation.frameReady,
@@ -118,7 +116,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
                 }
             }
             if let background=row.backgroundV1 {
-                views.append(NOComponents.label(NOL10n.text("worlds.background.state."+background.state)+" · "+NOL10n.text("worlds.background.policy."+background.policy),secondary:true))
+                views.append(NOComponents.label(NOPlanV3UI.key("worlds.background.state.", background.state)+" · "+NOPlanV3UI.key("worlds.background.policy.", background.policy),secondary:true))
                 if background.retiring==true {
                     views.append(NOComponents.label(NOL10n.text("worlds.background.retiring"),secondary:true))
                 }
@@ -135,7 +133,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
                     views.append(NOComponents.label(NOL10n.text("worlds.background.debt")+": "+debt.formatted(.number.precision(.fractionLength(2)))+" s",secondary:true))
                 }
                 if let reason=background.reason {
-                    views.append(NOComponents.label(NOL10n.text("worlds.background.reason."+reason),secondary:true))
+                    views.append(NOComponents.label(NOPlanV3UI.key("worlds.background.reason.", reason),secondary:true))
                 }
                 if row.id != listing.activeWorldId && row.state=="paused" {
                     let policy=background.policy=="continue" ? "sleep" : "continue"
@@ -191,7 +189,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
                             let prefix=unread.contains(event.eventId) ? "● " : ""
                             if let deviceID,let stamp=page.snapshotId {
                                 let route=NOWorlds.BackgroundEventRoute(device:deviceID,world:row.id,revision:listing.revision,snapshot:stamp,eventID:event.eventId)
-                                let open=NOComponents.button(prefix+NOL10n.text(event.kind)+" · #"+String(event.sequence)) { [weak self] in self?.openEvent(route) }
+                                let open=NOComponents.button(prefix+NOPlanV3UI.key("", event.kind)+" · #"+String(event.sequence)) { [weak self] in self?.openEvent(route) }
                                 open.isEnabled=canRun && !listing.busy
                                 views.append(open)
                             }
@@ -424,7 +422,7 @@ final class NOWorldsViewController:NODeviceAwareViewController {
             return
         }
         let text = title(row)+"\n"+NOL10n.text("worlds.background.eventSequence") + ": " + String(event.sequence) + "\n" + NOL10n.text("worlds.background.eventLifeTime") + ": " + event.lifeTime.formatted(.number.precision(.fractionLength(2))) + " s\n" + NOL10n.text("worlds.background.eventCreature") + ": " + event.creatureId
-        let alert=UIAlertController(title:NOL10n.text(event.kind),message:text,preferredStyle:.alert)
+        let alert=UIAlertController(title:NOPlanV3UI.key("", event.kind),message:text,preferredStyle:.alert)
         alert.addAction(UIAlertAction(title:NOL10n.text("binding.confirm"),style:.default))
         present(alert,animated:true)
     }

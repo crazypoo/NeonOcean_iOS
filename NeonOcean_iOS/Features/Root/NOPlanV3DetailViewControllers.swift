@@ -24,6 +24,51 @@ enum NOPlanV3UI {
 
     static func bool(_ value: Bool) -> String { NOL10n.text(value ? "common.yes" : "common.no") }
 
+    /// Protocol projections intentionally use stable machine values. Keep
+    /// those values out of the user-facing platform screens while retaining a
+    /// readable fallback for a value introduced by a newer Pi build.
+    static func value(_ domain: String, _ raw: String) -> String {
+        let key = "platform.value.\(domain).\(raw)"
+        let localized = NOL10n.text(key)
+        return localized == key ? humanized(raw) : localized
+    }
+
+    static func universeState(_ raw: String) -> String {
+        localized("universe.state.\(raw)", fallback: humanized(raw))
+    }
+
+    static func world(_ raw: String) -> String {
+        if raw == "legacy" { return localized("worlds.legacy", fallback: humanized(raw)) }
+        for prefix in ["universe.ocean.", "worlds.biome."] {
+            let localized = NOL10n.text(prefix + raw)
+            if localized != prefix + raw { return localized }
+        }
+        return value("world", raw)
+    }
+
+    static func worldState(_ raw: String) -> String {
+        localized("worlds.state.\(raw)", fallback: humanized(raw))
+    }
+
+    static func scienceKind(_ raw: String) -> String {
+        localized("science.kind.\(raw)", fallback: humanized(raw))
+    }
+
+    static func key(_ prefix: String, _ raw: String) -> String {
+        localized(prefix + raw, fallback: humanized(raw))
+    }
+
+    private static func localized(_ key: String, fallback: String) -> String {
+        let localized = NOL10n.text(key)
+        return localized == key ? fallback : localized
+    }
+
+    private static func humanized(_ raw: String) -> String {
+        raw.replacingOccurrences(of: "_", with: " ")
+            .replacingOccurrences(of: "-", with: " ")
+            .localizedCapitalized
+    }
+
     static func json(_ value: NOPlanV3.JSONValue?, indent: String = "") -> String {
         guard let value else { return "—" }
         switch value {
@@ -190,7 +235,7 @@ final class NOScienceKnowledgeViewController: NODeviceAwareViewController {
         let sheet = UIAlertController(title: NOL10n.text("science.kind.title"), message: nil, preferredStyle: .actionSheet)
         sheet.addAction(UIAlertAction(title: NOL10n.text("science.kind.all"), style: .default) { [weak self] _ in self?.selectedKind = nil; self?.draw() })
         for kind in NOPlanV3.scienceKinds.sorted() {
-            sheet.addAction(UIAlertAction(title: NOL10n.text("science.kind." + kind), style: .default) { [weak self] _ in self?.selectedKind = kind; self?.draw() })
+            sheet.addAction(UIAlertAction(title: NOPlanV3UI.scienceKind(kind), style: .default) { [weak self] _ in self?.selectedKind = kind; self?.draw() })
         }
         sheet.addAction(UIAlertAction(title: NOL10n.text("common.cancel"), style: .cancel))
         sheet.popoverPresentationController?.sourceView = kindButton
@@ -200,7 +245,7 @@ final class NOScienceKnowledgeViewController: NODeviceAwareViewController {
 
     private func draw() {
         NOLifePresentation.clear(rows)
-        kindButton.setTitle(selectedKind.map { NOL10n.text("science.kind." + $0) } ?? NOL10n.text("science.kind.all"), for: .normal)
+        kindButton.setTitle(selectedKind.map(NOPlanV3UI.scienceKind) ?? NOL10n.text("science.kind.all"), for: .normal)
         guard let knowledge else {
             if !loading { rows.addArrangedSubview(NOComponents.label(NOL10n.text("science.empty"), secondary: true)) }
             return
@@ -217,7 +262,7 @@ final class NOScienceKnowledgeViewController: NODeviceAwareViewController {
             (term.isEmpty || $0.speciesId.localizedCaseInsensitiveContains(term) || $0.summary.localizedCaseInsensitiveContains(term) || $0.kind.localizedCaseInsensitiveContains(term))
         }.sorted { ($0.speciesId, $0.kind) < ($1.speciesId, $1.kind) }
         for entry in values {
-            let title = NOLifePresentation.species(entry.speciesId) + " · " + NOL10n.text("science.kind." + entry.kind)
+            let title = NOLifePresentation.species(entry.speciesId) + " · " + NOPlanV3UI.scienceKind(entry.kind)
             let detail = entry.summary + "\n" + NOL10n.text(entry.approximation ? "science.approximation" : "science.verified") + " · " + entry.license
             rows.addArrangedSubview(NOComponents.row(title: title, detail: detail, symbol: "book.closed") { [weak self] in
                 self?.navigationController?.pushViewController(NOScienceKnowledgeDetailViewController(entry: entry), animated: true)
@@ -246,7 +291,7 @@ final class NOScienceKnowledgeDetailViewController: NOBaseViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         titleSet(NOL10n.text("science.detail"))
-        heading(NOLifePresentation.species(entry.speciesId), detail: NOL10n.text("science.kind." + entry.kind))
+        heading(NOLifePresentation.species(entry.speciesId), detail: NOPlanV3UI.scienceKind(entry.kind))
         add(NOComponents.card([
             NOComponents.label(entry.summary),
             NOComponents.label(NOL10n.text(entry.approximation ? "science.approximationHint" : "science.verifiedHint"), secondary: true),
@@ -388,9 +433,9 @@ final class NOIntelligenceProfileViewController: NODeviceAwareViewController {
     private func draw(_ value: NOPlanV3.IntelligenceProfile) {
         NOLifePresentation.clear(rows)
         rows.addArrangedSubview(NOComponents.card([
-            NOComponents.label(NOL10n.text("intelligence.senses") + ": " + value.senses.joined(separator: ", "), secondary: true),
+            NOComponents.label(NOL10n.text("intelligence.senses") + ": " + value.senses.map { NOPlanV3UI.value("sense", $0) }.joined(separator: ", "), secondary: true),
             NOComponents.label(NOL10n.text("intelligence.schooling") + ": " + NOPlanV3UI.bool(value.schooling), secondary: true),
-            NOComponents.label(NOL10n.text("intelligence.social") + ": " + value.socialModel.style, secondary: true),
+            NOComponents.label(NOL10n.text("intelligence.social") + ": " + NOPlanV3UI.value("socialStyle", value.socialModel.style), secondary: true),
             NOComponents.label(NOL10n.text("intelligence.cooperative") + ": " + NOPlanV3UI.bool(value.socialModel.cooperativeHunt), secondary: true),
             NOComponents.label(NOL10n.text("intelligence.parentalCare") + ": " + NOPlanV3UI.bool(value.socialModel.parentalCare), secondary: true)
         ]))
@@ -404,7 +449,7 @@ final class NOIntelligenceProfileViewController: NODeviceAwareViewController {
         rows.addArrangedSubview(NOComponents.card([
             NOComponents.label(NOL10n.text("intelligence.learning"), style: .headline),
             NOComponents.label(NOL10n.text("intelligence.learningBound") + ": " + String(value.learningModel.maxRecords), secondary: true),
-            NOComponents.label(NOL10n.text("intelligence.learningDecay") + ": " + value.learningModel.decay, secondary: true),
+            NOComponents.label(NOL10n.text("intelligence.learningDecay") + ": " + NOPlanV3UI.value("learningDecay", value.learningModel.decay), secondary: true),
             NOComponents.label(NOL10n.text("intelligence.crossWorld") + ": " + NOPlanV3UI.bool(value.learningModel.crossWorldImport), secondary: true),
             NOComponents.label(NOL10n.text("intelligence.approximation"), secondary: true)
         ]))
@@ -436,8 +481,8 @@ final class NOIntelligenceCompareViewController: NOBaseViewController {
         for profile in profiles {
             add(NOComponents.card([
                 NOComponents.label(NOLifePresentation.species(profile.speciesId), style: .headline),
-                NOComponents.label(NOL10n.text("intelligence.senses") + ": " + profile.senses.joined(separator: ", "), secondary: true),
-                NOComponents.label(NOL10n.text("intelligence.social") + ": " + profile.socialModel.style, secondary: true),
+                NOComponents.label(NOL10n.text("intelligence.senses") + ": " + profile.senses.map { NOPlanV3UI.value("sense", $0) }.joined(separator: ", "), secondary: true),
+                NOComponents.label(NOL10n.text("intelligence.social") + ": " + NOPlanV3UI.value("socialStyle", profile.socialModel.style), secondary: true),
                 NOComponents.label(NOL10n.text("intelligence.cooperative") + ": " + NOPlanV3UI.bool(profile.socialModel.cooperativeHunt), secondary: true),
                 NOComponents.label(NOL10n.text("intelligence.learningBound") + ": " + String(profile.learningModel.maxRecords), secondary: true)
             ]))
@@ -487,7 +532,7 @@ final class NOIntelligenceExplainViewController: NODeviceAwareViewController {
         let action = value.action.map { NOLifePresentation.behavior($0) } ?? NOL10n.text("intelligence.noAction")
         rows.addArrangedSubview(NOComponents.card([
             NOComponents.label(NOL10n.text("intelligence.observedAction") + ": " + action, style: .headline),
-            NOComponents.label(NOL10n.text("intelligence.scientificStatus") + ": " + value.scientificStatus, secondary: true),
+            NOComponents.label(NOL10n.text("intelligence.scientificStatus") + ": " + NOPlanV3UI.value("scientificStatus", value.scientificStatus), secondary: true),
             NOComponents.label(NOL10n.text("intelligence.noCausalClaim"), secondary: true)
         ]))
         if let behavior = value.behaviorEvidence {
@@ -533,7 +578,7 @@ final class NOBackupManifestViewController: NODeviceAwareViewController {
     private func draw(_ value: NOPlanV3.BackupManifest) {
         NOPlanV3UI.clear(rows)
         rows.addArrangedSubview(NOComponents.card([
-            NOComponents.label(NOL10n.text("product.backup.state") + ": " + value.state, style: .headline),
+            NOComponents.label(NOL10n.text("product.backup.state") + ": " + NOPlanV3UI.value("backupState", value.state), style: .headline),
             NOComponents.label(NOL10n.text("product.worldCount") + ": " + (value.worldCount.map(String.init) ?? "—"), secondary: true),
             NOComponents.label(NOL10n.text("product.archiveCount") + ": " + (value.archivedCount.map(String.init) ?? "—"), secondary: true),
             NOComponents.label(NOL10n.text("product.backupReadOnly"), secondary: true)
@@ -579,15 +624,15 @@ final class NOExperimentPreviewViewController: NODeviceAwareViewController {
     private func draw(_ value: NOPlanV3.ExperimentPreview) {
         NOPlanV3UI.clear(rows)
         rows.addArrangedSubview(NOComponents.card([
-            NOComponents.label(NOL10n.text("product.experiment.state") + ": " + value.state, style: .headline),
+            NOComponents.label(NOL10n.text("product.experiment.state") + ": " + NOPlanV3UI.value("experimentState", value.state), style: .headline),
             NOComponents.label(NOL10n.text("product.experimentWrites") + ": " + NOPlanV3UI.bool(value.writesAllowed), secondary: true),
             NOComponents.label(NOL10n.text("product.experimentReadOnly"), secondary: true)
         ]))
         for world in value.worlds {
             var values = [NOL10n.text("product.population") + ": " + String(world.population)]
-            if let state = world.state { values.append(NOL10n.text("worlds.state") + ": " + state) }
+            if let state = world.state { values.append(NOL10n.text("worlds.state") + ": " + NOPlanV3UI.worldState(state)) }
             if let config = world.config { values.append(NOPlanV3UI.json(.object(config))) }
-            rows.addArrangedSubview(NOComponents.card([NOComponents.label(world.id, style: .headline), NOComponents.label(values.joined(separator: "\n"), secondary: true)]))
+            rows.addArrangedSubview(NOComponents.card([NOComponents.label(NOPlanV3UI.world(world.id), style: .headline), NOComponents.label(values.joined(separator: "\n"), secondary: true)]))
         }
     }
 }
@@ -631,8 +676,8 @@ final class NOLifePassportViewController: NODeviceAwareViewController {
 
     private func draw(_ value: NOPlanV3.LifePassport) {
         NOPlanV3UI.clear(rows)
-        var summary = [NOL10n.text("product.state") + ": " + value.state,
-                       NOL10n.text("product.world") + ": " + value.worldId,
+        var summary = [NOL10n.text("product.state") + ": " + NOPlanV3UI.value("lifeState", value.state),
+                       NOL10n.text("product.world") + ": " + NOPlanV3UI.world(value.worldId),
                        NOL10n.text("product.generation") + ": " + (value.generation.map(String.init) ?? "—"),
                        NOL10n.text("product.parents") + ": " + String(value.parentsCount),
                        NOL10n.text("product.children") + ": " + String(value.childrenCount)]
@@ -642,7 +687,7 @@ final class NOLifePassportViewController: NODeviceAwareViewController {
             summary.append(NOL10n.text("life.stage") + ": " + (current.stage.map { NOLifePresentation.term("stage", $0) } ?? "—"))
             if let health = current.healthIndex { summary.append(NOL10n.text("life.health") + ": " + health.formatted(.number.precision(.fractionLength(0...2)))) }
         }
-        summary.append(NOL10n.text("product.historyScope") + ": " + value.historyScope)
+        summary.append(NOL10n.text("product.historyScope") + ": " + NOPlanV3UI.value("historyScope", value.historyScope))
         rows.addArrangedSubview(NOComponents.card([NOComponents.label(NOL10n.text("product.passport"), style: .headline), NOComponents.label(summary.joined(separator: "\n"), secondary: true)]))
         rows.addArrangedSubview(NOComponents.card([
             NOComponents.label(NOL10n.text("product.timeline"), style: .headline),
@@ -700,8 +745,8 @@ final class NOMeshViewController: NODeviceAwareViewController {
         NOPlanV3UI.clear(rows)
         guard let status else { rows.addArrangedSubview(NOComponents.label(NOL10n.text("mesh.empty"), secondary: true)); return }
         rows.addArrangedSubview(NOComponents.card([
-            NOComponents.label(NOL10n.text("mesh.state") + ": " + status.state, style: .headline),
-            NOComponents.label(NOL10n.text("mesh.mode") + ": " + status.mode + " · " + NOL10n.text("mesh.transport") + ": " + status.transport, secondary: true),
+            NOComponents.label(NOL10n.text("mesh.state") + ": " + NOPlanV3UI.value("meshState", status.state), style: .headline),
+            NOComponents.label(NOL10n.text("mesh.mode") + ": " + NOPlanV3UI.value("meshMode", status.mode) + " · " + NOL10n.text("mesh.transport") + ": " + NOPlanV3UI.value("meshTransport", status.transport), secondary: true),
             NOComponents.label(NOL10n.text("mesh.publicShare") + ": " + NOPlanV3UI.bool(status.publicShare), secondary: true),
             NOComponents.label(NOL10n.text("mesh.identity") + ": " + (status.identityDigest.map { String($0.prefix(12)) + "…" } ?? "—"), secondary: true),
             NOComponents.label(NOL10n.text("mesh.privacyBoundary"), secondary: true)
@@ -712,14 +757,14 @@ final class NOMeshViewController: NODeviceAwareViewController {
         if let peers {
             rows.addArrangedSubview(NOComponents.label(NOL10n.text("mesh.peers") + ": " + String(peers.peers.count), style: .headline))
             for peer in peers.peers {
-                let row = NOComponents.row(title: String(peer.peerId.prefix(8)) + "…", detail: peer.transport + " · " + NOL10n.text(peer.active ? "mesh.active" : "mesh.expired") + " · " + NOL10n.text("mesh.unverified"), symbol: "person.2") { [weak self] in self?.reconcile(peer) }
+                let row = NOComponents.row(title: String(peer.peerId.prefix(8)) + "…", detail: NOPlanV3UI.value("meshTransport", peer.transport) + " · " + NOL10n.text(peer.active ? "mesh.active" : "mesh.expired") + " · " + NOL10n.text("mesh.unverified"), symbol: "person.2") { [weak self] in self?.reconcile(peer) }
                 rows.addArrangedSubview(row)
             }
         }
         if let content {
             rows.addArrangedSubview(NOComponents.label(NOL10n.text("mesh.content") + ": " + String(content.content.count), style: .headline))
             for item in content.content {
-                rows.addArrangedSubview(NOComponents.label(item.packType + " · " + item.version + " · " + String(item.bytes) + " bytes\n" + String(item.hash.prefix(16)) + "…", secondary: true))
+                rows.addArrangedSubview(NOComponents.label(NOPlanV3UI.value("packType", item.packType) + " · " + item.version + " · " + String(item.bytes) + " " + NOL10n.text("product.bytes") + "\n" + String(item.hash.prefix(16)) + "…", secondary: true))
             }
         }
         rows.addArrangedSubview(NOComponents.label(NOL10n.text("mesh.transportPending"), secondary: true))
@@ -758,7 +803,7 @@ final class NOPushRouteViewController: NOBaseViewController {
         titleSet(NOL10n.text("push.route.title"))
         heading(NOL10n.text("push.route.title"), detail: NOL10n.text("push.route.hint"))
         add(NOComponents.card([
-            NOComponents.label(NOL10n.text("push.route.world") + ": " + route.worldId, style: .headline),
+            NOComponents.label(NOL10n.text("push.route.world") + ": " + NOPlanV3UI.world(route.worldId), style: .headline),
             NOComponents.label(NOL10n.text("push.route.event") + ": " + NOL10n.text(NOPushV1.localizationKey(for: route.kind)), secondary: true),
             NOComponents.label(NOL10n.text("push.route.sequence") + ": " + String(route.sequence), secondary: true),
             NOComponents.label(NOL10n.text("push.route.snapshot") + ": " + String(route.snapshotId), secondary: true),

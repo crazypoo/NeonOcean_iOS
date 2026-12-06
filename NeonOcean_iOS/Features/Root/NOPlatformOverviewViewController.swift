@@ -89,8 +89,8 @@ final class NOPlatformOverviewViewController: NODeviceAwareViewController {
                     let universe=value.worlds.universeV1
                     append(NOL10n.text("platform.product"),[
                         NOL10n.text("platform.worlds")+": "+String(value.worlds.worlds.count),
-                        NOL10n.text("platform.activeWorld")+": "+value.worlds.activeWorldId,
-                        universe.map { NOL10n.text("platform.universe")+": "+NOL10n.text("universe.state."+$0.state)+" ("+String($0.progress)+"/5)" } ?? NOL10n.text("platform.universeUnavailable"),
+                        NOL10n.text("platform.activeWorld")+": "+NOPlanV3UI.world(value.worlds.activeWorldId),
+                        universe.map { NOL10n.text("platform.universe")+": "+NOPlanV3UI.universeState($0.state)+" ("+String($0.progress)+"/5)" } ?? NOL10n.text("platform.universeUnavailable"),
                         NOL10n.text("platform.privacy")+": "+(value.privacy.valid ? NOL10n.text("platform.localOnly") : NOL10n.text("platform.privacyWarning"))
                     ],"shippingbox")
                 }
@@ -101,8 +101,8 @@ final class NOPlatformOverviewViewController: NODeviceAwareViewController {
                     append(NOL10n.text("platform.science"),[
                         NOL10n.text("platform.sources")+": "+String(value.activeSources)+"/"+String(value.sources),
                         NOL10n.text("platform.evidence")+": "+String(value.evidence),
-                        NOL10n.text("platform.candidates")+": "+String(value.pendingCandidates)+" pending / "+String(value.approvedCandidates)+" approved",
-                        NOL10n.text("platform.pack")+": "+value.sciencePack.state
+                        NOL10n.text("platform.candidates")+": "+NOL10n.text("platform.pending")+" "+String(value.pendingCandidates)+" / "+NOL10n.text("platform.approved")+" "+String(value.approvedCandidates),
+                        NOL10n.text("platform.pack")+": "+NOPlanV3UI.value("sciencePackState", value.sciencePack.state)
                     ],"book.closed")
                 }
                 if self.capability("mesh_v1") {
@@ -110,7 +110,7 @@ final class NOPlatformOverviewViewController: NODeviceAwareViewController {
                     let value=try NODeviceDecoder.decode(NOPlanV3.MeshStatus.self,from:raw)
                     guard value.validate() else { throw NOPlanV3.Failure.invalid }
                     append(NOL10n.text("platform.mesh"),[
-                        NOL10n.text("platform.meshMode")+": "+value.mode,
+                        NOL10n.text("platform.meshMode")+": "+NOPlanV3UI.value("meshMode", value.mode),
                         NOL10n.text("platform.peers")+": "+String(value.peerCount)+" / "+String(value.observedPeerCount),
                         NOL10n.text("platform.content")+": "+String(value.contentCount),
                         NOL10n.text("platform.hardwareUpload")+": "+(value.hardwareDataUpload ? NOL10n.text("common.yes") : NOL10n.text("common.no"))
@@ -121,9 +121,9 @@ final class NOPlatformOverviewViewController: NODeviceAwareViewController {
                     let value=try NODeviceDecoder.decode(NOPlanV3.IntelligenceStatus.self,from:raw)
                     guard value.validate() else { throw NOPlanV3.Failure.invalid }
                     append(NOL10n.text("platform.intelligence"),[
-                        NOL10n.text("platform.state")+": "+value.state,
+                        NOL10n.text("platform.state")+": "+NOPlanV3UI.value("intelligenceState", value.state),
                         NOL10n.text("platform.residents")+": "+String(value.residentCount ?? 0),
-                        NOL10n.text("platform.nativeOwner")+": "+value.nativeOwner,
+                        NOL10n.text("platform.nativeOwner")+": "+NOPlanV3UI.value("nativeOwner", value.nativeOwner),
                         NOL10n.text("platform.ecologyWrites")+": "+(value.ecologyWrites ? NOL10n.text("common.yes") : NOL10n.text("common.no"))
                     ],"brain.head.profile")
                 }
@@ -132,9 +132,9 @@ final class NOPlatformOverviewViewController: NODeviceAwareViewController {
                     let value=try NODeviceDecoder.decode(NOPlanV3.NotifyStatus.self,from:raw)
                     guard value.validate() else { throw NOPlanV3.Failure.invalid }
                     append(NOL10n.text("platform.notifications"),[
-                        NOL10n.text("platform.provider")+": "+value.provider,
+                        NOL10n.text("platform.provider")+": "+NOPlanV3UI.value("notificationProvider", value.provider),
                         NOL10n.text("platform.subscriptions")+": "+String(value.enabledSubscriptions)+"/"+String(value.subscriptions),
-                        NOL10n.text("platform.deliveries")+": "+String(value.deliveries.pending)+" pending",
+                        NOL10n.text("platform.deliveries")+": "+NOL10n.text("platform.pending")+" "+String(value.deliveries.pending),
                         NOL10n.text("platform.credentials")+": "+(value.providerCredentialsOnNode ? NOL10n.text("common.yes") : NOL10n.text("common.no"))
                     ],"bell")
                 }
@@ -143,7 +143,7 @@ final class NOPlatformOverviewViewController: NODeviceAwareViewController {
                     let value=try NODeviceDecoder.decode(NOPlanV3.Diagnostics.self,from:raw)
                     guard value.validate() else { throw NOPlanV3.Failure.invalid }
                     append(NOL10n.text("platform.diagnostics"),[
-                        NOL10n.text("platform.scope")+": "+value.scope,
+                        NOL10n.text("platform.scope")+": "+NOPlanV3UI.value("diagnosticScope", value.scope),
                         NOL10n.text("platform.performanceFields")+": "+String(value.performance.count),
                         NOL10n.text("platform.localOnly")+": "+(value.hardwareUpload || value.privateFilesUpload ? NOL10n.text("common.no") : NOL10n.text("common.yes"))
                     ],"waveform.path.ecg")
